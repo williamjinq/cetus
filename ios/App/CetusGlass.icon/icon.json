@@ -9,23 +9,6 @@
     {
       "layers": [
         {
-          "glass": false,
-          "image-name": "glow.svg",
-          "name": "Ambient Glow"
-        }
-      ],
-      "shadow": {
-        "kind": "none",
-        "opacity": 0
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0
-      }
-    },
-    {
-      "layers": [
-        {
           "glass": true,
           "image-name": "cetus-mark.svg",
           "name": "Cetus Mark"
