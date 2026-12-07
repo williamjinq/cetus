@@ -7,14 +7,14 @@
 <p align="center"><a href="https://cetus.run">官方网站 · cetus.run</a></p>
 
 <p align="center">
-  <a href="https://github.com/william-jin-cmu/cetus/releases/latest/download/Cetus.dmg"><img alt="下载 Cetus macOS 版" src="https://img.shields.io/badge/下载-Cetus-111111?style=for-the-badge&logo=apple" /></a>
+  <a href="https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg"><img alt="下载 Cetus macOS 版" src="https://img.shields.io/badge/下载-Cetus-111111?style=for-the-badge&logo=apple" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/william-jin-cmu/cetus/releases/latest"><img alt="最新版本" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwilliam-jin-cmu%2Fcetus%2Fmain%2Fpackage.json&query=%24.version&prefix=v&label=release&color=blue" /></a>
-  <a href="https://github.com/william-jin-cmu/cetus/releases"><img alt="下载量" src="https://img.shields.io/github/downloads/william-jin-cmu/cetus/total" /></a>
-  <a href="https://github.com/william-jin-cmu/cetus/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/william-jin-cmu/cetus" /></a>
-  <a href="LICENSE"><img alt="MIT 协议" src="https://img.shields.io/github/license/william-jin-cmu/cetus" /></a>
+  <a href="https://github.com/williamjinq/cetus/releases/latest"><img alt="最新版本" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwilliamjinq%2Fcetus%2Fmain%2Fpackage.json&query=%24.version&prefix=v&label=release&color=blue" /></a>
+  <a href="https://github.com/williamjinq/cetus/releases"><img alt="下载量" src="https://img.shields.io/github/downloads/williamjinq/cetus/total" /></a>
+  <a href="https://github.com/williamjinq/cetus/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/williamjinq/cetus" /></a>
+  <a href="LICENSE"><img alt="MIT 协议" src="https://img.shields.io/github/license/williamjinq/cetus" /></a>
 </p>
 
 <p align="center"><a href="./README.md">English</a> · <strong>简体中文</strong></p>
@@ -103,11 +103,11 @@ iPhone 端和 Mac 上看到的是同一批对话，按同样的文件夹分组�
 
 Cetus 支持 **Apple Silicon** Mac，需要 macOS 13 或更高版本，会自动更新。
 
-1. [下载 Cetus.dmg](https://github.com/william-jin-cmu/cetus/releases/latest/download/Cetus.dmg)，打开后把 Cetus 拖进「应用程序」。
+1. [下载 Cetus.dmg](https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg)，打开后把 Cetus 拖进「应用程序」。
 2. 使用内置 runtime，或选择一个已安装并登录的 `claude`、`codex` 或 `dsh`（DeepSeek Harness）CLI。
 3. 选一个工作区，给 agent 布置第一个任务。
 
-> **早期版本：** Cetus 仍在快速迭代中。遇到问题或缺少某个工作流，欢迎[提 issue](https://github.com/william-jin-cmu/cetus/issues)。
+> **早期版本：** Cetus 仍在快速迭代中。遇到问题或缺少某个工作流，欢迎[提 issue](https://github.com/williamjinq/cetus/issues)。
 
 ## 许可证
 

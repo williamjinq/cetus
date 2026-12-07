@@ -7,14 +7,14 @@
 <p align="center"><a href="https://cetus.run">Official website · cetus.run</a></p>
 
 <p align="center">
-  <a href="https://github.com/william-jin-cmu/cetus/releases/latest/download/Cetus.dmg"><img alt="Download Cetus for macOS" src="https://img.shields.io/badge/Download-Cetus-111111?style=for-the-badge&logo=apple" /></a>
+  <a href="https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg"><img alt="Download Cetus for macOS" src="https://img.shields.io/badge/Download-Cetus-111111?style=for-the-badge&logo=apple" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/william-jin-cmu/cetus/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwilliam-jin-cmu%2Fcetus%2Fmain%2Fpackage.json&query=%24.version&prefix=v&label=release&color=blue" /></a>
-  <a href="https://github.com/william-jin-cmu/cetus/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/william-jin-cmu/cetus/total" /></a>
-  <a href="https://github.com/william-jin-cmu/cetus/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/william-jin-cmu/cetus" /></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/william-jin-cmu/cetus" /></a>
+  <a href="https://github.com/williamjinq/cetus/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwilliamjinq%2Fcetus%2Fmain%2Fpackage.json&query=%24.version&prefix=v&label=release&color=blue" /></a>
+  <a href="https://github.com/williamjinq/cetus/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/williamjinq/cetus/total" /></a>
+  <a href="https://github.com/williamjinq/cetus/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/williamjinq/cetus" /></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/williamjinq/cetus" /></a>
 </p>
 
 <p align="center"><strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a></p>
@@ -102,11 +102,11 @@ Every capability that touches your screen, mic, or apps is opt-in, and everythin
 
 Cetus runs on **Apple Silicon** Macs with macOS 13 or later, and updates itself.
 
-1. [Download Cetus.dmg](https://github.com/william-jin-cmu/cetus/releases/latest/download/Cetus.dmg), open it, and move Cetus to Applications.
+1. [Download Cetus.dmg](https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg), open it, and move Cetus to Applications.
 2. Use the built-in runtime, or pick an installed and signed-in CLI, including `claude`, `codex`, `dsh` (DeepSeek Harness), or `agy` ([Antigravity setup](docs/antigravity.md)).
 3. Choose a workspace and give the agent its first task.
 
-> **Early release:** Cetus is under active development. Please [open an issue](https://github.com/william-jin-cmu/cetus/issues) if something breaks or a workflow is missing.
+> **Early release:** Cetus is under active development. Please [open an issue](https://github.com/williamjinq/cetus/issues) if something breaks or a workflow is missing.
 
 ## License
 
