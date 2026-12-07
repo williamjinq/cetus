@@ -1,0 +1,424 @@
+//! Push notifications to paired iPhones.
+//!
+//! A phone that allows notifications registers over its encrypted session
+//! (`push.register {token, env, key, approvals, finished}`): its APNs device
+//! token and a random 32-byte key it generated for this Mac. When a
+//! conversation needs the user (a CLI runtime's permission prompt or question)
+//! or a run finishes, we encrypt the notification's text with that key
+//! (ChaCha20-Poly1305, `nonce ‖ ciphertext ‖ tag`, base64) and hand it to the
+//! relay's `/v1/push`, which holds the APNs credentials. The relay only sees
+//! the ciphertext and a category; the phone's notification service extension
+//! decrypts it before the banner shows.
+//!
+//! Phones with the app on screen (`push.presence {foreground: true}`) are
+//! skipped — their live session already shows the card.
+
+use std::sync::Arc;
+
+use base64::Engine;
+use chacha20poly1305::{
+    aead::{Aead, AeadCore, KeyInit, OsRng},
+    ChaCha20Poly1305, Key,
+};
+use host::{AppHandle, Manager};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::remote_secure::SecureState;
+use crate::AppState;
+
+const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
+/// Keeps the encrypted payload well under APNs' 4 KB limit.
+const BODY_MAX: usize = 240;
+const TITLE_MAX: usize = 80;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushRegistration {
+    /// APNs device token, hex.
+    pub token: String,
+    /// "sandbox" (debug builds) or "production".
+    pub env: String,
+    /// The phone's ChaCha20-Poly1305 key for this Mac, base64.
+    pub key: String,
+    #[serde(default = "yes")]
+    pub approvals: bool,
+    #[serde(default = "yes")]
+    pub finished: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl PushRegistration {
+    pub fn from_params(params: &Value) -> Result<Self, String> {
+        let token = params["token"].as_str().unwrap_or("").to_ascii_lowercase();
+        if token.len() < 32 || token.len() > 200 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("bad token".into());
+        }
+        let env = match params["env"].as_str() {
+            Some(e @ ("sandbox" | "production")) => e.to_string(),
+            _ => return Err("bad env".into()),
+        };
+        let key = params["key"].as_str().unwrap_or("").to_string();
+        if B64.decode(&key).map(|k| k.len()) != Ok(32) {
+            return Err("bad key".into());
+        }
+        Ok(Self {
+            token,
+            env,
+            key,
+            approvals: params["approvals"].as_bool().unwrap_or(true),
+            finished: params["finished"].as_bool().unwrap_or(true),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Approval,
+    Question,
+    Done,
+}
+
+impl Kind {
+    fn category(self) -> &'static str {
+        match self {
+            Kind::Approval => "CETUS_APPROVAL",
+            Kind::Question => "CETUS_QUESTION",
+            Kind::Done => "CETUS_DONE",
+        }
+    }
+}
+
+/// What a push says, before encryption.
+#[derive(Debug, Clone, PartialEq)]
+struct Notice {
+    kind: Kind,
+    title: String,
+    body: String,
+    conversation_id: String,
+    request_id: Option<Value>,
+}
+
+fn clip(s: &str, max: usize) -> String {
+    let s = s.trim();
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max - 1).collect();
+    out.push('…');
+    out
+}
+
+/// The notice for one `app-event` payload, if it is worth a push.
+/// `title` resolves a conversation id to its title.
+fn notice(payload: &Value, title: impl Fn(&str) -> String) -> Option<Notice> {
+    if payload.get("type").and_then(Value::as_str) != Some("pi_event") {
+        return None;
+    }
+    let conv = payload.get("conversationId").and_then(Value::as_str)?;
+    let event = payload.get("event")?;
+    match event.get("type").and_then(Value::as_str)? {
+        "cli_control_request" => {
+            let tool = event.get("toolName").and_then(Value::as_str).unwrap_or("");
+            let question = tool == "AskUserQuestion"
+                || event.get("requestKind").and_then(Value::as_str) == Some("request_user_input");
+            let body = if question {
+                let q = event
+                    .pointer("/input/questions/0")
+                    .and_then(|q| q.get("question").or_else(|| q.get("header")))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if q.is_empty() {
+                    "The agent has a question for you.".to_string()
+                } else {
+                    q.to_string()
+                }
+            } else {
+                let detail = approval_detail(event.get("input").unwrap_or(&Value::Null));
+                match (tool.is_empty(), detail) {
+                    (true, _) => "Needs your approval.".to_string(),
+                    (false, Some(d)) => format!("Allow {tool}: {d}"),
+                    (false, None) => format!("Allow {tool}?"),
+                }
+            };
+            Some(Notice {
+                kind: if question {
+                    Kind::Question
+                } else {
+                    Kind::Approval
+                },
+                title: title(conv),
+                body,
+                conversation_id: conv.to_string(),
+                request_id: event.get("requestId").cloned(),
+            })
+        }
+        "agent_end" if event.get("willRetry").and_then(Value::as_bool) != Some(true) => {
+            Some(Notice {
+                kind: Kind::Done,
+                title: title(conv),
+                body: "Your task is ready.".to_string(),
+                conversation_id: conv.to_string(),
+                request_id: None,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The most telling field of a tool's input: the command, path or URL.
+fn approval_detail(input: &Value) -> Option<String> {
+    [
+        "command",
+        "file_path",
+        "path",
+        "url",
+        "pattern",
+        "description",
+    ]
+    .iter()
+    .find_map(|k| input.get(*k).and_then(Value::as_str))
+    .map(|s| s.lines().next().unwrap_or("").to_string())
+    .filter(|s| !s.trim().is_empty())
+}
+
+fn seal(key_b64: &str, plain: &[u8]) -> Option<String> {
+    let key = B64.decode(key_b64).ok().filter(|k| k.len() == 32)?;
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(&key));
+    let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let sealed = cipher.encrypt(&nonce, plain).ok()?;
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&sealed);
+    Some(B64.encode(out))
+}
+
+fn plaintext(n: &Notice, sid: &str) -> Vec<u8> {
+    let mut v = json!({
+        "t": clip(&n.title, TITLE_MAX),
+        "b": clip(&n.body, BODY_MAX),
+        "c": n.conversation_id,
+        "k": n.kind.category(),
+        "s": sid,
+    });
+    if let Some(r) = &n.request_id {
+        v["r"] = r.clone();
+    }
+    serde_json::to_vec(&v).unwrap_or_default()
+}
+
+fn relay_http(relay_ws: &str) -> String {
+    if let Some(rest) = relay_ws.strip_prefix("wss://") {
+        format!("https://{rest}")
+    } else if let Some(rest) = relay_ws.strip_prefix("ws://") {
+        format!("http://{rest}")
+    } else {
+        relay_ws.to_string()
+    }
+}
+
+/// Called for every `app-event` (cheap unless it's one we push for).
+pub fn on_app_event(app: &AppHandle, payload: &Value) {
+    // Fast path: most events are token deltas.
+    let ty = payload.pointer("/event/type").and_then(Value::as_str);
+    if !matches!(ty, Some("cli_control_request" | "agent_end")) {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let remote_on = state
+        .store
+        .get_setting("remote.enabled")
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true");
+    if !remote_on {
+        return;
+    }
+    let Some(n) = notice(payload, |id| {
+        state
+            .store
+            .get(id)
+            .ok()
+            .flatten()
+            .map(|c| c.title.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| "Untitled".to_string())
+    }) else {
+        return;
+    };
+    let secure = app.state::<Arc<SecureState>>().inner().clone();
+    let targets: Vec<_> = secure
+        .push_targets()
+        .into_iter()
+        .filter(|(_, p)| {
+            if n.kind == Kind::Done {
+                p.finished
+            } else {
+                p.approvals
+            }
+        })
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    let url = format!(
+        "{}/v1/push?sid={}",
+        relay_http(&secure.relay_url(&state.store)),
+        secure.server_id
+    );
+    let auth = format!("Bearer {}", secure.relay_key());
+    let app = app.clone();
+    host::async_runtime::spawn(async move {
+        let client = reqwest::Client::new();
+        let plain = plaintext(&n, &secure.server_id);
+        for (device, reg) in targets {
+            let Some(e) = seal(&reg.key, &plain) else {
+                continue;
+            };
+            let mut body = json!({
+                "token": reg.token,
+                "env": reg.env,
+                "category": n.kind.category(),
+                "e": e,
+                "sid": secure.server_id,
+            });
+            // A newer "finished" for the same chat replaces the older banner.
+            if n.kind == Kind::Done {
+                body["collapseId"] = json!(format!("done-{}", clip(&n.conversation_id, 40)));
+            }
+            let res = client
+                .post(&url)
+                .header("authorization", &auth)
+                .json(&body)
+                .timeout(std::time::Duration::from_secs(15))
+                .send()
+                .await;
+            match res {
+                Ok(r) if r.status().is_success() => {}
+                Ok(r) => {
+                    let status = r.status();
+                    let reply: Value = r.json().await.unwrap_or(Value::Null);
+                    let reason = reply["reason"].as_str().unwrap_or("");
+                    tracing::warn!("remote push to {device} failed: {status} {reply}");
+                    // The phone uninstalled the app or the token rotated.
+                    if matches!(
+                        reason,
+                        "BadDeviceToken" | "Unregistered" | "DeviceTokenNotForTopic"
+                    ) {
+                        let state = app.state::<AppState>();
+                        secure.set_push(&state.store, &device, None);
+                    }
+                }
+                Err(e) => tracing::warn!("remote push to {device} failed: {e}"),
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(conv: &str, inner: Value) -> Value {
+        json!({"type": "pi_event", "conversationId": conv, "event": inner})
+    }
+
+    #[test]
+    fn approval_names_tool_and_command() {
+        let n = notice(
+            &event(
+                "c1",
+                json!({"type": "cli_control_request", "requestId": "r1", "toolName": "Bash",
+                       "input": {"command": "rm -rf build\necho done"}}),
+            ),
+            |_| "Fix CI".into(),
+        )
+        .unwrap();
+        assert_eq!(n.kind, Kind::Approval);
+        assert_eq!(n.title, "Fix CI");
+        assert_eq!(n.body, "Allow Bash: rm -rf build");
+        assert_eq!(n.request_id, Some(json!("r1")));
+    }
+
+    #[test]
+    fn question_uses_first_question() {
+        let n = notice(
+            &event(
+                "c1",
+                json!({"type": "cli_control_request", "requestId": 7, "toolName": "AskUserQuestion",
+                       "input": {"questions": [{"question": "Which DB?"}]}}),
+            ),
+            |_| "t".into(),
+        )
+        .unwrap();
+        assert_eq!(n.kind, Kind::Question);
+        assert_eq!(n.body, "Which DB?");
+        let n = notice(
+            &event(
+                "c1",
+                json!({"type": "cli_control_request", "requestKind": "request_user_input", "source": "codex"}),
+            ),
+            |_| "t".into(),
+        )
+        .unwrap();
+        assert_eq!(n.kind, Kind::Question);
+    }
+
+    #[test]
+    fn finished_skips_retries_and_noise() {
+        assert!(notice(
+            &event("c", json!({"type": "agent_end", "willRetry": true})),
+            |_| "t".into()
+        )
+        .is_none());
+        assert_eq!(
+            notice(&event("c", json!({"type": "agent_end"})), |_| "t".into())
+                .unwrap()
+                .kind,
+            Kind::Done
+        );
+        assert!(
+            notice(&event("c", json!({"type": "message_update"})), |_| "t"
+                .into())
+            .is_none()
+        );
+        assert!(notice(&json!({"type": "conversation_updated"}), |_| "t".into()).is_none());
+    }
+
+    #[test]
+    fn sealed_payload_opens_with_the_key() {
+        let key = B64.encode([7u8; 32]);
+        let sealed = B64.decode(seal(&key, b"hello").unwrap()).unwrap();
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&[7u8; 32]));
+        let (nonce, ct) = sealed.split_at(12);
+        let plain = cipher
+            .decrypt(chacha20poly1305::Nonce::from_slice(nonce), ct)
+            .unwrap();
+        assert_eq!(plain, b"hello");
+    }
+
+    #[test]
+    fn registration_validates() {
+        let ok = json!({"token": "ab".repeat(32), "env": "sandbox", "key": B64.encode([1u8; 32])});
+        let reg = PushRegistration::from_params(&ok).unwrap();
+        assert!(reg.approvals && reg.finished);
+        let mut bad = ok.clone();
+        bad["env"] = json!("dev");
+        assert!(PushRegistration::from_params(&bad).is_err());
+        let mut bad = ok;
+        bad["key"] = json!("short");
+        assert!(PushRegistration::from_params(&bad).is_err());
+    }
+
+    #[test]
+    fn clip_and_relay_url() {
+        assert_eq!(clip("abcdef", 4), "abc…");
+        assert_eq!(
+            relay_http("wss://relay.cetus.run"),
+            "https://relay.cetus.run"
+        );
+    }
+}

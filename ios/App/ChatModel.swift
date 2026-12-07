@@ -316,6 +316,11 @@ final class ChatModel {
         _ = try? await store?.request("conversations.abort", ["id": .string(conversationId)])
     }
 
+    /// An approval answered elsewhere (a notification action).
+    func controlAnswered(_ requestKey: String) {
+        timeline.removeControl(requestKey)
+    }
+
     func respond(_ control: ControlRequest, allow: Bool, answers: [String: String] = [:]) async {
         guard let store else { return }
         var params: [String: JSON] = [
@@ -327,6 +332,7 @@ final class ChatModel {
         do {
             _ = try await store.request("conversations.control", .object(params))
             timeline.removeControl(control.requestKey)
+            PushCenter.shared.clearDelivered(requestId: control.requestKey)
         } catch {
             self.error = error.localizedDescription
         }

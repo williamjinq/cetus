@@ -265,9 +265,11 @@ pub fn initialize(app: AppHandle) {
     let tx = runtime.events.clone();
     let pending = runtime.pending_controls.clone();
     let live = runtime.live_turns.clone();
+    let push_app = app.clone();
     app.listen("app-event", move |event| {
         let mut payload = event.payload().to_string();
         if let Ok(mut value) = serde_json::from_str::<Value>(&payload) {
+            crate::remote_push::on_app_event(&push_app, &value);
             let conv = value.get("conversationId").and_then(Value::as_str);
             let inner = value.get("event");
             let mut seq = None;
@@ -1871,6 +1873,19 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 queue.retain(|item| item.get("requestId") != Some(&request_id));
             }
             Ok(Value::Null)
+        }
+        // Just a chat's open approvals / questions, for a notification
+        // action that answers one without loading the whole history.
+        "conversations.pendingControls" => {
+            let id = require_str(&params, "id")?;
+            let controls = web
+                .pending_controls
+                .lock()
+                .unwrap()
+                .get(&id)
+                .cloned()
+                .unwrap_or_default();
+            Ok(json!(controls))
         }
         "runtimes.tuning" => {
             let backend = require_str(&params, "backend")?;

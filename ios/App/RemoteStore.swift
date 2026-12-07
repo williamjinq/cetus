@@ -125,7 +125,15 @@ final class RemoteStore {
     private(set) var queued: [String: [QueuedMessage]] = [:]
 
     /// The chat on screen, fed this connection's events.
-    weak var activeChat: ChatModel?
+    weak var activeChat: ChatModel? {
+        didSet {
+            if let id = activeChat?.conversationId { PushCenter.shared.clearDelivered(conversationId: id) }
+        }
+    }
+    /// A chat a tapped notification asked to open; the list view pushes it.
+    var pendingOpen: String?
+    /// Whether the app is on screen; the Mac skips pushes while it is.
+    @ObservationIgnored private var isForeground = false
     /// The last draft edit the Mac sent (DraftStore); open composers follow it.
     var remoteDraft: RemoteDraft?
     @ObservationIgnored var draftPushes: [String: Task<Void, Never>] = [:]
@@ -178,6 +186,7 @@ final class RemoteStore {
             Task { @MainActor in self?.networkChanged(path) }
         }
         networkMonitor.start(queue: DispatchQueue(label: "dev.cetus.mobile.network"))
+        wirePush()
     }
 
     deinit { networkMonitor.cancel() }
@@ -226,6 +235,10 @@ final class RemoteStore {
     }
 
     func forget(_ host: PairedHost) {
+        if host.sid == selectedHostId, let connection {
+            Task { _ = try? await connection.request("push.unregister") }
+        }
+        PushKeys.forget(host.sid)
         hosts.removeAll { $0.sid == host.sid }
         saveHosts()
         SnapshotCache.forget(host: host.sid)
@@ -284,6 +297,7 @@ final class RemoteStore {
                 for await e in c.events { self?.handle(e) }
                 await self?.connectionDropped(c)
             }
+            await syncPush(c, sid: host.sid)
             await refreshAfterConnect()
         } catch RemoteError.unpaired {
             await c.close()
@@ -684,6 +698,92 @@ final class RemoteStore {
             }
         default:
             break
+        }
+    }
+
+    // MARK: Push
+
+    private func wirePush() {
+        let push = PushCenter.shared
+        push.onChange = { [weak self] in
+            guard let self, let c = self.connection, let sid = self.selectedHostId else { return }
+            Task { await self.syncPush(c, sid: sid) }
+        }
+        push.open = { [weak self] sid, conversationId in
+            guard let self, self.hosts.contains(where: { $0.sid == sid }) else { return }
+            if self.selectedHostId != sid { self.selectedHostId = sid }
+            self.pendingOpen = conversationId
+        }
+        push.answer = { [weak self] sid, conversationId, requestId, allow in
+            await self?.answerControl(sid: sid, conversationId: conversationId, requestId: requestId, allow: allow) ?? false
+        }
+        push.visibleConversation = { [weak self] in self?.activeChat?.conversationId }
+    }
+
+    /// Tell the Mac where to push (or that it shouldn't) and whether we're
+    /// on screen. An older Mac answers "unknown method"; that's fine.
+    private func syncPush(_ c: RemoteConnection, sid: String) async {
+        if let reg = PushCenter.shared.registration(for: sid) {
+            _ = try? await c.request("push.register", reg)
+        } else if PushCenter.shared.authorization == .denied {
+            _ = try? await c.request("push.unregister")
+        }
+        _ = try? await c.request("push.presence", ["foreground": .bool(isForeground)])
+    }
+
+    func setForeground(_ on: Bool) {
+        isForeground = on
+        guard let connection else { return }
+        // Going to the background: finish telling the Mac before iOS
+        // suspends the socket, or it would keep skipping our pushes.
+        let bg = on ? .invalid : UIApplication.shared.beginBackgroundTask(withName: "cetus.presence")
+        Task {
+            _ = try? await connection.request("push.presence", ["foreground": .bool(on)])
+            if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
+        }
+    }
+
+    /// Allow / Deny from a notification. Uses the live session when it's to
+    /// the right Mac, otherwise a short one of its own (the app may have been
+    /// launched in the background just for this).
+    func answerControl(sid: String, conversationId: String, requestId: String, allow: Bool) async -> Bool {
+        guard let host = hosts.first(where: { $0.sid == sid }) else { return false }
+        var own: RemoteConnection?
+        let c: RemoteConnection
+        if sid == selectedHostId, state == .connected, let live = connection {
+            c = live
+        } else {
+            let fresh = RemoteConnection()
+            do {
+                try await fresh.connect(relay: host.relay, direct: host.direct, sid: host.sid, publicKey: host.publicKey)
+                _ = try await fresh.hello(
+                    deviceId: deviceId, deviceName: UIDevice.current.name, token: host.deviceToken, pairingSecret: nil)
+            } catch {
+                await fresh.close()
+                return false
+            }
+            own = fresh
+            c = fresh
+        }
+        defer { if let own { Task { await own.close() } } }
+        do {
+            let pending = try await c.request("conversations.pendingControls", ["id": .string(conversationId)])
+            guard let control = (pending.array ?? []).map(ControlRequest.init).first(where: { $0.requestKey == requestId })
+            else {
+                // Already answered (on the Mac, or the run ended).
+                return true
+            }
+            var params: [String: JSON] = [
+                "id": .string(conversationId),
+                "requestId": control.raw["requestId"],
+                "response": control.response(allow: allow),
+            ]
+            if let source = control.source { params["source"] = .string(source) }
+            _ = try await c.request("conversations.control", .object(params))
+            if activeChat?.conversationId == conversationId { activeChat?.controlAnswered(requestId) }
+            return true
+        } catch {
+            return false
         }
     }
 }

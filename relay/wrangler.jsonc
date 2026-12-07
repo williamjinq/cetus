@@ -1,6 +1,11 @@
 {
   // Cetus Remote relay: pairs a Mac (role=server) with phones (role=client)
   // by server id and forwards opaque, end-to-end encrypted frames.
+  // Push (/v1/push) needs these secrets (`wrangler secret put <NAME>`):
+  //   APNS_KEY     contents of the AuthKey_XXXX.p8 from developer.apple.com
+  //   APNS_KEY_ID  that key's id
+  //   APNS_TEAM_ID 65N4VF5643
+  //   APNS_TOPIC   dev.cetus.mobile
   "name": "cetus-relay",
   "account_id": "b975c9806857f9f5024bfcbd3a373fbf",
   "main": "src/index.ts",

@@ -73,6 +73,9 @@ pub struct Device {
     token_hash: String,
     pub paired_at: i64,
     pub last_seen_at: i64,
+    /// Where to send this phone's notifications (see `remote_push.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<crate::remote_push::PushRegistration>,
 }
 
 /// What Settings shows for a paired phone.
@@ -103,6 +106,9 @@ pub struct SecureState {
     devices: Mutex<Vec<Device>>,
     /// Device ids with a live session (for Settings' "online" dot).
     online: Mutex<HashMap<String, usize>>,
+    /// Device ids with a session whose app is on screen: those already see
+    /// what a push would say, so they're skipped.
+    foreground: Mutex<HashMap<String, usize>>,
     revoked: broadcast::Sender<String>,
     pub relay: Mutex<RelayStatus>,
 }
@@ -177,9 +183,15 @@ impl SecureState {
             pairing: Mutex::new((random_hex(16), Instant::now())),
             devices: Mutex::new(devices),
             online: Mutex::new(HashMap::new()),
+            foreground: Mutex::new(HashMap::new()),
             revoked: broadcast::channel(16).0,
             relay: Mutex::new(RelayStatus::default()),
         }
+    }
+
+    /// The secret that proves to the relay we own this room.
+    pub(crate) fn relay_key(&self) -> &str {
+        &self.relay_key
     }
 
     pub fn public_key_b64(&self) -> String {
@@ -224,6 +236,41 @@ impl SecureState {
         self.devices.lock().unwrap().retain(|d| d.id != id);
         self.save_devices(store);
         let _ = self.revoked.send(id.to_string());
+    }
+
+    /// Store (or, with `None`, drop) a device's push registration.
+    pub(crate) fn set_push(
+        &self,
+        store: &crate::store::Store,
+        id: &str,
+        push: Option<crate::remote_push::PushRegistration>,
+    ) {
+        let mut changed = false;
+        if let Some(d) = self.devices.lock().unwrap().iter_mut().find(|d| d.id == id) {
+            changed = d.push != push;
+            d.push = push;
+        }
+        if changed {
+            self.save_devices(store);
+        }
+    }
+
+    /// Phones to notify: registered and not looking at the app right now.
+    pub(crate) fn push_targets(&self) -> Vec<(String, crate::remote_push::PushRegistration)> {
+        let foreground = self.foreground.lock().unwrap();
+        self.devices
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|d| !foreground.get(&d.id).is_some_and(|n| *n > 0))
+            .filter_map(|d| d.push.clone().map(|p| (d.id.clone(), p)))
+            .collect()
+    }
+
+    fn set_foreground(&self, id: &str, on: bool) {
+        let mut fg = self.foreground.lock().unwrap();
+        let n = fg.entry(id.to_string()).or_default();
+        *n = if on { *n + 1 } else { n.saturating_sub(1) };
     }
 
     pub fn relay_url(&self, store: &crate::store::Store) -> String {
@@ -314,6 +361,7 @@ impl SecureState {
                 token_hash: sha256_hex(&token),
                 paired_at: now,
                 last_seen_at: now,
+                push: None,
             });
         }
         self.save_devices(store);
@@ -357,6 +405,7 @@ pub fn spawn_session(
         let mut transport: Option<snow::TransportState> = None;
         let mut partial: Vec<u8> = Vec::new();
         let mut device: Option<String> = None;
+        let mut foreground = false;
         let mut events = web.events.subscribe();
         let mut revoked = secure.revoked.subscribe();
         // Replies are produced off the read loop so a slow command (send_prompt
@@ -416,6 +465,8 @@ pub fn spawn_session(
                                             // paired Mac follows DHCP changes.
                                             "lan": crate::remote::lan_urls(&state.store),
                                             "protocol": 1,
+                                            // Understands push.register.
+                                            "push": true,
                                         }})
                                     }
                                     Err(e) => json!({"id": id, "error": e}),
@@ -432,6 +483,34 @@ pub fn spawn_session(
                                     if send_json(t, &out, &reply).await.is_err() { break; }
                                     secure.revoke(&state.store, &dev);
                                 }
+                                continue;
+                            }
+                            if let (Some(dev), true) = (device.clone(), method.starts_with("push.")) {
+                                let state = app.state::<AppState>();
+                                let reply = match method.as_str() {
+                                    "push.register" => match crate::remote_push::PushRegistration::from_params(&params) {
+                                        Ok(reg) => {
+                                            secure.set_push(&state.store, &dev, Some(reg));
+                                            json!({"id": id, "result": null})
+                                        }
+                                        Err(e) => json!({"id": id, "error": e}),
+                                    },
+                                    "push.unregister" => {
+                                        secure.set_push(&state.store, &dev, None);
+                                        json!({"id": id, "result": null})
+                                    }
+                                    // The app came on screen / went away.
+                                    "push.presence" => {
+                                        let on = params["foreground"].as_bool().unwrap_or(false);
+                                        if on != foreground {
+                                            foreground = on;
+                                            secure.set_foreground(&dev, on);
+                                        }
+                                        json!({"id": id, "result": null})
+                                    }
+                                    _ => json!({"id": id, "error": format!("unknown method {method}")}),
+                                };
+                                if send_json(t, &out, &reply).await.is_err() { break; }
                                 continue;
                             }
                             if device.is_none() {
@@ -477,6 +556,9 @@ pub fn spawn_session(
             }
         }
         if let Some(dev) = device {
+            if foreground {
+                secure.set_foreground(&dev, false);
+            }
             let mut online = secure.online.lock().unwrap();
             if let Some(n) = online.get_mut(&dev) {
                 *n = n.saturating_sub(1);

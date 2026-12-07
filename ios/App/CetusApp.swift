@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct CetusApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = RemoteStore()
     @State private var pendingOffer: PairingOffer?
     @Environment(\.scenePhase) private var phase
@@ -22,6 +23,14 @@ struct CetusApp: App {
                 }
                 .onChange(of: phase) { _, now in
                     if now == .active { store.ensureConnected() }
+                    store.setForeground(now == .active)
+                    if now == .active, !store.hosts.isEmpty {
+                        Task { await PushCenter.shared.requestAuthorization() }
+                    }
+                }
+                // Ask for notifications right after the first pairing.
+                .onChange(of: store.hosts.isEmpty) { _, empty in
+                    if !empty { Task { await PushCenter.shared.requestAuthorization() } }
                 }
                 #if DEBUG
                 // Simulator testing without a camera or taps:

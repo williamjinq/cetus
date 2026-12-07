@@ -51,6 +51,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # Cetus Remote end-to-end encryption (Noise_NK with the phone app) and the
 # device-token hashes stored for paired phones.
 snow = "0.10"
+chacha20poly1305 = "0.10"
 sha2 = "0.10"
 # Screen-context collection (Rewind-like): periodic screenshot + on-device OCR.
 # xcap grabs monitor frames cross-platform; image handles resize/JPEG encode.

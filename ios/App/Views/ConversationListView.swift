@@ -70,6 +70,12 @@ struct ConversationListView: View {
                 path = [.chat(openChatId)]
             }
         }
+        // A tapped notification.
+        .onChange(of: store.pendingOpen, initial: true) { _, id in
+            guard let id else { return }
+            store.pendingOpen = nil
+            if path.last != .chat(id) { path = [.chat(id)] }
+        }
         .onChange(of: path) { _, routes in
             if let createdChat, routes.last != .chat(createdChat.conversationId) { self.createdChat = nil }
             guard let host = store.selectedHostId else { return }

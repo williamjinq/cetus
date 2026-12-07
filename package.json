@@ -1,6 +1,6 @@
 {
   "name": "cetus",
-  "version": "0.5.23",
+  "version": "0.5.24",
   "description": "Turn Codex, Claude Code, or your favorite agent runtime into an always-on desktop assistant.",
   "private": true,
   "cetus": {

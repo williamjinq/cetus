@@ -52,6 +52,7 @@ mod provider;
 mod quick;
 mod remote;
 mod remote_hosts;
+mod remote_push;
 mod remote_secure;
 mod resources;
 mod scheduler;

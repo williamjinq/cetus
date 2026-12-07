@@ -10,9 +10,20 @@
 //   [kind:u8][client id:16 bytes][payload…]
 //   kind 1 = client opened, 2 = data, 3 = client closed
 // Clients just exchange raw binary payloads.
+//
+// Push: `POST /v1/push?sid=…` (bearer = the room key) asks the relay to wake a
+// paired iPhone through APNs. The Mac encrypts the notification's text with a
+// key only it and that phone hold (see backend/src/remote_push.rs); the relay
+// adds a generic fallback alert and never sees what the notification says.
 
 interface Env {
   ROOM: DurableObjectNamespace;
+  /** APNs auth key (.p8 PEM contents), its key id and the Apple team id. */
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
+  /** The iOS app's bundle id. */
+  APNS_TOPIC?: string;
 }
 
 const OPEN = 1;
@@ -33,6 +44,12 @@ export default {
       return new Response("cetus relay ok\n", {
         headers: { "content-type": "text/plain" },
       });
+    }
+    if (url.pathname === "/v1/push") {
+      if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+      const sid = url.searchParams.get("sid") ?? "";
+      if (!SID_RE.test(sid)) return new Response("bad sid", { status: 400 });
+      return env.ROOM.get(env.ROOM.idFromName(sid)).fetch(request);
     }
     const role =
       url.pathname === "/v1/server"
@@ -82,9 +99,12 @@ function toBytes(msg: string | ArrayBuffer): Uint8Array {
 }
 
 export class Room implements DurableObject {
+  /** Push send times in the last minute (rate limit). */
+  private pushTimes: number[] = [];
+
   constructor(
     private state: DurableObjectState,
-    _env: Env,
+    private env: Env,
   ) {}
 
   /** The live Mac socket. A replaced one lingers in the list while closing. */
@@ -101,6 +121,7 @@ export class Room implements DurableObject {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/v1/push") return this.push(request);
     const pair = new WebSocketPair();
     const [outer, inner] = [pair[0], pair[1]];
 
@@ -150,6 +171,30 @@ export class Room implements DurableObject {
       server.send(frame(OPEN, cid));
     }
     return new Response(null, { status: 101, webSocket: outer });
+  }
+
+  /** Only the Mac that claimed this room may push to its phones. */
+  private async push(request: Request): Promise<Response> {
+    const auth = request.headers.get("authorization") ?? "";
+    const key = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    const stored = await this.state.storage.get<string>("keyHash");
+    if (key.length < 32 || !stored || stored !== (await sha256Hex(key))) {
+      return json({ error: "forbidden" }, 403);
+    }
+    const now = Date.now();
+    this.pushTimes = this.pushTimes.filter((t) => now - t < 60_000);
+    if (this.pushTimes.length >= PUSH_PER_MINUTE) return json({ error: "rate limited" }, 429);
+    let body: PushRequest;
+    try {
+      body = (await request.json()) as PushRequest;
+    } catch {
+      return json({ error: "bad json" }, 400);
+    }
+    const err = validatePush(body);
+    if (err) return json({ error: err }, 400);
+    this.pushTimes.push(now);
+    const res = await sendApns(this.env, body);
+    return json(res, res.status === 200 ? 200 : 502);
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -207,4 +252,127 @@ export class Room implements DurableObject {
       }
     }
   }
+}
+
+// ── APNs ────────────────────────────────────────────────────────────────────
+
+const PUSH_PER_MINUTE = 120;
+const CATEGORIES = ["CETUS_APPROVAL", "CETUS_QUESTION", "CETUS_DONE"] as const;
+type Category = (typeof CATEGORIES)[number];
+
+interface PushRequest {
+  /** APNs device token, hex. */
+  token: string;
+  env: "sandbox" | "production";
+  category: Category;
+  /** base64(nonce ‖ ciphertext ‖ tag), ChaCha20-Poly1305 with the phone's key. */
+  e: string;
+  /** Room id, so the phone knows which Mac's key opens `e`. */
+  sid: string;
+  /** Optional: replaces an earlier notification with the same id. */
+  collapseId?: string;
+}
+
+function validatePush(b: PushRequest): string | null {
+  if (!b || typeof b !== "object") return "bad body";
+  if (typeof b.token !== "string" || !/^[0-9a-f]{32,200}$/i.test(b.token)) return "bad token";
+  if (b.env !== "sandbox" && b.env !== "production") return "bad env";
+  if (!CATEGORIES.includes(b.category)) return "bad category";
+  if (typeof b.e !== "string" || b.e.length > 3000 || !/^[A-Za-z0-9+/=]+$/.test(b.e)) return "bad e";
+  if (typeof b.sid !== "string" || !SID_RE.test(b.sid)) return "bad sid";
+  if (b.collapseId !== undefined && (typeof b.collapseId !== "string" || b.collapseId.length > 64)) {
+    return "bad collapseId";
+  }
+  return null;
+}
+
+/** Shown when the phone can't decrypt (e.g. it forgot this Mac). */
+const FALLBACK: Record<Category, { title: string; body: string }> = {
+  CETUS_APPROVAL: { title: "Cetus", body: "An agent is waiting for your approval." },
+  CETUS_QUESTION: { title: "Cetus", body: "An agent has a question for you." },
+  CETUS_DONE: { title: "Cetus", body: "A task finished." },
+};
+
+let cachedJwt: { token: string; at: number } | null = null;
+
+async function apnsJwt(env: Env): Promise<string> {
+  // APNs accepts a token for an hour and throttles refreshing it more than
+  // every 20 minutes; reuse one per isolate for 40.
+  if (cachedJwt && Date.now() - cachedJwt.at < 40 * 60_000) return cachedJwt.token;
+  const pem = (env.APNS_KEY ?? "").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    der,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  const b64url = (bytes: Uint8Array) =>
+    btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const enc = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const iat = Math.floor(Date.now() / 1000);
+  const head = `${enc({ alg: "ES256", kid: env.APNS_KEY_ID })}.${enc({ iss: env.APNS_TEAM_ID, iat })}`;
+  const sig = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    key,
+    new TextEncoder().encode(head),
+  );
+  const token = `${head}.${b64url(new Uint8Array(sig))}`;
+  cachedJwt = { token, at: Date.now() };
+  return token;
+}
+
+async function sendApns(
+  env: Env,
+  b: PushRequest,
+): Promise<{ status: number; reason?: string }> {
+  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || !env.APNS_TOPIC) {
+    return { status: 503, reason: "push not configured" };
+  }
+  const urgent = b.category !== "CETUS_DONE";
+  const payload = {
+    aps: {
+      alert: FALLBACK[b.category],
+      sound: "default",
+      category: b.category,
+      "mutable-content": 1,
+      "interruption-level": urgent ? "time-sensitive" : "active",
+    },
+    sid: b.sid,
+    e: b.e,
+  };
+  const host = b.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
+  const headers: Record<string, string> = {
+    authorization: `bearer ${await apnsJwt(env)}`,
+    "apns-topic": env.APNS_TOPIC,
+    "apns-push-type": "alert",
+    "apns-priority": "10",
+    "apns-expiration": String(Math.floor(Date.now() / 1000) + 24 * 3600),
+    "content-type": "application/json",
+  };
+  if (b.collapseId) headers["apns-collapse-id"] = b.collapseId;
+  try {
+    const res = await fetch(`https://${host}/3/device/${b.token}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 200) return { status: 200 };
+    let reason: string | undefined;
+    try {
+      reason = ((await res.json()) as { reason?: string }).reason;
+    } catch {}
+    if (res.status === 403 && reason === "ExpiredProviderToken") cachedJwt = null;
+    return { status: res.status, reason };
+  } catch (e) {
+    return { status: 599, reason: String(e) };
+  }
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }

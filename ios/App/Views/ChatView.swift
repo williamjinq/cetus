@@ -76,12 +76,31 @@ private struct ChatContent: View {
         }
     }
 
+    /// The reader is at the end of the transcript (iOS 18+: within the jump
+    /// slack of it).
+    private var followsBottom: Bool {
+        if #available(iOS 18, *) { return nearBottom || atBottom }
+        return atBottom
+    }
+
+    /// The keyboard came up while the reader was at the end: keep the end in
+    /// view by pushing the transcript up with it instead of letting the
+    /// keyboard and the raised composer cover the last lines. Again once the
+    /// keyboard has finished sliding in and the viewport has its final size.
+    private func keepBottomAboveKeyboard(_ proxy: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard KeyboardState.shared.visible else { return }
+            withAnimation(.snappy) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+        }
+    }
+
     /// After the new rows have laid out.
     private func scrollToBottomSoon(_ proxy: ScrollViewProxy) {
         proxy.scrollTo(Self.bottomId, anchor: .bottom)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(60))
-            guard model.sentTurn == 0 else { return }
             proxy.scrollTo(Self.bottomId, anchor: .bottom)
         }
     }
@@ -104,11 +123,12 @@ private struct ChatContent: View {
                                 .foregroundStyle(Theme.muted)
                                 .frame(maxWidth: .infinity)
                         }
-                        let start = model.sentTurn > 0 ? items.lastIndex(where: { item in
+                        // The latest turn sits in one addressable stack so a
+                        // jump from far up can land on it before its rows exist.
+                        let split = items.lastIndex(where: { item in
                             if case .user = item { return true }
                             return false
-                        }) : nil
-                        let split = start ?? items.endIndex
+                        }) ?? items.endIndex
                         ForEach(items[..<split]) { item in row(item) }
                         VStack(alignment: .leading, spacing: 24) {
                             ForEach(items[split...]) { item in row(item) }
@@ -132,7 +152,7 @@ private struct ChatContent: View {
                             }
                             bottomMarker(height: viewport.size.height)
                         }
-                        .frame(maxWidth: .infinity, minHeight: start != nil ? max(0, viewport.size.height - 24) : 0, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
                         .id(Self.latestTurnId)
                     }
                     // At least a screen tall, from the top: a short chat reads
@@ -146,20 +166,32 @@ private struct ChatContent: View {
                 .coordinateSpace(name: "transcriptViewport")
                 .trackJump(near: $nearBottom, scrolled: $userScrolled, slack: Self.jumpSlack)
                 .background(Theme.background)
-                .defaultScrollAnchor(model.sentTurn == 0 ? .bottom : .top)
+                .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.immediately)
                 .tapDismissesKeyboard()
-                .onChange(of: model.sentTurn, initial: true) { _, turn in
-                    if turn > 0 { proxy.scrollTo(Self.latestTurnId, anchor: .top) }
+                // A sent message lands at the bottom like any chat, and the
+                // reply follows it down. No screen-tall spacer under it: a
+                // short reply shouldn't leave room to scroll into nothing.
+                .onChange(of: model.sentTurn) { _, turn in
+                    if turn > 0 {
+                        userScrolled = false
+                        scrollToBottomSoon(proxy)
+                    }
                 }
                 // Open at the latest message, whether the cached copy or the
                 // Mac's answer drew first, and stay there when the fresh copy
                 // replaces the cached one (unless the reader scrolled up).
                 .onChange(of: model.loaded) { _, loaded in
-                    if loaded, model.sentTurn == 0 { scrollToBottomSoon(proxy) }
+                    if loaded { scrollToBottomSoon(proxy) }
                 }
                 .onChange(of: model.stale) { was, now in
-                    if was, !now, atBottom, model.sentTurn == 0 { scrollToBottomSoon(proxy) }
+                    if was, !now, atBottom { scrollToBottomSoon(proxy) }
+                }
+                // Flips on the keyboard's will-change notification, before
+                // the viewport shrinks, so `followsBottom` still describes
+                // where the reader was with the keyboard down.
+                .onChange(of: KeyboardState.shared.visible) { _, up in
+                    if up, model.loaded, followsBottom { keepBottomAboveKeyboard(proxy) }
                 }
             }
             // On the transcript's own frame, which ends at the dock's top
@@ -202,8 +234,9 @@ private struct ChatContent: View {
                     }
                     if let control = model.timeline.controls.first {
                         ControlCard(control: control) { allow, answers in
-                            Task { await model.respond(control, allow: allow, answers: answers) }
+                            await model.respond(control, allow: allow, answers: answers)
                         }
+                        .id(control.requestKey)
                     }
                     if let reason = model.timeline.compacting {
                         CompactionBar(reason: reason)
@@ -853,58 +886,196 @@ private struct QueuedMessagesView: View {
 
 // MARK: - Control card
 
+/// A tool call waiting for approval, or a question the agent asked. Pinned
+/// over the composer. Colours are explicit throughout: the app tint is the
+/// text colour (white in dark mode), so system prominent buttons would draw
+/// white labels on a white fill.
 private struct ControlCard: View {
     let control: ControlRequest
-    let respond: (Bool, [String: String]) -> Void
+    let respond: (Bool, [String: String]) async -> Void
     @State private var answers: [String: String] = [:]
+    @State private var responded = false
+    @FocusState private var focused: String?
+
+    private var tone: Color { control.isQuestion ? Theme.accent : Theme.warning }
+
+    private var title: String {
+        if control.isQuestion { return "Question" }
+        return control.toolName.isEmpty ? "Needs your approval" : control.toolName
+    }
+
+    private var subtitle: String {
+        control.isQuestion ? "The agent is waiting for your answer" : "Wants to run on your Mac"
+    }
+
+    private var preview: String {
+        control.input.argumentPreview.isEmpty ? control.input.prettyText : control.input.argumentPreview
+    }
+
+    private var questions: [ControlRequest.Question] {
+        control.isQuestion ? control.questions : []
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(control.isQuestion ? "Question" : (control.toolName.isEmpty ? "Needs your approval" : control.toolName),
-                  systemImage: control.isQuestion ? "questionmark.bubble" : "hand.raised")
-                .font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 12) {
+            header
             if control.isQuestion {
-                ForEach(control.questions, id: \.id) { q in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(q.text).font(.footnote)
-                        if !q.options.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack {
-                                    ForEach(q.options, id: \.self) { opt in
-                                        Button(opt) { answers[q.id] = opt }
-                                            .buttonStyle(.bordered)
-                                            .tint(answers[q.id] == opt ? .accentColor : .secondary)
-                                            .controlSize(.small)
-                                    }
-                                }
-                            }
-                        }
-                        TextField("Answer", text: Binding(
-                            get: { answers[q.id] ?? "" },
-                            set: { answers[q.id] = $0 }
-                        ))
-                        .textFieldStyle(.roundedBorder)
-                        .font(.footnote)
-                    }
+                ForEach(questions, id: \.id) { q in question(q) }
+            } else if !preview.isEmpty {
+                ScrollView(.vertical, showsIndicators: false) {
+                    Text(preview)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(Theme.text.opacity(0.85))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
                 }
-            } else {
-                Text(control.input.argumentPreview.isEmpty ? control.input.prettyText : control.input.argumentPreview)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(6)
+                .frame(maxHeight: 120)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(Theme.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
             }
-            HStack {
-                Button("Deny", role: .destructive) { respond(false, [:]) }
-                    .buttonStyle(.bordered)
-                Spacer()
-                Button(control.isQuestion ? "Submit" : "Allow") { respond(true, answers) }
-                    .buttonStyle(.borderedProminent)
+            HStack(spacing: 8) {
+                Button {
+                    send(allow: false)
+                } label: {
+                    Text(control.isQuestion ? "Decline" : "Deny")
+                        .foregroundStyle(control.isQuestion ? Theme.text : Theme.danger)
+                        .cardButton(fill: Theme.raised)
+                }
+                Button {
+                    send(allow: true)
+                } label: {
+                    Text(control.isQuestion ? "Submit" : "Allow")
+                        .foregroundStyle(.white)
+                        .cardButton(fill: Theme.accent)
+                }
             }
-            .controlSize(.small)
+            .buttonStyle(PressScaleStyle(scale: 0.96))
+            .disabled(responded)
+            .opacity(responded ? 0.5 : 1)
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.5))
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(tone.opacity(0.28), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+        .sensoryFeedback(.impact(weight: .light), trigger: responded)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: control.isQuestion ? "questionmark.bubble.fill" : "hand.raised.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tone)
+                .frame(width: 30, height: 30)
+                .background(tone.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func question(_ q: ControlRequest.Question) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !q.text.isEmpty {
+                Text(q.text)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !q.options.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(q.options, id: \.self) { opt in option(opt, of: q) }
+                }
+            }
+            // Free text, or "something else" next to the options. A picked
+            // option isn't echoed here.
+            TextField(q.options.isEmpty ? "Your answer" : "Or type something else", text: Binding(
+                get: {
+                    let value = answers[q.id] ?? ""
+                    return q.options.contains(value) ? "" : value
+                },
+                set: { text in
+                    if !text.isEmpty || !q.options.contains(answers[q.id] ?? "") { answers[q.id] = text }
+                }
+            ), axis: .vertical)
+            .lineLimit(1...4)
+            .font(.system(size: 14))
+            .foregroundStyle(Theme.text)
+            .tint(Theme.accent)
+            .focused($focused, equals: q.id)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Theme.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(focused == q.id ? Theme.accent.opacity(0.6) : Theme.border, lineWidth: 1)
+            )
+        }
+    }
+
+    private func option(_ opt: String, of q: ControlRequest.Question) -> some View {
+        let selected = answers[q.id] == opt
+        return Button {
+            answers[q.id] = selected ? "" : opt
+        } label: {
+            HStack(spacing: 10) {
+                Text(opt)
+                    .font(.system(size: 14, weight: selected ? .medium : .regular))
+                    .foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(selected ? Theme.accent : Theme.faint)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                selected ? Theme.accent.opacity(0.12) : Theme.background.opacity(0.6),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(selected ? Theme.accent.opacity(0.55) : Theme.border, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .sensoryFeedback(.selection, trigger: selected)
+        .animation(.snappy(duration: 0.18), value: selected)
+    }
+
+    private func send(allow: Bool) {
+        guard !responded else { return }
+        responded = true
+        focused = nil
+        // On success the card goes away; on failure it comes back to life.
+        Task {
+            await respond(allow, answers)
+            responded = false
+        }
+    }
+}
+
+private extension View {
+    /// The card's two equal-width actions.
+    func cardButton(fill: Color) -> some View {
+        font(.system(size: 15, weight: .semibold))
+            .frame(maxWidth: .infinity, minHeight: 42)
+            .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

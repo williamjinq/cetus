@@ -16,15 +16,24 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.10"
     MARKETING_VERSION: "0.1.10"
-    CURRENT_PROJECT_VERSION: "12"
+    CURRENT_PROJECT_VERSION: "13"
 targets:
   Cetus:
     type: application
     platform: iOS
     sources:
       - path: App
+      - path: Shared
     dependencies:
       - package: CetusRemoteKit
+      - target: CetusNotify
+    entitlements:
+      path: App/Cetus.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.usernotifications.time-sensitive: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)dev.cetus.mobile.shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.cetus.mobile
@@ -46,6 +55,33 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: dev.cetus.mobile.pair
             CFBundleURLSchemes: [cetus]
+        CetusKeychainGroup: $(AppIdentifierPrefix)dev.cetus.mobile.shared
+  # Decrypts the Mac's sealed notification text before it shows.
+  CetusNotify:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+      - path: Shared
+    entitlements:
+      path: NotificationService/CetusNotify.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)dev.cetus.mobile.shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.cetus.mobile.notify
+        PRODUCT_NAME: CetusNotify
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Cetus Notifications
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Cetus Notifications
+        CetusKeychainGroup: $(AppIdentifierPrefix)dev.cetus.mobile.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
   CetusUITests:
     type: bundle.ui-testing
     platform: iOS

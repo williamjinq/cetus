@@ -36,6 +36,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Messages travel end-to-end encrypted through relay.cetus.run, which only forwards ciphertext. To revoke this iPhone from the Mac, use Cetus → Settings → Remote Access.")
                 }
+                NotificationSettingsSection()
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 }
@@ -58,5 +59,29 @@ struct SettingsView: View {
                 Text("You'll need to scan the QR code again to reconnect.")
             }
         }
+    }
+}
+
+/// Which pushes the paired Macs send this iPhone.
+private struct NotificationSettingsSection: View {
+    @Environment(\.openURL) private var openURL
+    @Bindable private var push = PushCenter.shared
+
+    var body: some View {
+        Section {
+            if push.authorization == .denied {
+                Button("Turn On in iOS Settings", systemImage: "bell.slash") {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                }
+            } else {
+                Toggle("Approvals & questions", isOn: $push.approvals)
+                Toggle("Finished tasks", isOn: $push.finished)
+            }
+        } header: {
+            Text("Notifications")
+        } footer: {
+            Text("Your Mac notifies this iPhone when an agent is waiting on you or a run finishes, unless Cetus is open here. Notification text is encrypted on your Mac; only this iPhone can read it.")
+        }
+        .task { await push.refreshAuthorization() }
     }
 }
