@@ -18,9 +18,13 @@
 
 interface Env {
   ROOM: DurableObjectNamespace;
-  /** APNs auth key (.p8 PEM contents), its key id and the Apple team id. */
+  /** APNs auth key (.p8 PEM contents), its key id and the Apple team id.
+   *  Topic-specific keys cover one environment, so sandbox (debug builds)
+   *  can have its own; it falls back to APNS_KEY. */
   APNS_KEY?: string;
   APNS_KEY_ID?: string;
+  APNS_SANDBOX_KEY?: string;
+  APNS_SANDBOX_KEY_ID?: string;
   APNS_TEAM_ID?: string;
   /** The iOS app's bundle id. */
   APNS_TOPIC?: string;
@@ -293,13 +297,21 @@ const FALLBACK: Record<Category, { title: string; body: string }> = {
   CETUS_DONE: { title: "Cetus", body: "A task finished." },
 };
 
-let cachedJwt: { token: string; at: number } | null = null;
+const cachedJwt = new Map<string, { token: string; at: number }>();
 
-async function apnsJwt(env: Env): Promise<string> {
+function apnsKey(env: Env, which: PushRequest["env"]): { pem: string; kid: string } | null {
+  if (which === "sandbox" && env.APNS_SANDBOX_KEY && env.APNS_SANDBOX_KEY_ID) {
+    return { pem: env.APNS_SANDBOX_KEY, kid: env.APNS_SANDBOX_KEY_ID };
+  }
+  return env.APNS_KEY && env.APNS_KEY_ID ? { pem: env.APNS_KEY, kid: env.APNS_KEY_ID } : null;
+}
+
+async function apnsJwt(env: Env, k: { pem: string; kid: string }): Promise<string> {
   // APNs accepts a token for an hour and throttles refreshing it more than
   // every 20 minutes; reuse one per isolate for 40.
-  if (cachedJwt && Date.now() - cachedJwt.at < 40 * 60_000) return cachedJwt.token;
-  const pem = (env.APNS_KEY ?? "").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const hit = cachedJwt.get(k.kid);
+  if (hit && Date.now() - hit.at < 40 * 60_000) return hit.token;
+  const pem = k.pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
   const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey(
     "pkcs8",
@@ -312,14 +324,14 @@ async function apnsJwt(env: Env): Promise<string> {
     btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const enc = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
   const iat = Math.floor(Date.now() / 1000);
-  const head = `${enc({ alg: "ES256", kid: env.APNS_KEY_ID })}.${enc({ iss: env.APNS_TEAM_ID, iat })}`;
+  const head = `${enc({ alg: "ES256", kid: k.kid })}.${enc({ iss: env.APNS_TEAM_ID, iat })}`;
   const sig = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     key,
     new TextEncoder().encode(head),
   );
   const token = `${head}.${b64url(new Uint8Array(sig))}`;
-  cachedJwt = { token, at: Date.now() };
+  cachedJwt.set(k.kid, { token, at: Date.now() });
   return token;
 }
 
@@ -327,7 +339,8 @@ async function sendApns(
   env: Env,
   b: PushRequest,
 ): Promise<{ status: number; reason?: string }> {
-  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || !env.APNS_TOPIC) {
+  const key = apnsKey(env, b.env);
+  if (!key || !env.APNS_TEAM_ID || !env.APNS_TOPIC) {
     return { status: 503, reason: "push not configured" };
   }
   const urgent = b.category !== "CETUS_DONE";
@@ -344,7 +357,7 @@ async function sendApns(
   };
   const host = b.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
   const headers: Record<string, string> = {
-    authorization: `bearer ${await apnsJwt(env)}`,
+    authorization: `bearer ${await apnsJwt(env, key)}`,
     "apns-topic": env.APNS_TOPIC,
     "apns-push-type": "alert",
     "apns-priority": "10",
@@ -363,7 +376,7 @@ async function sendApns(
     try {
       reason = ((await res.json()) as { reason?: string }).reason;
     } catch {}
-    if (res.status === 403 && reason === "ExpiredProviderToken") cachedJwt = null;
+    if (res.status === 403 && reason === "ExpiredProviderToken") cachedJwt.delete(key.kid);
     return { status: res.status, reason };
   } catch (e) {
     return { status: 599, reason: String(e) };
