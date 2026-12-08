@@ -19,7 +19,7 @@ for px in (16,24,32,48,64,128,256):
 jobs.append((f'{O}/mac-512.svg',512,'backend-icon.png'))
 st,idx,pal=I.opt(512); jobs.append((w('app-icon.svg',I.tile(st,idx,pal)),512,'src-app-icon.png'))
 st,idx,pal=I.opt(154); jobs.append((w('logo-noshadow.svg',I.mac(st,idx,pal,shadow=False)),1024,'docs-logo.png'))
-jobs.append((w('ios-appicon.svg',I.tile(12,[0,1,2],I.DARK,rounded=False)),1024,'ios-icon-1024.png'))
+jobs.append((w('ios-appicon.svg',I.tile(20,[0,1,2],I.DARK,rounded=False)),1024,'ios-icon-1024.png'))
 jobs.append((w('ios-logo.svg',I.tile(16,[0,1,2],I.DARK,rounded=False)),256,'ios-logo.png'))
 json.dump(jobs,open(f'{O}/jobs.json','w'))
 # vector deliverables
@@ -32,7 +32,7 @@ def ring_path(cx,cy,r,t):
     c=lambda R:f'M{cx-R:.3f} {cy:.3f}a{R:.3f} {R:.3f} 0 1 0 {2*R:.3f} 0a{R:.3f} {R:.3f} 0 1 0 {-2*R:.3f} 0Z'
     return c(a)+c(b)
 mark='<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>'+I.grads([0,1,2],I.DARK)+'</defs>'
-mark+=''.join(f'<path fill-rule="evenodd" fill="url(#r{i})" d="{ring_path(*I.RINGS[i],12)}"/>' for i in range(3))+'</svg>'
+mark+=''.join(f'<path fill-rule="evenodd" fill="url(#r{i})" d="{ring_path(*I.RINGS[i],20)}"/>' for i in range(3))+'</svg>'
 w('cetus-mark.svg',mark)
 # website demo outline glyph
 ol=('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none"><defs><linearGradient id="fade" x1="512" y1="188" x2="512" y2="837" gradientUnits="userSpaceOnUse">'

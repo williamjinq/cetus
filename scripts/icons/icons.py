@@ -7,8 +7,8 @@ CARD='M800 0H224C100.288 0 0 100.288 0 224V800C0 923.712 100.288 1024 224 1024H8
 RINGS=[(512.448,512.448,324),(462.817,596.187,226.5),(431.317,650.747,163.5)]
 DARK=('#ABA5FF','#847CEB','#5B51D4'); LIGHT=('#D2CEFF','#A39CFF','#7F75F2')
 def opt(px):
-    if px>=480: return 6,[0,1,2],DARK
-    if px>=220: return 8,[0,1,2],DARK
+    if px>=480: return 12,[0,1,2],DARK
+    if px>=220: return 14,[0,1,2],DARK
     if px>=110: return 14,[0,1,2],DARK
     if px>=56:  return 24,[0,1,2],LIGHT
     if px>=28:  return 40,[0,2],LIGHT
