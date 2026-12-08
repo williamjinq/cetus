@@ -18,6 +18,8 @@ mod prompt;
 pub(crate) use prompt::*;
 mod conversations;
 pub(crate) use conversations::*;
+mod repo_icon;
+pub(crate) use repo_icon::*;
 mod browser;
 pub(crate) use browser::*;
 
