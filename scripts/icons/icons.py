@@ -5,6 +5,9 @@ fewer, brighter rings) via opt(), so the mark survives at 16-64px."""
 import json, sys
 CARD='M800 0H224C100.288 0 0 100.288 0 224V800C0 923.712 100.288 1024 224 1024H800C923.712 1024 1024 923.712 1024 800V224C1024 100.288 923.712 0 800 0Z'
 RINGS=[(512.448,512.448,324),(462.817,596.187,226.5),(431.317,650.747,163.5)]
+# The whole mark is drawn K× larger than the Figma master, about the card centre.
+K=1.2
+MARK_T=f'translate(512 512) scale({K}) translate(-512 -512)'
 DARK=('#ABA5FF','#847CEB','#5B51D4'); LIGHT=('#D2CEFF','#A39CFF','#7F75F2')
 def opt(px):
     if px>=480: return 12,[0,1,2],DARK
@@ -21,7 +24,10 @@ def grads(idx,stops,p=''):
             f'<stop stop-color="{stops[0]}"/><stop offset="0.48" stop-color="{stops[1]}"/><stop offset="1" stop-color="{stops[2]}"/></linearGradient>')
     return g
 def circles(stroke,idx,p=''):
-    return ''.join(f'<circle cx="{RINGS[i][0]}" cy="{RINGS[i][1]}" r="{RINGS[i][2]}" stroke-width="{stroke}" stroke="url(#{p}r{i})"/>' for i in idx)
+    # stroke is in final canvas px, so undo the group scale.
+    return (f'<g transform="{MARK_T}">'
+            +''.join(f'<circle cx="{RINGS[i][0]}" cy="{RINGS[i][1]}" r="{RINGS[i][2]}" stroke-width="{stroke/K:g}" stroke="url(#{p}r{i})"/>' for i in idx)
+            +'</g>')
 BG='<linearGradient id="bg" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse"><stop stop-color="#201D30"/><stop offset="1" stop-color="#0A0912"/></linearGradient>'
 def tile(stroke,idx,stops,rounded=True,head='<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">'):
     body=(f'<path d="{CARD}" fill="url(#bg)"/>' if rounded else '<rect width="1024" height="1024" fill="url(#bg)"/>')+circles(stroke,idx)

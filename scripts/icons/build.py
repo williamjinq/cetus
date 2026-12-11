@@ -32,7 +32,7 @@ def ring_path(cx,cy,r,t):
     c=lambda R:f'M{cx-R:.3f} {cy:.3f}a{R:.3f} {R:.3f} 0 1 0 {2*R:.3f} 0a{R:.3f} {R:.3f} 0 1 0 {-2*R:.3f} 0Z'
     return c(a)+c(b)
 mark='<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>'+I.grads([0,1,2],I.DARK)+'</defs>'
-mark+=''.join(f'<path fill-rule="evenodd" fill="url(#r{i})" d="{ring_path(*I.RINGS[i],20)}"/>' for i in range(3))+'</svg>'
+mark+=f'<g transform="{I.MARK_T}">'+''.join(f'<path fill-rule="evenodd" fill="url(#r{i})" d="{ring_path(*I.RINGS[i],20/I.K)}"/>' for i in range(3))+'</g></svg>'
 w('cetus-mark.svg',mark)
 # website demo outline glyph
 ol=('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none"><defs><linearGradient id="fade" x1="512" y1="188" x2="512" y2="837" gradientUnits="userSpaceOnUse">'
