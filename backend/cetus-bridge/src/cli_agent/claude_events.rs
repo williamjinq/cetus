@@ -475,6 +475,14 @@ impl EventTranslator {
                     "suggestions": req.get("permission_suggestions").cloned().unwrap_or(Value::Null),
                 })]
             }
+            // claude withdrew a prompt it was waiting on (interrupt, or the
+            // tool call was cancelled): close the card everywhere it is open.
+            "control_cancel_request" => {
+                let Some(request_id) = v.get("request_id").and_then(|r| r.as_str()) else {
+                    return Vec::new();
+                };
+                vec![json!({ "type": "cli_control_resolved", "requestId": request_id })]
+            }
             // Ack of our initialize handshake. It carries the CLI's slash
             // command catalog (built-ins like /usage /compact /context plus
             // every skill) — surface it so the composer's slash menu can offer

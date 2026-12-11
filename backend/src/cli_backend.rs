@@ -274,12 +274,27 @@ pub async fn cli_control_respond(
         .as_str()
         .ok_or_else(|| "Claude control request id must be a string".to_string())?;
     let line = cetus_bridge::cli_agent::claude_control_response_line(request_id, &response);
-    let turn_err = match state.cli_send_input(&id, line.clone()) {
-        Ok(()) => return Ok(()),
-        Err(e) => e,
+    let sent = match state.cli_send_input(&id, line.clone()) {
+        Ok(()) => Ok(()),
+        Err(turn_err) => match state.claude_session(&id) {
+            Some(session) => session.input(line).map_err(|e| e.to_string()),
+            None => Err(turn_err),
+        },
     };
-    match state.claude_session(&id) {
-        Some(session) => session.input(line).map_err(|e| e.to_string()),
-        None => Err(turn_err),
+    if sent.is_ok() {
+        // claude never confirms an answer on its stream (codex does), so
+        // announce it here: whichever client didn't answer — the Mac window,
+        // a phone, the remote approvals queue — drops its card too.
+        let _ = state.handle.emit(
+            "app-event",
+            crate::app_event::AppEvent::from(cetus_bridge::bridge::RuntimeEvent::Protocol {
+                conversation_id: Some(id.clone()),
+                event: serde_json::json!({
+                    "type": "cli_control_resolved",
+                    "requestId": request_id,
+                }),
+            }),
+        );
     }
+    sent
 }

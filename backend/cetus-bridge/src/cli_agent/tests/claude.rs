@@ -351,6 +351,15 @@ fn claude_control_request_forwards_to_ui() {
         .is_empty());
 }
 
+/// claude withdrawing a pending prompt closes its card.
+#[test]
+fn claude_control_cancel_resolves_card() {
+    let mut tr = EventTranslator::new(CliBackend::ClaudeCode);
+    let ev = tr.on_line(r#"{"type":"control_cancel_request","request_id":"req-1"}"#);
+    assert_eq!(types(&ev), vec!["cli_control_resolved"]);
+    assert_eq!(ev[0]["requestId"], json!("req-1"));
+}
+
 /// The quota heartbeat surfaces as a `cli_rate_limit` event carrying the
 /// CLI's rate_limit_info verbatim — and, as housekeeping, must neither
 /// open the assistant bubble nor count as turn activity.

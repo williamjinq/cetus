@@ -58,6 +58,11 @@ pub struct RemoteRuntime {
 struct LiveTurn {
     seq: u64,
     events: Vec<Value>,
+    /// Between `agent_start` and the turn's end. The stored `run_state` misses
+    /// turns no Cetus dispatch opened — Claude Code's self-started
+    /// continuations after a Monitor or background agent finishes — so the
+    /// phone's lists read this on top of it.
+    running: bool,
 }
 
 impl LiveTurn {
@@ -65,16 +70,21 @@ impl LiveTurn {
         let field = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_string);
         match event.get("type").and_then(Value::as_str).unwrap_or("") {
             "agent_start" => {
+                self.running = true;
                 self.events.clear();
                 self.events.push(event.clone());
             }
             // A retrying run goes on by itself: its turn is still open.
             "agent_end" => {
                 if event.get("willRetry").and_then(Value::as_bool) != Some(true) {
+                    self.running = false;
                     self.events.clear();
                 }
             }
-            "agent_settled" => self.events.clear(),
+            "agent_settled" => {
+                self.running = false;
+                self.events.clear();
+            }
             "message_start"
             | "message_end"
             | "tool_execution_start"
@@ -149,6 +159,26 @@ impl LiveTurn {
             .rposition(|e| e.get("type").and_then(Value::as_str) == Some("message_end"))
             .map_or(0, |i| i + 1);
         &self.events[from..]
+    }
+}
+
+/// Mark rows whose turn is streaming right now as running, whatever their
+/// stored `run_state` says (see [`LiveTurn::running`]).
+fn overlay_live_runs(rows: &mut Value, live: &HashMap<String, LiveTurn>) {
+    let mark = |row: &mut Value| {
+        let open = row
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|id| live.get(id))
+            .is_some_and(|turn| turn.running);
+        if open {
+            row["runState"] = json!("running");
+        }
+    };
+    match rows {
+        Value::Array(list) => list.iter_mut().for_each(mark),
+        row @ Value::Object(_) => mark(row),
+        _ => {}
     }
 }
 
@@ -996,10 +1026,12 @@ async fn list_conversations(
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     require(&headers, &web)?;
     let include = q.get("archived").is_some_and(|v| v == "true");
-    commands::list_conversations(web.app.state(), include)
+    let rows = commands::list_conversations(web.app.state(), include)
         .await
-        .map(|v| Json(json!(v)))
-        .map_err(json_error)
+        .map_err(json_error)?;
+    let mut rows = json!(rows);
+    overlay_live_runs(&mut rows, &web.live_turns.lock().unwrap());
+    Ok(Json(rows))
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -1699,7 +1731,9 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             let rows = commands::list_conversations(app.state(), archived).await?;
-            Ok(json!(rows))
+            let mut rows = json!(rows);
+            overlay_live_runs(&mut rows, &web.live_turns.lock().unwrap());
+            Ok(rows)
         }
         "conversations.create" => {
             let conversation = commands::new_conversation(
@@ -1748,8 +1782,10 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 Some(turn) => (turn.replay(cli).to_vec(), turn.seq),
                 None => (Vec::new(), 0),
             };
+            let mut conversation = json!(snapshot.conversation);
+            overlay_live_runs(&mut conversation, &web.live_turns.lock().unwrap());
             Ok(json!({
-                "conversation": snapshot.conversation,
+                "conversation": conversation,
                 "messages": messages,
                 "totalMessages": total,
                 "pendingControls": controls,
@@ -2263,6 +2299,29 @@ mod tests {
         assert_eq!(search_dirs(&q, &[]).len(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
+    #[test]
+    fn live_turn_overlays_run_state() {
+        let mut live = HashMap::new();
+        let mut turn = LiveTurn::default();
+        turn.record(&json!({"type": "agent_start"}));
+        live.insert("a".to_string(), turn);
+        let mut rows = json!([
+            {"id": "a", "runState": "idle"},
+            {"id": "b", "runState": "idle"},
+        ]);
+        overlay_live_runs(&mut rows, &live);
+        assert_eq!(rows[0]["runState"], "running");
+        assert_eq!(rows[1]["runState"], "idle");
+
+        let turn = live.get_mut("a").unwrap();
+        turn.record(&json!({"type": "agent_end", "willRetry": true}));
+        assert!(turn.running, "a retrying run is still open");
+        turn.record(&json!({"type": "agent_end"}));
+        let mut row = json!({"id": "a", "runState": "idle"});
+        overlay_live_runs(&mut row, &live);
+        assert_eq!(row["runState"], "idle");
+    }
+
     #[test]
     fn tool_output_is_trimmed_on_char_boundary() {
         let mut m = json!({"role": "toolResult", "content": [
