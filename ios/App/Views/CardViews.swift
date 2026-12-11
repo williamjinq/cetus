@@ -125,6 +125,8 @@ struct ArtifactCard: View {
     @State private var opening = false
     @State private var opened: URL?
     @State private var viewing = false
+    /// Full-resolution image artifact, shown in `ImageViewer`.
+    @State private var fullImage: UIImage?
     @State private var failure: String?
 
     private static let previews = NSCache<NSString, UIImage>()
@@ -194,6 +196,9 @@ struct ArtifactCard: View {
         .buttonStyle(.plain)
         .disabled(opening)
         .quickLookPreview($opened)
+        .fullScreenCover(isPresented: Binding(get: { fullImage != nil }, set: { if !$0 { fullImage = nil } })) {
+            if let fullImage { ImageViewer(image: fullImage) }
+        }
         .sheet(isPresented: $viewing) {
             ArtifactViewer(artifact: artifact, format: format)
         }
@@ -248,7 +253,14 @@ struct ArtifactCard: View {
         Task {
             defer { opening = false }
             do {
-                opened = try await ArtifactFiles.fetch(artifact, store: store)
+                let url = try await ArtifactFiles.fetch(artifact, store: store)
+                // Images get the in-app viewer (swipe down to close); fall back
+                // to Quick Look for formats UIImage can't decode.
+                if isImage, let image = await Task.detached(priority: .userInitiated, operation: { UIImage(contentsOfFile: url.path) }).value {
+                    fullImage = image
+                } else {
+                    opened = url
+                }
             } catch {
                 failure = error.localizedDescription
             }

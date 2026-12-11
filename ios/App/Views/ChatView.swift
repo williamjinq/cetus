@@ -165,7 +165,10 @@ private struct ChatContent: View {
                 }
                 .coordinateSpace(name: "transcriptViewport")
                 .trackJump(near: $nearBottom, scrolled: $userScrolled, slack: Self.jumpSlack)
-                .background(Theme.background)
+                // Past every safe area, the keyboard's included: otherwise the
+                // black window shows behind the keyboard's rounded top corners
+                // and under the dock while the keyboard slides.
+                .background(Theme.background.ignoresSafeArea())
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.immediately)
                 .tapDismissesKeyboard()
@@ -585,23 +588,20 @@ private struct AssistantTurnView: View {
     }
 }
 
-/// A reply's prose in a light bubble, the user bubble mirrored: its tight
-/// corner points back at the sender.
+/// A reply's prose in a light bubble spanning the full transcript width; its
+/// tight corner points back at the sender.
 private struct AssistantBubble: View {
     let text: String
 
     var body: some View {
-        HStack(spacing: 0) {
-            MarkdownText(text: text)
-                .environment(\.onBubble, true)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Theme.surface, in: UnevenRoundedRectangle(
-                    topLeadingRadius: 6, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 20,
-                    style: .continuous))
-            // The same gutter the user bubble keeps on its left.
-            Spacer(minLength: 48)
-        }
+        MarkdownText(text: text)
+            .environment(\.onBubble, true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Theme.surface, in: UnevenRoundedRectangle(
+                topLeadingRadius: 6, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 20,
+                style: .continuous))
     }
 }
 
@@ -699,8 +699,7 @@ struct MarkdownText: View {
                         .lineSpacing(Theme.contentLeading)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                        // In a bubble, prose hugs its lines so the bubble can too.
-                        .frame(maxWidth: onBubble ? nil : .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 case .code(let s, let language):
                     ScrollView(.horizontal, showsIndicators: false) {
                         Text(SyntaxHighlighter.attributed(s, language: language))

@@ -50,52 +50,70 @@ struct MessageImage: View {
     }
 }
 
-/// Full-screen image: pinch or double-tap to zoom, swipe down or tap ✕ to close.
-private struct ImageViewer: View {
+/// Full-screen image: pinch or double-tap to zoom, swipe down (or tap ✕) to
+/// close. The swipe is interactive — the image follows the finger, shrinks a
+/// little and the backdrop fades to reveal the chat — and snaps back unless
+/// it was pulled far or flicked.
+struct ImageViewer: View {
     let image: UIImage
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
+    /// Finger travel while dismissing (only at 1× zoom).
+    @State private var pull: CGSize = .zero
+
+    private var zoomed: Bool { scale > 1.01 }
+    /// 0 at rest → 1 once pulled ~a third of a screen.
+    private var progress: CGFloat { min(1, max(0, pull.height) / 280) }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
+            Color.black
+                .opacity(1 - progress * 0.85)
+                .ignoresSafeArea()
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .scaleEffect(scale)
-                .offset(offset)
+                .scaleEffect(scale * (1 - progress * 0.25))
+                .offset(x: offset.width + pull.width, y: offset.height + pull.height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .gesture(
-                    MagnifyGesture()
-                        .onChanged { scale = max(1, lastScale * $0.magnification) }
-                        .onEnded { _ in
-                            lastScale = scale
-                            if scale == 1 { offset = .zero; lastOffset = .zero }
-                        }
-                        .simultaneously(with: DragGesture()
-                            .onChanged { g in
-                                offset = CGSize(width: lastOffset.width + g.translation.width,
-                                                height: lastOffset.height + g.translation.height)
-                            }
-                            .onEnded { g in
-                                if scale == 1 && g.translation.height > 120 {
-                                    dismiss()
-                                } else if scale == 1 {
-                                    withAnimation(.snappy) { offset = .zero }
-                                }
-                                lastOffset = scale == 1 ? .zero : offset
-                            })
-                )
+                .contentShape(Rectangle())
                 .onTapGesture(count: 2) {
                     withAnimation(.snappy) {
-                        scale = scale > 1 ? 1 : 2.5
+                        scale = zoomed ? 1 : 2.5
                         lastScale = scale
-                        if scale == 1 { offset = .zero; lastOffset = .zero }
+                        offset = .zero
+                        lastOffset = .zero
                     }
                 }
+                .gesture(MagnifyGesture()
+                    .onChanged { scale = max(1, lastScale * $0.magnification) }
+                    .onEnded { _ in
+                        lastScale = scale
+                        if !zoomed { withAnimation(.snappy) { scale = 1; lastScale = 1; offset = .zero; lastOffset = .zero } }
+                    })
+                .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                    .onChanged { g in
+                        if zoomed {
+                            offset = CGSize(width: lastOffset.width + g.translation.width,
+                                            height: lastOffset.height + g.translation.height)
+                        } else {
+                            pull = g.translation
+                        }
+                    }
+                    .onEnded { g in
+                        if zoomed {
+                            lastOffset = offset
+                            return
+                        }
+                        if g.translation.height > 110 || g.predictedEndTranslation.height > 420 {
+                            dismiss()
+                        } else {
+                            withAnimation(.snappy) { pull = .zero }
+                        }
+                    })
             HStack(spacing: 4) {
                 ShareLink(item: Image(uiImage: image), preview: SharePreview("Image", image: Image(uiImage: image))) {
                     Image(systemName: "square.and.arrow.up")
@@ -109,7 +127,11 @@ private struct ImageViewer: View {
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 8)
+            .opacity(pull == .zero ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: pull == .zero)
         }
         .statusBarHidden()
+        // Let the fading backdrop show the chat underneath.
+        .presentationBackground(.clear)
     }
 }
