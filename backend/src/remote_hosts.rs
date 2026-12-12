@@ -9,6 +9,7 @@
 //! - `lan`: the host's own socket on the local network (`ws://name.local:17383`),
 //! - `direct`: its Tailscale Serve URL,
 //! - `relay`: the Cloudflare relay, which always works but adds a hop.
+//!
 //! LAN/Tailscale get a head start; while a session rides the relay we keep
 //! probing the direct paths and move over when one answers.
 //!
@@ -796,7 +797,7 @@ async fn run_host(app: AppHandle, id: String, mut rx: mpsc::Receiver<Request>, k
                 let end = session(&app, &id, conn, &mut rx).await;
                 match end {
                     SessionEnd::Upgrade(next) => {
-                        ready = Some(next);
+                        ready = Some(*next);
                         continue;
                     }
                     SessionEnd::Closed(reason) => {
@@ -851,7 +852,7 @@ async fn run_host(app: AppHandle, id: String, mut rx: mpsc::Receiver<Request>, k
 enum SessionEnd {
     Closed(String),
     /// A faster path answered; carry on over it.
-    Upgrade((Conn, Value)),
+    Upgrade(Box<(Conn, Value)>),
 }
 
 async fn session(
@@ -887,7 +888,7 @@ async fn session(
         // Switch paths only between requests, so nothing in flight is lost.
         if upgraded.is_some() && pending.is_empty() {
             let _ = sink.close().await;
-            return SessionEnd::Upgrade(upgraded.take().unwrap());
+            return SessionEnd::Upgrade(Box::new(upgraded.take().unwrap()));
         }
         tokio::select! {
             msg = stream.next() => {
