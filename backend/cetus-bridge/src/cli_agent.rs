@@ -26,7 +26,9 @@ pub use acp_session::{
 };
 mod codex_session;
 use codex_session::codex_text_phase;
-pub use codex_session::{probe_codex_skills, spawn_codex_session, CodexSessionHandle};
+pub use codex_session::{
+    probe_codex_models, probe_codex_skills, spawn_codex_session, CodexSessionHandle,
+};
 mod runner;
 pub use runner::run_cli_turn;
 #[cfg(test)]

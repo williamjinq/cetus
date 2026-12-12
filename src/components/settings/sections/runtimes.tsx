@@ -45,6 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { runtimeThemeStyle } from "@/lib/runtime-theme";
+import { cliDefaults } from "@/lib/cli-defaults";
 import { useTranslation } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import {
@@ -469,7 +470,13 @@ function AddPresetForm({ onAdd }: { onAdd: (preset: RuntimePreset) => void }) {
           ))}
         </SelectContent>
       </Select>
-      <Select value={curModel?.id ?? ""} onValueChange={setModel}>
+      <Select
+        value={curModel?.id ?? ""}
+        onValueChange={setModel}
+        onOpenChange={(open) => {
+          if (open) void cliDefaults.refresh(backend);
+        }}
+      >
         <SelectTrigger
           size="sm"
           className="w-44 text-xs"

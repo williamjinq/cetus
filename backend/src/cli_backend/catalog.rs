@@ -56,7 +56,26 @@ pub async fn get_cli_defaults(backend: String) -> Result<CliDefaults, String> {
             }
             defaults
         }
-        "codex" => codex_defaults(&home),
+        "codex" => {
+            let mut defaults = codex_defaults(&home);
+            // The CLI's own answer beats its on-disk cache, which goes stale
+            // whenever codex can't refresh it. The cache stays as the fallback
+            // for CLIs too old to support `model/list`, or a failed probe.
+            // After one success, a later failure (codex being upgraded right
+            // now) reuses that answer rather than dropping back to the cache.
+            static LAST_LIVE: std::sync::Mutex<Vec<Value>> = std::sync::Mutex::new(Vec::new());
+            match cetus_bridge::cli_agent::probe_codex_models("codex", &home).await {
+                Ok(rows) => {
+                    apply_codex_models(&mut defaults, &rows);
+                    *LAST_LIVE.lock().unwrap() = rows;
+                }
+                Err(error) => {
+                    tracing::warn!("Codex model catalog probe failed: {error}");
+                    apply_codex_models(&mut defaults, &LAST_LIVE.lock().unwrap());
+                }
+            }
+            defaults
+        }
         "antigravity" => probe_acp_defaults(false).await.unwrap_or_default(),
         "opencode" => probe_acp_defaults(true).await.unwrap_or_default(),
         "grok" => probe_grok_defaults().await.unwrap_or_default(),
@@ -577,6 +596,40 @@ fn claude_json_model(home: &Path) -> Option<String> {
     v.get("model").and_then(|x| x.as_str()).map(str::to_string)
 }
 
+/// Replace the cached codex catalog with live app-server `model/list` rows.
+/// An empty list leaves the cached one in place.
+pub(super) fn apply_codex_models(defaults: &mut CliDefaults, rows: &[Value]) {
+    let models: Vec<CliModelEntry> = rows
+        .iter()
+        .filter(|row| row.get("hidden").and_then(Value::as_bool) != Some(true))
+        .filter_map(|row| {
+            let id = row.get("model")?.as_str()?.to_string();
+            let label = row
+                .get("displayName")
+                .and_then(Value::as_str)
+                .unwrap_or(&id)
+                .to_string();
+            Some(CliModelEntry {
+                id,
+                label,
+                ..Default::default()
+            })
+        })
+        .collect();
+    if models.is_empty() {
+        return;
+    }
+    if defaults.effort.is_none() {
+        defaults.effort = rows
+            .iter()
+            .find(|row| row.get("model").and_then(Value::as_str) == defaults.model.as_deref())
+            .and_then(|row| row.get("defaultReasoningEffort"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+    }
+    defaults.models = Some(models);
+}
+
 fn codex_defaults(home: &Path) -> CliDefaults {
     // config.toml: `model` / `model_reasoning_effort` are top-level keys (they
     // sit above the first [section]), so a line scan beats pulling in a full
@@ -596,8 +649,8 @@ fn codex_defaults(home: &Path) -> CliDefaults {
             effort = Some(v);
         }
     }
-    // models_cache.json is the catalog codex itself fetched; "hide" entries are
-    // internal (auto-review etc.).
+    // models_cache.json is the catalog codex last fetched, possibly stale (see
+    // `apply_codex_models`); "hide" entries are internal (auto-review etc.).
     let cache = std::fs::read_to_string(home.join(".codex/models_cache.json")).unwrap_or_default();
     let cache: Value = serde_json::from_str(&cache).unwrap_or(Value::Null);
     let entries = cache.get("models").and_then(|m| m.as_array());

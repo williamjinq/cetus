@@ -54,10 +54,7 @@ import type {
   CliRateLimitInfo,
   Conversation,
 } from "@/lib/types";
-import {
-  CliBackendId,
-  fetchSidebarCliDefaults,
-} from "./sidebar-runtime-defaults";
+import { cliDefaults } from "@/lib/cli-defaults";
 
 // A single app-wide minute clock. Rows subscribe individually via
 // useSyncExternalStore, so a tick re-renders only the conversation rows (whose
@@ -281,12 +278,11 @@ export const ConversationRow = memo(function ConversationRow({
   const relativeTime = formatRelativeTime(conversation.updatedAt, nowMs);
   const backend = normalizedBackend(conversation);
   const RuntimeIcon = runtimeIcon(backend);
-  const [resolvedDefaults, setResolvedDefaults] = useState<{
-    backend: CliBackendId;
-    value: CliDefaults;
-  } | null>(null);
-  const defaults =
-    resolvedDefaults?.backend === backend ? resolvedDefaults.value : null;
+  const defaults = useSyncExternalStore(
+    cliDefaults.subscribe,
+    () => cliDefaults.peek(backend),
+    () => null,
+  );
   const tuning = runtimeTuning(conversation, defaults);
   const rateLimit = useChatStore((s) => s.cliRateLimits[backend]);
   const quota = runtimeQuota(rateLimit);
@@ -323,13 +319,9 @@ export const ConversationRow = memo(function ConversationRow({
   const onDetailsOpenChange = useCallback(
     (open: boolean) => {
       setDetailsOpen(open);
-      if (!open || backend === "pi" || resolvedDefaults?.backend === backend)
-        return;
-      fetchSidebarCliDefaults(backend).then((value) => {
-        setResolvedDefaults({ backend, value });
-      });
+      if (open && backend !== "pi") void cliDefaults.load(backend);
     },
-    [backend, resolvedDefaults?.backend],
+    [backend],
   );
   // A fast swipe off the window edge (the sidebar hugs the screen edge) can
   // outrun WebKit's trailing pointer events, so Radix never hears a close

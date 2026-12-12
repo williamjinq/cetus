@@ -264,3 +264,41 @@ fn cetus_can_be_disabled_but_one_runtime_always_stays_on() {
     normalize_runtime_order(&mut none);
     assert!(none.pi_enabled);
 }
+
+#[test]
+fn codex_live_models_replace_stale_cache() {
+    let mut defaults = CliDefaults {
+        model: Some("gpt-6.3-astra".into()),
+        effort: None,
+        models: Some(vec![CliModelEntry {
+            id: "gpt-6.2-astra".into(),
+            label: "GPT-6.2-Astra".into(),
+            ..Default::default()
+        }]),
+    };
+    apply_codex_models(&mut defaults, &[]);
+    assert_eq!(defaults.models.as_ref().unwrap()[0].id, "gpt-6.2-astra");
+
+    apply_codex_models(
+        &mut defaults,
+        &[
+            serde_json::json!({ "id": "gpt-6.3-astra", "model": "gpt-6.3-astra",
+                "displayName": "GPT-6.3-Astra", "hidden": false, "defaultReasoningEffort": "low" }),
+            serde_json::json!({ "id": "internal", "model": "internal", "hidden": true }),
+        ],
+    );
+    let models = defaults.models.unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].id, "gpt-6.3-astra");
+    assert_eq!(models[0].label, "GPT-6.3-Astra");
+    assert_eq!(defaults.effort.as_deref(), Some("low"));
+}
+
+/// Needs a real codex install: `cargo test codex_live_catalog -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore]
+async fn codex_live_catalog_from_installed_cli() {
+    let defaults = get_cli_defaults("codex".into()).await.unwrap();
+    println!("{defaults:#?}");
+    assert!(defaults.models.is_some_and(|models| !models.is_empty()));
+}

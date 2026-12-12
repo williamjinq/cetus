@@ -210,6 +210,37 @@ pub(super) fn codex_skill_commands(result: &Value) -> Vec<Value> {
 /// handshake, so new-chat surfaces can prewarm their slash menu without
 /// polluting Codex's saved thread inventory.
 pub async fn probe_codex_skills(bin: &str, cwd: &Path, force_reload: bool) -> Result<Vec<Value>> {
+    let params = json!({
+        "cwds": [cwd.to_string_lossy()],
+        "forceReload": force_reload,
+    });
+    let skills = probe_codex_app_server(bin, cwd, "skills/list", params).await?;
+    Ok(codex_skill_commands(&skills))
+}
+
+/// Read the model catalog the installed Codex CLI actually offers, as raw
+/// `model/list` rows (hidden models are already left out by the server).
+///
+/// `~/.codex/models_cache.json` is not a substitute: it only changes when a
+/// remote refresh succeeds, so after a CLI upgrade it can keep missing models
+/// that ship in the new binary's bundled catalog.
+pub async fn probe_codex_models(bin: &str, cwd: &Path) -> Result<Vec<Value>> {
+    let result = probe_codex_app_server(bin, cwd, "model/list", json!({ "limit": 100 })).await?;
+    result
+        .get("data")
+        .and_then(Value::as_array)
+        .cloned()
+        .context("Codex model/list returned no data")
+}
+
+/// Run one read-only request against a throwaway app-server and return its
+/// result. Never creates a thread.
+async fn probe_codex_app_server(
+    bin: &str,
+    cwd: &Path,
+    method: &str,
+    params: Value,
+) -> Result<Value> {
     let mut cmd = TokioCommand::new(bin);
     cmd.args(["app-server", "--listen", "stdio://"])
         .current_dir(cwd)
@@ -219,7 +250,7 @@ pub async fn probe_codex_skills(bin: &str, cwd: &Path, force_reload: bool) -> Re
         .kill_on_drop(true);
     let mut child = cmd
         .spawn()
-        .with_context(|| format!("failed to launch `{bin} app-server` for skill discovery"))?;
+        .with_context(|| format!("failed to launch `{bin} app-server` for {method}"))?;
     let mut stdin = child
         .stdin
         .take()
@@ -229,7 +260,6 @@ pub async fn probe_codex_skills(bin: &str, cwd: &Path, force_reload: bool) -> Re
         .take()
         .context("Codex app-server stdout missing")?;
     let mut reader = BufReader::new(stdout).lines();
-    let cwd_string = cwd.to_string_lossy().into_owned();
 
     let result = tokio::time::timeout(Duration::from_secs(10), async {
         write_json_line(
@@ -255,21 +285,13 @@ pub async fn probe_codex_skills(bin: &str, cwd: &Path, force_reload: bool) -> Re
         write_json_line(&mut stdin, &json!({ "method": "initialized" })).await?;
         write_json_line(
             &mut stdin,
-            &json!({
-                "id": 2,
-                "method": "skills/list",
-                "params": {
-                    "cwds": [cwd_string],
-                    "forceReload": force_reload,
-                }
-            }),
+            &json!({ "id": 2, "method": method, "params": params }),
         )
         .await?;
-        let skills = read_rpc_response(&mut reader, 2).await?;
-        Ok::<_, anyhow::Error>(codex_skill_commands(&skills))
+        read_rpc_response(&mut reader, 2).await
     })
     .await
-    .context("Codex skills/list probe timed out")?;
+    .with_context(|| format!("Codex {method} probe timed out"))?;
 
     let _ = child.kill().await;
     let _ = child.wait().await;

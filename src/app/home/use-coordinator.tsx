@@ -1,5 +1,6 @@
 "use client";
 
+import { cliDefaults } from "@/lib/cli-defaults";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { api, onAppEvent } from "@/lib/api";
@@ -75,18 +76,6 @@ export function useCoordinator({
   useEffect(() => {
     api.coordinatorRegistry().then(setRegistry).catch(console.error);
   }, [setRegistry]);
-
-  // Each runtime's model catalog, probed once per app run (claude's spawns
-  // the CLI).
-  const catalogs = useRef(new Map<BackendId, Promise<{ id: string; label: string }[] | null>>());
-  function catalogOf(backend: BackendId) {
-    let p = catalogs.current.get(backend);
-    if (!p) {
-      p = api.getCliDefaults(backend).then((d) => d.models, () => null);
-      catalogs.current.set(backend, p);
-    }
-    return p;
-  }
 
   const conv = (id: string) => conversationsRef.current?.find((c) => c.id === id);
 
@@ -211,9 +200,14 @@ export function useCoordinator({
           if (requested && backend === "pi") {
             note = "model ignored: Cetus threads use the user's selected model";
           } else if (requested) {
-            const models = await catalogOf(backend);
+            let { models } = await cliDefaults.load(backend);
             if (models?.length) {
-              const r = resolveCliModel(requested, models);
+              let r = resolveCliModel(requested, models);
+              if ("error" in r) {
+                // Maybe a model from a CLI upgrade since the last probe.
+                ({ models } = await cliDefaults.refresh(backend));
+                r = resolveCliModel(requested, models ?? []);
+              }
               if ("error" in r) return { ok: false, error: r.error };
               cliModel = r.id;
             } else {

@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Check, ChevronDown, Settings2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useChatStore } from "@/lib/chat-store";
+import { cliDefaults } from "@/lib/cli-defaults";
 import type {
   BackendId,
   CliDefaults,
@@ -238,8 +239,8 @@ export function RuntimeShortcutHint({ entryId }: { entryId: string }) {
  *  yet) means no flag: the CLI's own configured default launches, and the menu
  *  shows that resolved model checked rather than a separate "Default" row.
  *  Claude ids are the CLI's aliases (always resolve to the latest of each
- *  tier). The codex list is only the fallback when its models_cache.json can't
- *  be read — normally the live catalog from `api.getCliDefaults` replaces it. */
+ *  tier). The codex list is only the fallback when the CLI can't report
+ *  its own — normally the live catalog from `api.getCliDefaults` replaces it. */
 export const CLI_MODELS: Record<
   TunableBackendId,
   { id: string; label: string; efforts?: string[]; defaultEffort?: string | null }[]
@@ -324,48 +325,27 @@ export function runtimePresetLabel(preset: RuntimePreset): string {
   return effort ? `${model} · ${effort}` : model;
 }
 
-/** One fetch of a backend's on-disk defaults per app session, shared by every
- *  tuning menu instance (composer, quick panel, dialogs). */
-const defaultsCache = new Map<string, Promise<CliDefaults>>();
-function fetchCliDefaults(backend: string): Promise<CliDefaults> {
-  let p = defaultsCache.get(backend);
-  if (!p) {
-    p = api.getCliDefaults(backend).catch(() => ({
-      model: null,
-      effort: null,
-      models: null,
-    }));
-    defaultsCache.set(backend, p);
-  }
-  return p;
-}
-
-/** Backend's on-disk defaults, fetched once per app session and shared by
- *  every tuning surface. `null` until the first fetch resolves. */
+/** Backend's reported defaults from the app-wide cache, `null` until the first
+ *  probe resolves. Re-renders when a later `cliDefaults.refresh` (opening a
+ *  model menu) finds something new, e.g. after the CLI was upgraded. */
 export function useCliDefaults(backend: TunableBackendId): CliDefaults | null {
-  // Keyed by backend: while a switch is in flight the previous runtime's
-  // defaults must read as "not loaded" rather than leak through. The
+  useEffect(() => {
+    void cliDefaults.load(backend);
+  }, [backend]);
+  // Read by backend on every render: while a switch is in flight the previous
+  // runtime's defaults must read as "not loaded" rather than leak through. The
   // migration effect below acts on whatever defaults it sees, and one render
   // of codex paired with claude's defaults was enough to rewrite codex's
   // sticky "" into claude's model id.
-  const [state, setState] = useState<{
-    backend: TunableBackendId;
-    defaults: CliDefaults;
-  } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetchCliDefaults(backend).then((defaults) => {
-      if (!cancelled) setState({ backend, defaults });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [backend]);
-  return state?.backend === backend ? state.defaults : null;
+  return useSyncExternalStore(
+    cliDefaults.subscribe,
+    () => cliDefaults.peek(backend),
+    () => null,
+  );
 }
 
 /** Model catalog to offer for a backend: the live list the CLI reports
- *  (codex's models_cache.json, claude's initialize handshake), or the static
+ *  (codex's app-server `model/list`, claude's initialize handshake), or the static
  *  fallback until it loads / when it can't be read. Every picker (composer,
  *  quick panel, preset form) must go through this so they all agree on what's
  *  selectable. */
@@ -574,8 +554,20 @@ export function CliTuningMenu({
   const shownModel = curModel?.label || model || defaults?.model || "Model";
   const shownEffort = curEffort?.label || effort || defaults?.effort || null;
   const label = shownEffort ? `${shownModel} · ${shownEffort}` : shownModel;
+  // Opening the menu re-asks the CLI in the background, so models from an
+  // upgrade show up without restarting the app. The effect covers menus opened
+  // by their owner (keyboard shortcut), which never report onOpenChange.
+  useEffect(() => {
+    if (open) void cliDefaults.refresh(backend);
+  }, [open, backend]);
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        if (next) void cliDefaults.refresh(backend);
+        onOpenChange?.(next);
+      }}
+    >
       <DropdownMenuTrigger asChild disabled={disabled}>
         <button
           type="button"
