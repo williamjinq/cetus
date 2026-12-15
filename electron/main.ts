@@ -159,6 +159,8 @@ let native: Native;
 const windows = new Map<string, BrowserWindow>();
 const childViews = new Map<string, { view: WebContentsView; parent: string }>();
 const labelByContents = new Map<number, string>();
+/** Hidden windows asked to maximize; applied on their next show. */
+const pendingMaximize = new Set<string>();
 let quitting = false;
 const liveNotifications = new Set<Notification>();
 
@@ -241,6 +243,18 @@ function guardNavigation(contents: WebContents) {
   });
 }
 
+/** Hand keyboard focus to a key window's page unless one of its own views
+ *  (an embedded browser pane, DevTools) already holds it. */
+function focusContents(label: string, win: BrowserWindow) {
+  if (win.isDestroyed() || !win.isFocused()) return;
+  const contents = win.webContents;
+  if (contents.isDestroyed() || contents.isFocused() || contents.isDevToolsFocused()) return;
+  for (const { view, parent } of childViews.values()) {
+    if (parent === label && !view.webContents.isDestroyed() && view.webContents.isFocused()) return;
+  }
+  contents.focus();
+}
+
 function wireWindow(label: string, win: BrowserWindow, opts: { app: boolean }) {
   windows.set(label, win);
   labelByContents.set(win.webContents.id, label);
@@ -275,6 +289,10 @@ function wireWindow(label: string, win: BrowserWindow, opts: { app: boolean }) {
   win.on("focus", () => {
     sync();
     native.windowEvent(label, "focus", "true");
+    // On macOS Electron only restores a previously stored focus when a window
+    // becomes key. A window that was never focused before (shown while the
+    // app was inactive) would stay key with no focused web contents.
+    if (opts.app) setImmediate(() => focusContents(label, win));
   });
   win.on("blur", () => {
     sync();
@@ -448,9 +466,23 @@ function windowOp(label: string, method: string, args: unknown): unknown {
       if (win.isMinimized()) win.restore();
       break;
     case "maximize":
-      win.maximize();
+      // Electron's maximize() on a hidden macOS window orders it in through
+      // the native ShowInactive path, skipping BrowserWindow.show(): the web
+      // contents is never told it was shown, so the window later becomes key
+      // with a page that takes no keyboard input (the IME floats at the
+      // screen corner) until a hide/show cycle. Keep a hidden window hidden
+      // and maximize it when it is actually shown.
+      if (win.isVisible()) win.maximize();
+      else if (!pendingMaximize.has(label)) {
+        pendingMaximize.add(label);
+        win.once("show", () => {
+          if (!pendingMaximize.delete(label)) return;
+          if (!win.isDestroyed() && !win.isMaximized()) win.maximize();
+        });
+      }
       break;
     case "unmaximize":
+      pendingMaximize.delete(label);
       win.unmaximize();
       break;
     case "setFullScreen":
