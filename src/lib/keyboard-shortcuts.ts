@@ -8,6 +8,7 @@ export type ShortcutId =
   | "newChat"
   | "newDefaultChat"
   | "archiveChat"
+  | "reopenArchivedChat"
   | "openSettings"
   | "openAutomations"
   | "previousThread"
@@ -131,6 +132,13 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     label: "Archive chat",
     description: "Archive the current chat",
     defaultAccelerator: "Cmd+D",
+  },
+  {
+    id: "reopenArchivedChat",
+    label: "Reopen archived chat",
+    description:
+      "Restore and open the chat you archived most recently (within the last 10 minutes)",
+    defaultAccelerator: "Shift+Cmd+T",
   },
   {
     id: "openSettings",

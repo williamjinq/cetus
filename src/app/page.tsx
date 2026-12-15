@@ -80,6 +80,10 @@ import {
   useCoordinatorStore,
 } from "@/lib/coordinator";
 
+/** How far back ⇧⌘T reaches for archived chats, and how many it remembers. */
+const REOPEN_ARCHIVED_WINDOW_MS = 10 * 60 * 1000;
+const REOPEN_ARCHIVED_MAX = 20;
+
 export default function Home() {
   useZoom();
   useEffect(() => installWebviewHealthMonitor(), []);
@@ -502,6 +506,13 @@ export default function Home() {
     setHistoryOpen(true);
   }, [closeSettings]);
 
+  // Single-chat archives, newest last, for ⇧⌘T. Each keeps the archive
+  // request so a reopen racing a slow archive (runtime shutdown) waits for it
+  // instead of unarchiving a row the backend is still archiving.
+  const recentlyArchivedRef = useRef<
+    { id: string; at: number; settled: Promise<unknown> }[]
+  >([]);
+
   const archiveConversation = useCallback(
     async (c: Conversation) => {
       if (archivingIdsRef.current.has(c.id)) return;
@@ -541,7 +552,14 @@ export default function Home() {
       }
 
       try {
-        const updated = await api.archiveConversation(c.id, archiving);
+        const request = api.archiveConversation(c.id, archiving);
+        if (archiving) {
+          recentlyArchivedRef.current = [
+            ...recentlyArchivedRef.current.filter((e) => e.id !== c.id),
+            { id: c.id, at: Date.now(), settled: request.catch(() => {}) },
+          ].slice(-REOPEN_ARCHIVED_MAX);
+        }
+        const updated = await request;
         if (archiving) {
           chatStore.getState().drop(c.id);
         } else {
@@ -549,6 +567,9 @@ export default function Home() {
         }
       } catch (error) {
         if (archiving) {
+          recentlyArchivedRef.current = recentlyArchivedRef.current.filter(
+            (e) => e.id !== c.id,
+          );
           // Roll back only the missing row. Do not force navigation back to it:
           // the user may already have moved elsewhere while the request ran.
           setConversations((cs) => {
@@ -905,6 +926,7 @@ export default function Home() {
     conversationsRef,
     activeIdRef,
     archiveConversation,
+    reopenArchivedChat: () => reopenArchivedChat(),
     setSettingsOpen,
     runtimeSlotsRef,
     requestBackendSwitch,
@@ -999,6 +1021,36 @@ export default function Home() {
     [onSelect, markUnread],
   );
   selectChatRef.current = onSelectChat;
+  // ⇧⌘T — like reopening a closed browser tab: restore and open the chat
+  // archived most recently, stepping further back on each press. Only
+  // archives from the last REOPEN_ARCHIVED_WINDOW_MS count, so a stray press
+  // can't resurrect something filed away long ago.
+  const reopenArchivedChat = useCallback(async () => {
+    const cutoff = Date.now() - REOPEN_ARCHIVED_WINDOW_MS;
+    const stack = recentlyArchivedRef.current.filter((e) => e.at >= cutoff);
+    while (stack.length > 0) {
+      const entry = stack.pop()!;
+      recentlyArchivedRef.current = stack.slice();
+      await entry.settled;
+      // Already restored some other way (sidebar, palette, Settings).
+      if (conversationsRef.current.some((c) => c.id === entry.id)) continue;
+      try {
+        const restored = await api.archiveConversation(entry.id, false);
+        setConversations((cs) => mergeConversation(cs, restored));
+        conversationsRef.current = mergeConversation(
+          conversationsRef.current,
+          restored,
+        );
+        selectChatRef.current(restored.id);
+      } catch (error) {
+        console.error("reopen archived chat failed", entry.id, error);
+        toast.error("Couldn't reopen that chat.");
+      }
+      return;
+    }
+    recentlyArchivedRef.current = [];
+    toast("No chat archived in the last 10 minutes.");
+  }, []);
   const switchChat = useCallback(
     (direction: 1 | -1) => {
       // Walk the sidebar's visual order (grouped by workspace), not the raw

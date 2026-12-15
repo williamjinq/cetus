@@ -1014,10 +1014,10 @@ function BackendSelect({
     <Select value={matchedPreset ? matchedPreset.id : value} onValueChange={onChange}>
       <SelectTrigger
         size="sm"
-        style={{ ...runtimeThemeStyle(value), color: "var(--runtime-color)" }}
-        className="gap-1.5 border-0 bg-transparent px-2 text-md shadow-none focus-visible:ring-0"
+        style={runtimeThemeStyle(value)}
+        className="gap-1.5 border-0 bg-transparent px-2 text-md text-muted-foreground shadow-none hover:text-foreground focus-visible:ring-0"
       >
-        <TriggerIcon className="size-3.5" />
+        <TriggerIcon className="size-3.5 text-[var(--runtime-color)]" />
         <span className="truncate">{current.label}</span>
       </SelectTrigger>
       <SelectContent align="start">

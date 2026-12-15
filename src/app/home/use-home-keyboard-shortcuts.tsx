@@ -71,6 +71,7 @@ export function useHomeKeyboardShortcuts({
   conversationsRef,
   activeIdRef,
   archiveConversation,
+  reopenArchivedChat,
   setSettingsOpen,
   runtimeSlotsRef,
   requestBackendSwitch,
@@ -124,6 +125,8 @@ export function useHomeKeyboardShortcuts({
   conversationsRef: RefObject<Conversation[]>;
   activeIdRef: RefObject<string | null>;
   archiveConversation: (c: Conversation) => Promise<void>;
+  /** Restore + open the most recently archived chat (time-limited). */
+  reopenArchivedChat: () => Promise<void>;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   runtimeSlotsRef: RefObject<RuntimeEntry[]>;
   requestBackendSwitch: (target: RuntimeSwitchTarget) => void;
@@ -133,6 +136,7 @@ export function useHomeKeyboardShortcuts({
   //   ⌘K    — command palette
   //   ⌘N    — new chat / new board task
   //   ⌘D    — archive current conversation
+  //   ⇧⌘T   — reopen the chat archived most recently (last 10 minutes)
   //   ⌘,    — open settings
   //   ⌘[/⌘] — go back / forward through the page history (views + settings)
   //   ⌃⇥    — tap: previous chat; hold ⌃: MRU switcher over recent chats
@@ -417,6 +421,11 @@ export function useHomeKeyboardShortcuts({
             toast.error("Couldn't archive that conversation.");
           });
         }
+      } else if (shortcut("reopenArchivedChat")) {
+        e.preventDefault();
+        reopenArchivedChat().catch((err) =>
+          console.error("reopenArchivedChat failed", err),
+        );
       } else if (shortcut("openSettings")) {
         e.preventDefault();
         setSettingsOpen(true);

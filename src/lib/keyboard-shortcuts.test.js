@@ -28,6 +28,7 @@ describe("platform keyboard shortcuts", () => {
     expect(shortcuts.toggleSidebar).toBe("Cmd+B");
     expect(shortcuts.toggleWorkspace).toBe("Cmd+Backslash");
     expect(shortcutDisplay(shortcuts.toggleWorkspace, "mac")).toBe("⌘\\");
+    expect(shortcutDisplay(shortcuts.reopenArchivedChat, "mac")).toBe("⇧⌘T");
     expect(shortcuts.runtimeSlot1).toBe("Ctrl+1");
     expect(shortcuts.runtimeSlot6).toBe("Ctrl+6");
     expect(shortcutDisplay(shortcuts.newDefaultChat, "mac")).toBe("⌥⌘N");
