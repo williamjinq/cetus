@@ -14,7 +14,10 @@ use std::io::{BufRead, BufReader, Write};
 const HELP: &str = r#"cetus — control CLI for the running Cetus app
 
 USAGE
-  cetus artifact <path>                Deliver any local file to the Cetus chat
+  cetus artifact <path>                Deliver any local file to the Cetus chat;
+                                       prints "delivered to the Cetus chat: …"
+                                       once the app confirms it. A nonzero exit
+                                       means the file did NOT reach the chat.
   cetus cron list                      List scheduled automations
   cetus cron get <id>
   cetus cron create '<input-json>'
@@ -97,6 +100,11 @@ next-run times recomputed only on this path."#;
 
 /// Entry point for `Cetus cli <args…>`. Returns the process exit code.
 pub fn run(args: Vec<String>) -> i32 {
+    if let [cmd, path] = args.as_slice() {
+        if cmd == "artifact" {
+            return run_artifact(path);
+        }
+    }
     match run_inner(&args) {
         Ok(out) => {
             println!("{out}");
@@ -126,7 +134,6 @@ fn run_inner(args: &[String]) -> Result<String, String> {
         ["thread", rest @ ..] => thread_cmd(rest),
         ["ping"] => request(&json!({ "op": "ping" })).map(|_| "ok".to_string()),
         ["version"] => request(&json!({ "op": "version" })).map(pretty),
-        ["artifact", path] => artifact_marker(path),
         ["cron", "list"] => request(&json!({ "op": "automation.list" })).map(pretty),
         ["cron", "get", id] => {
             request(&json!({ "op": "automation.get", "automationId": id })).map(pretty)
@@ -466,6 +473,92 @@ fn artifact_marker_with_dir(
         payload["snapshotPath"] = json!(snap.to_string_lossy());
     }
     Ok(format!("CETUS_ARTIFACT:{payload}"))
+}
+
+/// `cetus artifact <path>`. Delivery is confirmed by the app over the control
+/// socket, so it survives an agent discarding stdout (`>/dev/null`, `| tail`).
+/// The stdout marker is still printed as the fallback channel for sessions the
+/// socket can't reach (remote hosts, sandboxed runtimes, pi): the bridge parses
+/// it from the tool output and dedupes it against the socket delivery.
+fn run_artifact(raw: &str) -> i32 {
+    let marker = match artifact_marker(raw) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("cetus: {e}");
+            return 1;
+        }
+    };
+    println!("{marker}");
+    let conv = std::env::var("CETUS_CONVERSATION_ID").unwrap_or_default();
+    let receipt = if conv.is_empty() {
+        Err("not running inside a Cetus CLI session".to_string())
+    } else {
+        let payload: Value = marker
+            .strip_prefix("CETUS_ARTIFACT:")
+            .and_then(|j| serde_json::from_str(j).ok())
+            .unwrap_or(Value::Null);
+        request(&json!({
+            "op": "artifact.deliver",
+            "conversationId": conv,
+            "path": payload.get("path").cloned().unwrap_or(Value::Null),
+            "snapshotPath": payload.get("snapshotPath").cloned().unwrap_or(Value::Null),
+        }))
+    };
+    let name = std::path::Path::new(raw)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| raw.to_string());
+    match receipt {
+        Ok(_) => {
+            println!("delivered to the Cetus chat: {name}");
+            0
+        }
+        // Without a socket receipt the marker on stdout is the only way the
+        // file reaches the chat. If stdout is /dev/null it is certainly lost:
+        // fail so the agent doesn't tell the user it was sent.
+        Err(e) if stdout_is_dev_null() => {
+            eprintln!(
+                "cetus: artifact NOT delivered: {name} ({e}); stdout is /dev/null, \
+                 so the CETUS_ARTIFACT line was discarded too. Re-run without redirecting stdout."
+            );
+            1
+        }
+        // Outside a Cetus CLI session (pi, a plain terminal) the marker is the
+        // designed channel, not a degraded one — nothing to warn about.
+        Err(_) if conv.is_empty() => 0,
+        Err(e) => {
+            eprintln!(
+                "cetus: delivery of {name} not confirmed by the app ({e}); it reaches the chat \
+                 only if the CETUS_ARTIFACT line above stays in this command's output — \
+                 don't redirect or filter it."
+            );
+            0
+        }
+    }
+}
+
+/// True when the process's stdout is `/dev/null`, i.e. the marker line can't
+/// possibly reach the tool output the bridge parses.
+fn stdout_is_dev_null() -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsFd;
+        use std::os::unix::fs::MetadataExt;
+        let Ok(fd) = std::io::stdout().as_fd().try_clone_to_owned() else {
+            return false;
+        };
+        let (Ok(out), Ok(null)) = (
+            std::fs::File::from(fd).metadata(),
+            std::fs::metadata("/dev/null"),
+        ) else {
+            return false;
+        };
+        out.dev() == null.dev() && out.ino() == null.ino() && out.rdev() == null.rdev()
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 fn parse_json(s: &str) -> Result<Value, String> {

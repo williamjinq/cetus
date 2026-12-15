@@ -291,3 +291,109 @@ fn pre_snapshotted_marker_survives_move_before_tool_completes() {
     let _ = std::fs::remove_dir_all(workspace);
     let _ = std::fs::remove_dir_all(store);
 }
+
+fn claude_bash_result(tr: &mut EventTranslator, id: &str, output: &str) -> Vec<Value> {
+    tr.on_line(&json!({"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":id,"name":"Bash","input":{}}}}).to_string());
+    tr.on_line(r#"{"type":"stream_event","event":{"type":"content_block_stop","index":0}}"#);
+    tr.on_line(
+        &json!({
+            "type": "user",
+            "message": { "content": [{
+                "type": "tool_result",
+                "tool_use_id": id,
+                "content": output,
+                "is_error": false
+            }]}
+        })
+        .to_string(),
+    )
+}
+
+fn tool_end(events: &[Value]) -> &Value {
+    events
+        .iter()
+        .find(|event| event["type"] == "tool_execution_end")
+        .unwrap()
+}
+
+/// `cetus artifact … >/dev/null` discards the stdout marker; the socket
+/// delivery alone must still put the file on the tool call that sent it.
+#[test]
+fn socket_delivery_renders_without_stdout_marker() {
+    let dir = artifact_test_dir("socket-only");
+    let a = dir.join("a.png");
+    let b = dir.join("b.png");
+    std::fs::write(&a, b"a").unwrap();
+    std::fs::write(&b, b"b").unwrap();
+    let mut tr = EventTranslator::new(CliBackend::ClaudeCode)
+        .with_artifact_storage(dir.clone(), dir.clone());
+    deliver_artifact(&dir, &a.canonicalize().unwrap(), None).unwrap();
+    deliver_artifact(&dir, &b.canonicalize().unwrap(), None).unwrap();
+    let events = claude_bash_result(&mut tr, "bash-1", "ok");
+    let details = &tool_end(&events)["result"]["details"];
+    assert_eq!(details["kind"], json!("artifact_collection"));
+    let names: Vec<_> = details["artifacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["name"].clone())
+        .collect();
+    assert_eq!(names, vec![json!("a.png"), json!("b.png")]);
+    // Drained: the next tool call doesn't re-deliver them.
+    let events = claude_bash_result(&mut tr, "bash-2", "ok");
+    assert!(tool_end(&events)["result"]["details"].is_null());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A delivery that also kept its marker in stdout renders once.
+#[test]
+fn socket_delivery_dedupes_against_visible_marker() {
+    let dir = artifact_test_dir("socket-and-marker");
+    let file = dir.join("deck.pdf");
+    std::fs::write(&file, b"pdf").unwrap();
+    let file = file.canonicalize().unwrap();
+    let mut tr = EventTranslator::new(CliBackend::ClaudeCode)
+        .with_artifact_storage(dir.clone(), dir.clone());
+    deliver_artifact(&dir, &file, None).unwrap();
+    let marker = format!(
+        "CETUS_ARTIFACT:{}",
+        json!({ "path": file.to_string_lossy() })
+    );
+    let events = claude_bash_result(&mut tr, "bash-1", &marker);
+    let details = &tool_end(&events)["result"]["details"];
+    assert_eq!(details["kind"], json!("artifact"));
+    assert_eq!(details["name"], json!("deck.pdf"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Deliveries left over when the turn ends join its last tool result.
+#[test]
+fn late_socket_delivery_attaches_to_last_tool_result_at_finish() {
+    let dir = artifact_test_dir("socket-late");
+    let file = dir.join("late.png");
+    std::fs::write(&file, b"late").unwrap();
+    let mut tr = EventTranslator::new(CliBackend::ClaudeCode)
+        .with_artifact_storage(dir.clone(), dir.clone());
+    claude_bash_result(&mut tr, "bash-1", "started in background");
+    deliver_artifact(&dir, &file.canonicalize().unwrap(), None).unwrap();
+    let events = tr.finish(None);
+    let end = tool_end(&events);
+    assert_eq!(end["toolCallId"], json!("bash-1"));
+    assert_eq!(end["result"]["details"]["name"], json!("late.png"));
+    let rows = tr.take_messages();
+    let row = rows
+        .iter()
+        .rev()
+        .find(|m| m["role"] == "toolResult")
+        .unwrap();
+    assert_eq!(row["details"]["name"], json!("late.png"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn socket_delivery_rejects_missing_or_relative_paths() {
+    let dir = artifact_test_dir("socket-reject");
+    assert!(deliver_artifact(&dir, Path::new("rel.png"), None).is_err());
+    assert!(deliver_artifact(&dir, &dir.join("missing.png"), None).is_err());
+    let _ = std::fs::remove_dir_all(dir);
+}

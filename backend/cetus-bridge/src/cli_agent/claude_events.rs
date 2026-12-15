@@ -1,4 +1,6 @@
-use super::artifacts::{extracted_artifact_details, normalize_content};
+use super::artifacts::{
+    extracted_artifact_details, normalize_content, tool_result_artifact_details,
+};
 use super::{
     am, claude_prompt_tokens, is_background_launch_ack, is_sidechain, now_ms, summarize_tool_input,
     task_kind, BackgroundTask, EventTranslator, LiveBlock, LiveKind,
@@ -65,7 +67,7 @@ impl EventTranslator {
             // The CLI also runs foreground Bash through the task lifecycle
             // (task_type local_bash), so artifact markers in the result would
             // otherwise be lost with the plain-result path's extraction.
-            if let Some(artifacts) = extracted_artifact_details(
+            if let Some(artifacts) = tool_result_artifact_details(
                 content,
                 self.artifact_dir.as_deref(),
                 self.cwd.as_deref(),

@@ -11,10 +11,11 @@ mod artifacts;
 mod claude_events;
 mod codex_events;
 mod dsh;
+pub use artifacts::deliver_artifact;
 use artifacts::{
-    bounded_tool_output_preview, extracted_artifact_details, normalize_content,
-    persist_tool_output, utf8_suffix, TOOL_OUTPUT_FLUSH_INTERVAL, TOOL_OUTPUT_OMISSION_MARKER,
-    TOOL_OUTPUT_PENDING_BYTES, TOOL_OUTPUT_PREVIEW_BYTES,
+    bounded_tool_output_preview, drained_inbox_details, normalize_content, persist_tool_output,
+    tool_result_artifact_details, utf8_suffix, TOOL_OUTPUT_FLUSH_INTERVAL,
+    TOOL_OUTPUT_OMISSION_MARKER, TOOL_OUTPUT_PENDING_BYTES, TOOL_OUTPUT_PREVIEW_BYTES,
 };
 mod claude_session;
 pub use claude_session::{spawn_claude_session, ClaudeSessionHandle};
@@ -840,6 +841,7 @@ impl EventTranslator {
             out.extend(self.emit_text(&text));
         }
         self.flush_assistant();
+        out.extend(self.attach_late_deliveries());
         // A steer the model never consumed (the turn's result raced the stdin
         // write) still belongs in the transcript — claude answers it as a
         // self-started continuation turn, so the row precedes that reply.
@@ -860,6 +862,32 @@ impl EventTranslator {
         out.push(json!({ "type": "agent_settled" }));
         self.finished = true;
         out
+    }
+
+    /// `cetus artifact` deliveries no tool result picked up (a backgrounded
+    /// command delivered after its call settled) join the turn's last tool
+    /// result, re-emitted so the live card updates too. With no tool result
+    /// this turn they stay queued for the next one rather than vanish.
+    fn attach_late_deliveries(&mut self) -> Vec<Value> {
+        let Some(row) = self
+            .messages
+            .iter_mut()
+            .rev()
+            .find(|m| m.get("role").and_then(Value::as_str) == Some("toolResult"))
+        else {
+            return Vec::new();
+        };
+        let late = drained_inbox_details(self.artifact_dir.as_deref());
+        if late.is_empty() {
+            return Vec::new();
+        }
+        row["details"] = artifacts::merge_artifacts(row["details"].take(), late);
+        vec![json!({
+            "type": "tool_execution_end",
+            "toolCallId": row["toolCallId"].clone(),
+            "result": { "content": row["content"].clone(), "details": row["details"].clone() },
+            "isError": row["isError"].clone(),
+        })]
     }
 
     fn flush_codex_tool_output(&mut self, force: bool) -> Vec<Value> {
@@ -1150,8 +1178,11 @@ impl EventTranslator {
         details: Value,
         is_error: bool,
     ) -> Vec<Value> {
-        let artifact_details =
-            extracted_artifact_details(content, self.artifact_dir.as_deref(), self.cwd.as_deref());
+        let artifact_details = tool_result_artifact_details(
+            content,
+            self.artifact_dir.as_deref(),
+            self.cwd.as_deref(),
+        );
         let details = match artifact_details {
             Some(artifacts) if details.is_null() => artifacts,
             Some(artifacts) => json!({ "artifacts": artifacts, "runtimeDetails": details }),

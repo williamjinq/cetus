@@ -1,7 +1,8 @@
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Normalize a tool-result payload (string | array | object) into the
@@ -459,6 +460,137 @@ pub(super) fn extracted_artifact_details(
 ) -> Option<Value> {
     let mut artifacts = Vec::new();
     collect_artifacts(value, artifact_dir, cwd, &mut artifacts);
+    artifact_collection(artifacts)
+}
+
+/// Like [`extracted_artifact_details`], plus every file `cetus artifact`
+/// delivered over the control socket since the previous tool result. The CLI
+/// runs inside a tool call and has exited (ack in hand) before that call's
+/// result arrives, so draining here anchors the delivery to the tool call that
+/// made it — even when the agent discarded the stdout marker. A delivery that
+/// also left its marker in the output dedupes by path.
+pub(super) fn tool_result_artifact_details(
+    value: &Value,
+    artifact_dir: Option<&Path>,
+    cwd: Option<&Path>,
+) -> Option<Value> {
+    let mut artifacts = Vec::new();
+    collect_artifacts(value, artifact_dir, cwd, &mut artifacts);
+    artifacts.extend(drained_inbox_details(artifact_dir));
+    artifact_collection(artifacts)
+}
+
+/// Socket deliveries still queued once the turn is over (e.g. a backgrounded
+/// command finished after its tool call settled), as artifact details.
+pub(super) fn drained_inbox_details(artifact_dir: Option<&Path>) -> Vec<Value> {
+    let Some(dir) = artifact_dir else {
+        return Vec::new();
+    };
+    let queued = inbox()
+        .lock()
+        .map(|mut map| map.remove(dir).unwrap_or_default())
+        .unwrap_or_default();
+    queued
+        .into_iter()
+        .filter_map(|marker| {
+            artifact_details_with_snapshot(
+                &marker.path,
+                marker.snapshot_path.as_deref(),
+                artifact_dir,
+                None,
+                None,
+            )
+        })
+        .collect()
+}
+
+/// Per-conversation queue of socket-delivered artifacts, keyed by the
+/// conversation's artifact dir (the same path the host hands the translator
+/// via `with_artifact_storage` and the agent via `CETUS_ARTIFACTS_DIR`).
+fn inbox() -> &'static Mutex<HashMap<PathBuf, Vec<MarkerArtifact>>> {
+    static INBOX: OnceLock<Mutex<HashMap<PathBuf, Vec<MarkerArtifact>>>> = OnceLock::new();
+    INBOX.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Queue a file delivered by `cetus artifact` for the conversation whose
+/// artifact dir is `artifact_dir`; the next tool result of that conversation's
+/// turn renders it. Errors when neither the file nor its snapshot is readable,
+/// so the CLI can report a failed delivery instead of a silent no-op.
+pub fn deliver_artifact(
+    artifact_dir: &Path,
+    path: &Path,
+    snapshot_path: Option<&Path>,
+) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err(format!(
+            "artifact path must be absolute: {}",
+            path.display()
+        ));
+    }
+    let snapshot_path = snapshot_path
+        .filter(|p| p.is_absolute() && p.is_file())
+        .map(Path::to_path_buf);
+    if snapshot_path.is_none() && !path.is_file() {
+        return Err(format!(
+            "artifact is not a readable file: {}",
+            path.display()
+        ));
+    }
+    inbox()
+        .lock()
+        .map_err(|_| "artifact inbox poisoned".to_string())?
+        .entry(artifact_dir.to_path_buf())
+        .or_default()
+        .push(MarkerArtifact {
+            path: path.to_path_buf(),
+            snapshot_path,
+        });
+    Ok(())
+}
+
+/// Fold `extra` artifact details into an already-built tool-result `details`
+/// value, keeping whatever shape the frontend's `artifactsFromDetails` reads.
+pub(super) fn merge_artifacts(details: Value, extra: Vec<Value>) -> Value {
+    fn flatten(v: Value, out: &mut Vec<Value>) {
+        match v.get("kind").and_then(Value::as_str) {
+            Some("artifact") => out.push(v),
+            Some("artifact_collection") => {
+                if let Some(Value::Array(items)) = v.get("artifacts").cloned() {
+                    out.extend(items);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    let runtime = match details.get("kind").and_then(Value::as_str) {
+        Some("artifact" | "artifact_collection") => {
+            flatten(details, &mut all);
+            Value::Null
+        }
+        _ => {
+            let mut details = details;
+            if let Some(existing) = details.as_object_mut().and_then(|o| o.remove("artifacts")) {
+                flatten(existing, &mut all);
+            }
+            details
+        }
+    };
+    all.extend(extra);
+    let Some(artifacts) = artifact_collection(all) else {
+        return runtime;
+    };
+    match runtime {
+        Value::Null => artifacts,
+        Value::Object(mut o) => {
+            o.insert("artifacts".into(), artifacts);
+            Value::Object(o)
+        }
+        other => json!({ "artifacts": artifacts, "runtimeDetails": other }),
+    }
+}
+
+fn artifact_collection(mut artifacts: Vec<Value>) -> Option<Value> {
     let mut seen = HashSet::new();
     artifacts.retain(|artifact| {
         artifact

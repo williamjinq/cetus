@@ -354,6 +354,34 @@ async fn dispatch(app: &AppHandle, req: &Value) -> Value {
             }
         }
 
+        // `cetus artifact <path>`: queue a file for the calling conversation's
+        // running turn. The ok reply is the delivery receipt the CLI reports to
+        // the agent, so this must fail loudly when nothing will render it.
+        "artifact.deliver" => {
+            let conv = str_arg(req, "conversationId");
+            let path = str_arg(req, "path");
+            let snapshot = str_arg(req, "snapshotPath");
+            let state = app.state::<AppState>();
+            if conv.is_empty() {
+                Err(
+                    "no calling conversation: run `cetus artifact` inside a Cetus session"
+                        .to_string(),
+                )
+            } else if !state.cli_turn_active(&conv) {
+                Err(format!(
+                    "conversation {conv} has no running turn to deliver into"
+                ))
+            } else {
+                let dir = crate::cli_backend::artifacts_dir(&state.app_data_dir, &conv);
+                cetus_bridge::cli_agent::deliver_artifact(
+                    &dir,
+                    std::path::Path::new(&path),
+                    (!snapshot.is_empty()).then(|| std::path::Path::new(&snapshot)),
+                )
+                .map(|()| json!({ "delivered": path }))
+            }
+        }
+
         "automation.runNow" => match arg_id() {
             Ok(aid) => {
                 let ctx = app.state::<AppState>().scheduler_ctx();
