@@ -2,7 +2,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Check, Clock, Images, MessageCircleQuestion, MessageSquare, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { formatTimestamp } from "@/lib/format";
 import {
   computeArtifactCount,
@@ -40,11 +40,11 @@ type ColumnId = "in_progress" | "needs_review" | "done";
 const COLUMNS: {
   id: ColumnId;
   labelKey: string;
-  pill: string;
+  tone: "warning" | "info" | "success";
 }[] = [
-  { id: "in_progress", labelKey: "column.inProgress", pill: "bg-warning/15 text-warning" },
-  { id: "needs_review", labelKey: "column.needsReview", pill: "bg-info/15 text-info" },
-  { id: "done", labelKey: "column.done", pill: "bg-success/15 text-success" },
+  { id: "in_progress", labelKey: "column.inProgress", tone: "warning" },
+  { id: "needs_review", labelKey: "column.needsReview", tone: "info" },
+  { id: "done", labelKey: "column.done", tone: "success" },
 ];
 
 // Cap on how many cards the board warms from the IDB preview records on mount
@@ -141,24 +141,19 @@ export const BoardView = memo(function BoardView({
           return (
             <section
               key={col.id}
-              className="flex h-full min-h-0 min-w-[260px] flex-col rounded-xl bg-muted/30 p-2 md:min-w-0"
+              // A pressed-in well the raised cards sit in.
+              className="tactile-inset flex h-full min-h-0 min-w-[260px] flex-col rounded-lg border-border/70 bg-well p-1.5 md:min-w-0"
             >
-              <header className="flex items-center justify-between px-1 pb-2">
-                <span
-                  className={cn(
-                    "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium tracking-[-0.2px]",
-                    col.pill,
-                  )}
-                >
-                  {t(col.labelKey)}
-                </span>
-                <span className="text-xs text-muted-foreground">
+              <header className="flex h-[30px] shrink-0 items-center justify-between gap-2 px-1.5 pb-1">
+                <Badge variant={col.tone}>{t(col.labelKey)}</Badge>
+                <span className="text-2xs font-medium tabular-nums text-muted-foreground">
                   {items.length}
                 </span>
               </header>
-              <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+              {/* pb-1 keeps the last card's bottom edge clear of the clip. */}
+              <div className="scrollbar-slim flex-1 space-y-1.5 overflow-y-auto px-px pb-1">
                 {items.length === 0 ? (
-                  <div className="rounded-md border border-dashed border-border/60 px-3 py-4 text-center text-xs text-muted-foreground">
+                  <div className="rounded-md border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted-foreground">
                     {t("column.empty")}
                   </div>
                 ) : (
@@ -229,7 +224,9 @@ const Card = memo(function Card({
       // them (keeps their store subscriptions live). Reserves ~96px so the
       // column scrollbar stays stable.
       style={{ contentVisibility: "auto", containIntrinsicSize: "auto 96px" }}
-      className="group relative cursor-pointer rounded-lg border border-border bg-card px-3 py-2.5 shadow-[0px_1px_3px_0px_rgba(0,0,0,0.04)] transition-colors hover:border-border/80 hover:shadow-[0px_3px_8px_0px_rgba(0,0,0,0.06)]"
+      // Tactile card: 2px bottom edge, darker edge + faint fill on hover, sinks
+      // onto its edge on press (not when an inner button is pressed).
+      className="tactile-card-interactive group relative cursor-pointer rounded-lg border-border bg-card px-3 py-2.5 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40"
     >
       <div className="flex items-start gap-1.5 text-sm font-medium leading-snug text-foreground">
         {streaming && (
@@ -247,10 +244,10 @@ const Card = memo(function Card({
         <span className="line-clamp-2">{conversation.title || t("card.untitled")}</span>
       </div>
       {conversation.reviewState === "approved" && (
-        <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-2xs font-medium text-success dark:text-success">
-          <Check className="size-3" />
+        <Badge variant="success" className="mt-1.5">
+          <Check />
           {t("card.reviewed")}
-        </div>
+        </Badge>
       )}
       <LastReplyPreview convId={conversation.id} />
       {pendingReview && (
@@ -340,27 +337,27 @@ const Card = memo(function Card({
         >
           <Images className="size-3.5" />
           {t("card.viewArtifacts")}
-          <span className="rounded bg-muted px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
-            {artifactCount}
-          </span>
+          <Badge className="h-4 px-1">{artifactCount}</Badge>
         </Button>
       )}
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-xs"
         onClick={(e) => {
           e.stopPropagation();
           onArchive(conversation);
         }}
         title={archived ? t("card.unarchive") : t("card.archive")}
         aria-label={archived ? t("card.unarchive") : t("card.archive")}
-        className="fade-layer absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-accent-foreground group-hover:opacity-100 focus-visible:opacity-100"
+        className="fade-layer absolute top-1.5 right-1.5 text-muted-foreground opacity-0 transition-[opacity,background-color,color] group-hover:opacity-100 focus-visible:opacity-100"
       >
         {archived ? (
           <ArchiveRestore className="size-3.5" />
         ) : (
           <Archive className="size-3.5" />
         )}
-      </button>
+      </Button>
     </div>
   );
 });

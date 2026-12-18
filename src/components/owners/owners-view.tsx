@@ -16,7 +16,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +34,7 @@ import { useTranslation } from "@/lib/i18n";
 import { useOwnersBootstrap, useOwnersStore } from "@/lib/owners-store";
 import { cn } from "@/lib/utils";
 import type { Owner } from "@/lib/types";
+import { BetaBadge } from "./beta-badge";
 import { NewOwnerDialog } from "./new-owner-dialog";
 import { OwnerActivity } from "./owner-activity";
 import { OwnerInbox } from "./owner-inbox";
@@ -87,8 +90,8 @@ export function OwnersView({ onOpenConversation }: Props) {
 
   if (loaded && owners.length === 0) {
     return (
-      <div className="scrollbar-slim flex-1 overflow-y-auto px-4 pb-6 pt-2">
-        <div className="mx-auto w-full max-w-3xl pt-10">
+      <div className="scrollbar-slim flex-1 overflow-y-auto px-6 pb-10 pt-2">
+        <div className="mx-auto w-full max-w-3xl pt-12">
           <OwnersIntro onNew={() => setNewOpen(true)} />
         </div>
         {dialog}
@@ -99,8 +102,11 @@ export function OwnersView({ onOpenConversation }: Props) {
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-border">
-        <div className="flex items-center justify-between px-3 pb-2 pt-2">
-          <h2 className="text-sm font-semibold text-foreground">{t("view.title")}</h2>
+        <div className="flex h-11 shrink-0 items-center justify-between pl-4 pr-2.5">
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold tracking-tight text-foreground">
+            {t("view.title")}
+            <BetaBadge />
+          </h2>
           <Button
             size="icon-xs"
             variant="ghost"
@@ -110,7 +116,7 @@ export function OwnersView({ onOpenConversation }: Props) {
             <Plus className="size-4" />
           </Button>
         </div>
-        <nav className="scrollbar-slim flex-1 overflow-y-auto px-2 pb-3">
+        <nav className="scrollbar-slim flex flex-1 flex-col gap-px overflow-y-auto px-2 pb-3">
           {owners.map((o) => (
             <OwnerRow
               key={o.id}
@@ -146,28 +152,39 @@ function OwnerRow({
 }) {
   const { t } = useTranslation("owners");
   const state = ownerDisplayState(owner);
+  const status =
+    owner.openInbox > 0
+      ? t("row.waiting", { count: owner.openInbox })
+      : owner.status === "paused"
+        ? t("state.paused")
+        : owner.nextRunAt
+          ? t("row.next", { time: formatNextRun(owner.nextRunAt) })
+          : t(`state.${state}`);
   return (
     <button
       type="button"
       onClick={onClick}
+      title={status}
+      aria-current={active ? "true" : undefined}
       className={cn(
-        "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors",
-        active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
+        "flex h-[30px] w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-(--motion-fast) motion-reduce:transition-none",
+        active
+          ? "bg-sidebar-accent font-medium text-foreground"
+          : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
       <StatusDot state={state} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-foreground">{owner.name}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {owner.openInbox > 0
-            ? t("row.waiting", { count: owner.openInbox })
-            : owner.status === "paused"
-              ? t("state.paused")
-              : owner.nextRunAt
-                ? t("row.next", { time: formatNextRun(owner.nextRunAt) })
-                : t(`state.${state}`)}
+      <span className="min-w-0 flex-1 truncate">{owner.name}</span>
+      <span className="sr-only">{status}</span>
+      {owner.openInbox > 0 ? (
+        <Badge variant="warning" aria-hidden className="h-4 min-w-4 px-1">
+          {owner.openInbox}
+        </Badge>
+      ) : owner.status !== "paused" && owner.nextRunAt ? (
+        <span aria-hidden className="max-w-[45%] shrink-0 truncate text-2xs font-normal tabular-nums text-muted-foreground">
+          {formatNextRun(owner.nextRunAt)}
         </span>
-      </span>
+      ) : null}
     </button>
   );
 }
@@ -176,30 +193,33 @@ function OwnersIntro({ onNew }: { onNew: () => void }) {
   const { t } = useTranslation("owners");
   const steps = ["intro.step1", "intro.step2", "intro.step3", "intro.step4"];
   return (
-    <div className="rounded-xl border border-border bg-card px-6 py-8">
-      <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Target className="size-5" />
+    <Card className="gap-0 px-6 py-7">
+      <span className="tactile-card flex size-9 items-center justify-center rounded-lg border-border/70 bg-card text-muted-foreground">
+        <Target className="size-4.5" />
       </span>
-      <h2 className="mt-4 text-lg font-semibold text-foreground">{t("intro.title")}</h2>
+      <h2 className="mt-4 flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
+        {t("intro.title")}
+        <BetaBadge />
+      </h2>
       <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">
         {t("intro.body")}
       </p>
       <ol className="mt-5 grid gap-3 sm:grid-cols-2">
         {steps.map((k, i) => (
-          <li key={k} className="flex gap-3 text-sm">
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border text-xs tabular-nums text-muted-foreground">
-              {i + 1}
-            </span>
+          <li key={k} className="flex gap-2.5 text-sm">
+            <Badge className="mt-px min-w-5">{i + 1}</Badge>
             <span className="text-muted-foreground">{t(k)}</span>
           </li>
         ))}
       </ol>
       <p className="mt-5 text-xs text-muted-foreground">{t("intro.examples")}</p>
-      <Button className="mt-6 gap-1.5" onClick={onNew}>
-        <Plus className="size-4" />
-        {t("view.new")}
-      </Button>
-    </div>
+      <div className="mt-6">
+        <Button onClick={onNew}>
+          <Plus className="size-4" />
+          {t("view.new")}
+        </Button>
+      </div>
+    </Card>
   );
 }
 
@@ -256,11 +276,13 @@ function OwnerDetail({
   const onboarding = owner.status === "onboarding";
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-6 pb-10 pt-4">
+    <div className="mx-auto w-full max-w-4xl px-8 pb-12 pt-6">
       <header className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-lg font-semibold text-foreground">{owner.name}</h1>
+            <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight text-foreground">
+              {owner.name}
+            </h1>
             <StatusPill owner={owner} />
           </div>
           <p className="mt-1 line-clamp-3 max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
@@ -287,7 +309,7 @@ function OwnerDetail({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Button size="sm" variant="ghost" className="gap-1.5" onClick={togglePause}>
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={togglePause}>
             {owner.status === "paused" ? (
               <>
                 <Play className="size-3.5" />
@@ -346,8 +368,11 @@ function OwnerDetail({
       </dl>
 
       {onboarding && (
-        <div className="mt-4 flex items-center gap-3 rounded-lg border border-sky-500/30 bg-sky-500/5 px-4 py-3">
-          <MessagesSquare className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+        <Card
+          size="sm"
+          className="mt-4 flex-row items-center gap-3 border-info/35 bg-info/5 px-4"
+        >
+          <MessagesSquare className="size-4 shrink-0 text-info" />
           <p className="min-w-0 flex-1 text-sm text-foreground">
             {owner.openInbox > 0 ? t("onboarding.charterReady") : t("onboarding.inProgress")}
           </p>
@@ -368,31 +393,34 @@ function OwnerDetail({
               {t("onboarding.start")}
             </Button>
           )}
-        </div>
+        </Card>
       )}
       {owner.stalled && owner.status !== "paused" && (
-        <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-foreground">
+        <Card
+          size="sm"
+          className="mt-4 border-destructive/30 bg-destructive/5 px-4 text-foreground"
+        >
           {t("stalled.body", { count: owner.stallCount })}
-        </div>
+        </Card>
       )}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-5 flex-col gap-0">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 flex-col gap-0">
         <TabsList variant="line" className="h-auto w-full justify-start gap-4 rounded-none border-b border-border p-0 [&>button]:-mb-px [&>button]:flex-none [&>button]:rounded-none [&>button]:border-0 [&>button]:border-b-2 [&>button]:border-transparent [&>button]:px-0.5 [&>button]:pb-2 [&>button]:pt-1 [&>button[data-state=active]]:border-foreground [&>button[data-state=active]]:text-foreground">
           <TabsTrigger value="overview">{t("tab.overview")}</TabsTrigger>
           <TabsTrigger value="activity">{t("tab.activity")}</TabsTrigger>
           <TabsTrigger value="inbox">
             {t("tab.inbox")}
             {owner.openInbox > 0 && (
-              <span className="ml-1 rounded-full bg-amber-500/15 px-1.5 text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
+              <Badge variant="warning" className="ml-1 h-4 min-w-4 px-1">
                 {owner.openInbox}
-              </span>
+              </Badge>
             )}
           </TabsTrigger>
           <TabsTrigger value="schedule">{t("tab.schedule")}</TabsTrigger>
           <TabsTrigger value="memory">{t("tab.memory")}</TabsTrigger>
           <TabsTrigger value="settings">{t("tab.settings")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="overview" className="pt-4">
+        <TabsContent value="overview" className="pt-5">
           <OwnerOverview
             owner={owner}
             version={version}
@@ -401,23 +429,23 @@ function OwnerDetail({
             onOpenConversation={onOpenConversation}
           />
         </TabsContent>
-        <TabsContent value="activity" className="pt-4">
+        <TabsContent value="activity" className="pt-5">
           <OwnerActivity
             owner={owner}
             version={version}
             onOpenConversation={onOpenConversation}
           />
         </TabsContent>
-        <TabsContent value="inbox" className="pt-4">
+        <TabsContent value="inbox" className="pt-5">
           <OwnerInbox items={myInbox} onOpenConversation={onOpenConversation} />
         </TabsContent>
-        <TabsContent value="schedule" className="pt-4">
+        <TabsContent value="schedule" className="pt-5">
           <OwnerSchedule owner={owner} version={version} onOpenConversation={onOpenConversation} />
         </TabsContent>
-        <TabsContent value="memory" className="pt-4">
+        <TabsContent value="memory" className="pt-5">
           <OwnerMemory owner={owner} version={version} />
         </TabsContent>
-        <TabsContent value="settings" className="pt-4">
+        <TabsContent value="settings" className="pt-5">
           <OwnerSettings owner={owner} />
         </TabsContent>
       </Tabs>
@@ -429,7 +457,7 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="flex items-center gap-1.5">
       <dt>{label}</dt>
-      <dd className="text-foreground/80">{children}</dd>
+      <dd className="tabular-nums text-foreground/80">{children}</dd>
     </div>
   );
 }

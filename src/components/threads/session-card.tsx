@@ -211,11 +211,10 @@ export const SessionCard = memo(function SessionCard({
         onClick={() => timeline?.onSelect(c.id)}
         aria-pressed={selected}
         className={cn(
-          "group flex w-full max-w-[90%] min-w-0 flex-col self-start rounded-xl border px-3.5 py-3 text-left outline-none transition-colors",
-          "focus-visible:ring-2 focus-visible:ring-ring/50",
-          selected
-            ? "border-[var(--brand)]/45 bg-[var(--brand)]/[0.06]"
-            : "border-border/70 bg-card hover:border-border hover:bg-accent/40",
+          // Tactile interactive card: 2px bottom edge, hover deepens it,
+          // press sinks onto it; aria-pressed drives the brand selected state.
+          "tactile-card-interactive group flex w-full max-w-[90%] min-w-0 flex-col self-start rounded-lg border-border bg-card px-3.5 py-3 text-left outline-none",
+          "focus-visible:ring-3 focus-visible:ring-ring/40",
         )}
       >
         <div className="flex w-full min-w-0 items-center gap-2.5">

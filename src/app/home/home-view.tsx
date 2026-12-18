@@ -517,7 +517,7 @@ export function renderHome({
         <CommandPalette
           open={paletteOpen}
           onOpenChange={setPaletteOpen}
-          conversations={conversations}
+          conversations={conversations.filter((c) => !c.ownerId)}
           activeId={activeId}
           modelChoice={modelChoice}
           onSelectConversation={(id) => {
@@ -844,7 +844,7 @@ export function renderHome({
               />
             ) : view === "board" ? (
               <BoardView
-                conversations={conversations}
+                conversations={conversations.filter((c) => !c.ownerId)}
                 workspaceFilter={boardWorkspaceFilter}
                 defaultWorkspace={defaultWorkspace}
                 streamingIds={activityIds}

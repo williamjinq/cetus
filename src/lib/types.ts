@@ -529,6 +529,9 @@ export interface Conversation {
   /** When the user pinned this chat within its workspace group — pinned chats
    *  sort first in the sidebar (newest pin on top). null/absent = unpinned. */
   pinnedAt?: number | null;
+  /** Set when an Owner run minted this conversation. Those live on the
+   *  Owners page only; the main chat lists leave them out. */
+  ownerId?: string | null;
   /** Set when an automation firing minted this conversation (the automation's
    *  id); null for user-started chats. Lets the UI badge automation runs. */
   sourceAutomationId: string | null;

@@ -6,9 +6,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
 import { useTranslation } from "@/lib/i18n";
 import {
   SEED_COLOR_KEYS,
@@ -28,6 +32,7 @@ import {
   type SkinVariant,
 } from "@/lib/skin-prefs";
 import { getThemePreference, resolveTheme } from "@/lib/theme-prefs";
+import { SettingsSubheading } from "./settings-controls";
 
 const SEED_LABEL_KEYS: Record<SeedColorKey, string> = {
   surface: "appearance.skin.seed.surface",
@@ -76,13 +81,11 @@ export function SkinSection() {
   const customized = isCustomized(pref);
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-0.5">
-        <Label className="font-medium">{t("appearance.skin.label")}</Label>
-        <p className="text-xs text-muted-foreground">
-          {t("appearance.skin.description")}
-        </p>
-      </div>
+    <div className="space-y-3">
+      <SettingsSubheading
+        title={t("appearance.skin.label")}
+        description={t("appearance.skin.description")}
+      />
 
       <div
         role="radiogroup"
@@ -101,30 +104,25 @@ export function SkinSection() {
         ))}
       </div>
 
-      <div className="rounded-lg border border-border">
+      <Card className="gap-0 overflow-hidden py-0">
         <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
-          <div className="flex items-center gap-1 rounded-md bg-muted p-0.5">
+          <SegmentedControl
+            value={variant}
+            onValueChange={setVariant}
+            size="sm"
+            aria-label={t("appearance.skin.label")}
+          >
             {(["light", "dark"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setVariant(v)}
-                className={cn(
-                  "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-                  variant === v
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
+              <SegmentedControlItem key={v} value={v}>
                 {t(`appearance.skin.variant.${v}`)}
-              </button>
+              </SegmentedControlItem>
             ))}
-          </div>
+          </SegmentedControl>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 gap-1.5 text-xs"
+            className="h-7 gap-1.5 text-xs text-muted-foreground"
             disabled={!variantDirty}
             onClick={resetVariant}
           >
@@ -168,7 +166,7 @@ export function SkinSection() {
             </div>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -187,34 +185,30 @@ function PresetCard({
   onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={cn(
-        "group relative overflow-hidden rounded-lg border text-left transition-colors",
-        selected
-          ? "border-primary ring-1 ring-primary"
-          : "border-border hover:border-foreground/25",
-      )}
-    >
-      <div className="flex h-14">
-        <Swatch seeds={preset.light} />
-        <Swatch seeds={preset.dark} />
-      </div>
-      <div className="flex items-center justify-between gap-2 border-t border-border px-2.5 py-1.5">
-        <span className="truncate text-xs font-medium">
-          {preset.name}
-          {customized ? (
-            <span className="ml-1 font-normal text-muted-foreground">
-              · {customizedLabel}
-            </span>
-          ) : null}
-        </span>
-        {selected ? <Check className="size-3.5 shrink-0 text-primary" /> : null}
-      </div>
-    </button>
+    <Card variant="interactive" asChild className="gap-0 overflow-hidden py-0">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        onClick={onSelect}
+      >
+        <div className="flex h-14">
+          <Swatch seeds={preset.light} />
+          <Swatch seeds={preset.dark} />
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-border px-2.5 py-1.5">
+          <span className="truncate text-xs font-medium">
+            {preset.name}
+            {customized ? (
+              <span className="ml-1 font-normal text-muted-foreground">
+                · {customizedLabel}
+              </span>
+            ) : null}
+          </span>
+          {selected ? <Check className="size-3.5 shrink-0 text-primary" /> : null}
+        </div>
+      </button>
+    </Card>
   );
 }
 

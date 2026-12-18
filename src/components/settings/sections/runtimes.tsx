@@ -35,6 +35,7 @@ import {
   useCliDefaults,
   type TunableBackendId,
 } from "@/components/chat/backend-picker";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -67,6 +68,7 @@ import {
   SectionHeading,
   SettingsGroup,
   SettingsList,
+  SettingsSubheading,
   ToggleRow,
 } from "../settings-controls";
 
@@ -109,7 +111,7 @@ function SortableRuntimeRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-testid={`runtime-settings-row-${id}`}
       className={cn(
-        "flex items-center gap-3 bg-card px-4 py-3",
+        "flex min-h-13 items-center gap-3 bg-card py-2.5 pr-4 pl-2",
         // Lift the dragged row above its siblings so it slides over them.
         isDragging && "relative z-10 shadow-lg",
       )}
@@ -121,7 +123,7 @@ function SortableRuntimeRow({
         title={t("runtimes.dragToReorder")}
         {...attributes}
         {...listeners}
-        className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 hover:bg-muted hover:text-foreground active:cursor-grabbing"
+        className="flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
       >
         <GripVertical className="size-4" />
       </button>
@@ -250,7 +252,7 @@ export function RuntimesSection() {
                         backgroundColor:
                           "color-mix(in oklab, var(--runtime-color) 10%, transparent)",
                       }}
-                      className="flex size-9 shrink-0 items-center justify-center rounded-lg"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-md"
                     >
                       {PresetIcon && <PresetIcon className="size-4" />}
                     </div>
@@ -260,16 +262,15 @@ export function RuntimesSection() {
                           {runtimePresetLabel(preset)}
                         </span>
                         {presetSlotKey && (
-                          <span
-                            className="rounded border border-border px-1.5 py-0.5 font-mono text-2xs text-muted-foreground"
+                          <Badge
+                            variant="outline"
+                            className="font-mono"
                             title={t("runtimes.shortcutHint")}
                           >
                             {presetSlotKey}
-                          </span>
+                          </Badge>
                         )}
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
-                          {t("runtimes.preset")}
-                        </span>
+                        <Badge>{t("runtimes.preset")}</Badge>
                       </div>
                       <p className="truncate text-xs text-muted-foreground">
                         {presetRuntime?.label ?? preset.backend}
@@ -308,7 +309,7 @@ export function RuntimesSection() {
                       backgroundColor:
                         "color-mix(in oklab, var(--runtime-color) 10%, transparent)",
                     }}
-                    className="flex size-9 shrink-0 items-center justify-center rounded-lg"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-md"
                   >
                     <Icon className="size-4" />
                   </div>
@@ -318,39 +319,31 @@ export function RuntimesSection() {
                         {runtime.label}
                       </span>
                       {slotKey && (
-                        <span
-                          className="rounded border border-border px-1.5 py-0.5 font-mono text-2xs text-muted-foreground"
+                        <Badge
+                          variant="outline"
+                          className="font-mono"
                           title={t("runtimes.shortcutHint")}
                         >
                           {slotKey}
-                        </span>
+                        </Badge>
                       )}
                       {id === "pi" ? (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
-                          {t("runtimes.builtIn")}
-                        </span>
+                        <Badge>{t("runtimes.builtIn")}</Badge>
                       ) : installed !== null ? (
-                        <span
-                          className={cn(
-                            "rounded-full px-2 py-0.5 text-2xs",
-                            installed
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                              : "bg-muted text-muted-foreground",
-                          )}
-                        >
+                        <Badge variant={installed ? "success" : "default"}>
                           {installed
                             ? t("runtimes.installed")
                             : t("runtimes.notInstalled")}
-                        </span>
+                        </Badge>
                       ) : null}
                       {id === "codex" &&
                         runtimeStatus?.codexLoggedIn === false && (
-                          <span
-                            className="rounded-full bg-amber-500/10 px-2 py-0.5 text-2xs text-amber-600 dark:text-amber-400"
+                          <Badge
+                            variant="warning"
                             title={t("runtimes.codexNotSignedIn.hint")}
                           >
                             {t("runtimes.codexNotSignedIn")}
-                          </span>
+                          </Badge>
                         )}
                     </div>
                     <p className="truncate font-mono text-xs text-muted-foreground">
@@ -382,20 +375,18 @@ export function RuntimesSection() {
       </DndContext>
 
       <div className="mt-8">
-        <h3 className="text-sm font-semibold">{t("runtimes.presets.title")}</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t("runtimes.presets.description")}
-        </p>
+        <SettingsSubheading
+          title={t("runtimes.presets.title")}
+          description={t("runtimes.presets.description")}
+        />
         <AddPresetForm onAdd={addPreset} />
       </div>
 
       <div className="mt-8">
-        <h3 className="text-sm font-semibold">
-          {t("runtimes.behavior.title")}
-        </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t("runtimes.behavior.description")}
-        </p>
+        <SettingsSubheading
+          title={t("runtimes.behavior.title")}
+          description={t("runtimes.behavior.description")}
+        />
         <SettingsGroup className="mt-3">
           <ToggleRow
             id="cli-agents-bypass"

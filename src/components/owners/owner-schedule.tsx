@@ -6,7 +6,9 @@
 import { useEffect, useState } from "react";
 import { Play, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -21,7 +23,7 @@ import { describeSchedule, formatLastRun, formatNextRun, WEEKDAYS } from "@/lib/
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Automation, AutomationSchedule, Owner, OwnerScheduleInput } from "@/lib/types";
-import { shortPath, useRunKindLabel } from "./owner-status";
+import { EmptyNote, shortPath, useRunKindLabel } from "./owner-status";
 
 export function OwnerSchedule({
   owner,
@@ -85,69 +87,69 @@ export function OwnerSchedule({
     <div className="grid gap-4">
       <p className="text-xs text-muted-foreground">{t("schedule.explainer")}</p>
       {items.length === 0 && !adding && (
-        <p className="rounded-lg border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
+        <EmptyNote>
           {owner.status === "onboarding" ? t("schedule.emptyOnboarding") : t("schedule.empty")}
-        </p>
+        </EmptyNote>
       )}
       {items.length > 0 && (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-          {items.map((a) => (
-            <li
-              key={a.id}
-              className={cn("flex items-start gap-3 px-4 py-3", !a.enabled && "opacity-60")}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="rounded border border-border px-1.5 text-[11px] text-muted-foreground">
-                    {kindLabel(a.runKind || "work")}
-                  </span>
-                  <span className="truncate text-sm font-medium text-foreground">{a.name}</span>
+        <Card asChild className="gap-0 py-0">
+          <ul className="divide-y divide-border">
+            {items.map((a) => (
+              <li
+                key={a.id}
+                className="flex items-start gap-3 px-4 py-2.5"
+              >
+                <div className={cn("min-w-0 flex-1", !a.enabled && "opacity-60")}>
+                  <div className="flex items-center gap-2">
+                    <Badge>{kindLabel(a.runKind || "work")}</Badge>
+                    <span className="truncate text-sm font-medium text-foreground">{a.name}</span>
+                  </div>
+                  {a.prompt && (
+                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{a.prompt}</p>
+                  )}
+                  <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                    <span>{describeSchedule(a.schedule)}</span>
+                    {a.enabled && a.nextRunAt && (
+                      <span>{ta("card.next", { time: formatNextRun(a.nextRunAt) })}</span>
+                    )}
+                    <span>{formatLastRun(a.lastRunAt)}</span>
+                    {a.lastStatus === "skipped" && a.lastError && (
+                      <span className="text-warning">
+                        {t("schedule.skipped", { reason: a.lastError })}
+                      </span>
+                    )}
+                    {a.workspaceDir !== owner.homeDir && (
+                      <span className="font-mono">{shortPath(a.workspaceDir)}</span>
+                    )}
+                  </p>
                 </div>
-                {a.prompt && (
-                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{a.prompt}</p>
-                )}
-                <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                  <span>{describeSchedule(a.schedule)}</span>
-                  {a.enabled && a.nextRunAt && (
-                    <span>{ta("card.next", { time: formatNextRun(a.nextRunAt) })}</span>
-                  )}
-                  <span>{formatLastRun(a.lastRunAt)}</span>
-                  {a.lastStatus === "skipped" && a.lastError && (
-                    <span className="text-amber-700 dark:text-amber-400">
-                      {t("schedule.skipped", { reason: a.lastError })}
-                    </span>
-                  )}
-                  {a.workspaceDir !== owner.homeDir && (
-                    <span className="font-mono">{shortPath(a.workspaceDir)}</span>
-                  )}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("schedule.runNow")}
-                  onClick={() => runNow(a)}
-                >
-                  <Play className="size-3.5" />
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("schedule.remove")}
-                  onClick={() => remove(a)}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-                <Switch
-                  checked={a.enabled}
-                  onCheckedChange={(v) => toggle(a, v)}
-                  aria-label={t("schedule.enabled")}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t("schedule.runNow")}
+                    onClick={() => runNow(a)}
+                  >
+                    <Play className="size-3.5" />
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t("schedule.remove")}
+                    onClick={() => remove(a)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                  <Switch
+                    checked={a.enabled}
+                    onCheckedChange={(v) => toggle(a, v)}
+                    aria-label={t("schedule.enabled")}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
       {adding ? (
         <AddSchedule
@@ -220,7 +222,7 @@ function AddSchedule({
   }
 
   return (
-    <div className="grid gap-3 rounded-lg border border-border bg-card px-4 py-4">
+    <Card className="gap-3 px-4 py-4">
       <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
         <Input
           value={name}
@@ -268,24 +270,24 @@ function AddSchedule({
               {WEEKDAYS.map((d) => {
                 const on = weekdays.includes(d.value);
                 return (
-                  <button
+                  <Button
                     key={d.value}
                     type="button"
+                    size="icon-sm"
+                    variant={on ? "default" : "outline"}
                     onClick={() =>
                       setWeekdays((w) =>
                         on ? w.filter((x) => x !== d.value) : [...w, d.value],
                       )
                     }
                     className={cn(
-                      "size-7 rounded-md border text-xs transition-colors",
-                      on
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-border text-muted-foreground hover:bg-muted",
+                      "size-8 text-xs [--lip-sink:1px] [--lip:2px]",
+                      !on && "text-muted-foreground",
                     )}
                     aria-pressed={on}
                   >
                     {ta(d.shortKey)}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -335,6 +337,6 @@ function AddSchedule({
           {t("schedule.save")}
         </Button>
       </div>
-    </div>
+    </Card>
   );
 }

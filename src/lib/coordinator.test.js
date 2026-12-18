@@ -78,6 +78,11 @@ describe("listedConversations", () => {
     expect(listedConversations(all, registry).map((c) => c.id)).toEqual(["x", "y"]);
   });
 
+  test("drops Owner runs", () => {
+    const all = [{ id: "x" }, { id: "o1", ownerId: "own" }, { id: "y", ownerId: null }];
+    expect(listedConversations(all, { coordinators: {}, threads: {} }).map((c) => c.id)).toEqual(["x", "y"]);
+  });
+
   test("returns the same array when there is no Cetus session", () => {
     const all = [{ id: "x" }];
     expect(listedConversations(all, { coordinators: {}, threads: {} })).toBe(all);

@@ -297,9 +297,14 @@ async fn dispatch(app: &AppHandle, req: &Value) -> Value {
         "ping" => Ok(json!({})),
         "version" => Ok(json!({ "version": app.package_info().version.to_string() })),
 
-        "automation.list" => {
-            crate::automation_api::list(&app.state::<AppState>()).and_then(to_value)
-        }
+        // An owner's schedules are listed under `cetus owner`, not here.
+        "automation.list" => crate::automation_api::list(&app.state::<AppState>())
+            .map(|v| {
+                v.into_iter()
+                    .filter(|a| a.owner_id.is_none())
+                    .collect::<Vec<_>>()
+            })
+            .and_then(to_value),
         "automation.get" => arg_id()
             .and_then(|aid| crate::automation_api::get(&app.state::<AppState>(), &aid))
             .and_then(to_value),
@@ -444,7 +449,11 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
     let state = app.state::<AppState>();
     let store = state.store.clone();
     let conv = str_arg(req, "conversationId");
-    let named = req.get("ownerId").and_then(|v| v.as_str());
+    // "-" = "myself" (e.g. `cetus owner link - <dir>` from inside a run).
+    let named = req
+        .get("ownerId")
+        .and_then(|v| v.as_str())
+        .filter(|n| *n != "-");
     let in_run = !conv.is_empty() && matches!(store.get_owner_run(&conv), Ok(Some(_)));
     let me = || api::resolve_caller(&store, &conv, named);
     let admin = || -> Result<String, String> {
@@ -488,8 +497,10 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
             let id = admin()?;
             api::delete(app, &id).map(|home| json!({ "deleted": id, "homeKept": home }))
         }
+        // Linking only widens where an owner works, never what it may do, so
+        // an owner may link a repo the human named in chat to itself.
         "owner.link" => {
-            let id = admin()?;
+            let id = if in_run { me()? } else { admin()? };
             let w = crate::owner::OwnerWorkspace {
                 dir: str_arg(req, "dir"),
                 role: str_arg(req, "role"),
@@ -497,7 +508,7 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
             api::link(app, &id, w).and_then(to_value)
         }
         "owner.unlink" => {
-            let id = admin()?;
+            let id = if in_run { me()? } else { admin()? };
             api::unlink(app, &id, &str_arg(req, "dir")).and_then(to_value)
         }
         "owner.run" => {

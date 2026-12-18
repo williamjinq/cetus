@@ -508,11 +508,11 @@ export const ConversationRow = memo(function ConversationRow({
               {conversation.title}
             </div>
           )}
-          <div className="flex flex-col gap-1 text-xs text-background/70">
+          <div className="flex flex-col gap-1 text-xs text-background/70 dark:text-foreground/70">
             <div
               className={cn(
                 "flex min-w-0 items-center gap-1.5",
-                !conversation.title && "text-background",
+                !conversation.title && "text-background dark:text-foreground",
               )}
             >
               {/* The logo overhangs the 12px icon column by a pixel each side
@@ -534,13 +534,13 @@ export const ConversationRow = memo(function ConversationRow({
                 {runtimeLabel(backend)}
               </span>
               {needsInput ? (
-                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-background">
+                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-background dark:text-foreground">
                   <span className="size-1.5 rounded-full bg-[var(--brand)] motion-safe:animate-pulse" />
                   {t("conversation.needsInput")}
                 </span>
               ) : (
                 streaming && (
-                  <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-background/70">
+                  <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-background/70 dark:text-foreground/70">
                     <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" />
                     {t("conversation.inProgress")}
                   </span>
@@ -576,14 +576,14 @@ export const ConversationRow = memo(function ConversationRow({
                   "tabular-nums",
                   quota.warn
                     ? "text-amber-300 dark:text-amber-700"
-                    : "text-background/60",
+                    : "text-background/60 dark:text-foreground/60",
                 )}
               >
                 {quota.text}
               </div>
             )}
           </div>
-          <div className="border-t border-background/15 pt-1.5 text-2xs tabular-nums text-background/50">
+          <div className="border-t border-background/15 dark:border-foreground/15 pt-1.5 text-2xs tabular-nums text-background/50 dark:text-foreground/50">
             {formatDateTimeMinute(conversation.createdAt)}
           </div>
         </TooltipContent>

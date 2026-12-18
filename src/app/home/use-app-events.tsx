@@ -367,13 +367,15 @@ export function useAppEvents({
             setAutomations((as) => as.filter((a) => a.id !== evt.id));
             break;
           case "owner_run_started":
-            // An owner run minted a conversation: list it and seed the prompt
-            // bubble, same as an automation fire (see below).
-            setConversations((cs) => mergeConversation(cs, evt.conversation));
-            setTemporaryWorkspaces((dirs) =>
-              dirs.includes(evt.conversation.workspaceDir)
-                ? dirs
-                : [...dirs, evt.conversation.workspaceDir],
+            // An owner run minted a conversation: keep it in state (so the
+            // Owners page can open it) and seed the prompt bubble. It carries
+            // `ownerId`, so the chat lists skip it and its folder never joins
+            // the sidebar.
+            setConversations((cs) =>
+              mergeConversation(cs, {
+                ...evt.conversation,
+                ownerId: evt.conversation.ownerId ?? evt.ownerId,
+              }),
             );
             {
               const existing = chatStore.getState().chats[evt.conversation.id];

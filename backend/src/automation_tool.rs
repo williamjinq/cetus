@@ -91,7 +91,12 @@ fn op_list(ctx: &AutomationToolCtx) -> Value {
     match ctx.store.list_automations() {
         Ok(list) => json!({
             "ok": true,
-            "automations": list.iter().map(summarize).collect::<Vec<_>>(),
+            // Owner schedules belong to their owner, not to ordinary chats.
+            "automations": list
+                .iter()
+                .filter(|a| a.owner_id.is_none())
+                .map(summarize)
+                .collect::<Vec<_>>(),
         }),
         Err(e) => json!({ "ok": false, "error": e.to_string() }),
     }

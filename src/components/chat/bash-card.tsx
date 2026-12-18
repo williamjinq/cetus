@@ -1,9 +1,9 @@
 "use client";
 import { Terminal } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { AnsiText } from "@/components/ui/ansi-text";
 import type { BashResult } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
 
 /** `details` shape stored on a `bash_exec` custom block by the reducer. */
@@ -28,9 +28,10 @@ export function BashCard({ command, details }: Props) {
   const failed = !!result && (result.timedOut || result.exitCode !== 0);
 
   return (
-    // Same frame as fenced code blocks in replies, so `!` commands, code and
-    // tool output read as one family.
-    <div className="w-full overflow-hidden rounded-lg border border-border/60 bg-muted/50 font-mono text-xs dark:border-foreground/[0.06] dark:bg-foreground/[0.04]">
+    // Same fill as fenced code blocks in replies, so `!` commands, code and
+    // tool output read as one family; a quiet tactile card (thin 1px bottom
+    // edge, no press: it isn't clickable).
+    <div className="tactile-card w-full overflow-hidden rounded-lg border-border/70 bg-muted/50 font-mono text-xs [--edge:1px] dark:bg-foreground/[0.04]">
       <div className="flex h-8 items-center gap-2 pl-3 pr-2">
         <Terminal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="shrink-0 select-none text-muted-foreground">$</span>
@@ -40,18 +41,11 @@ export function BashCard({ command, details }: Props) {
         {d.status === "running" ? (
           <Spinner className="size-3.5 text-muted-foreground" />
         ) : (
-          <span
-            className={cn(
-              "shrink-0 rounded px-1.5 py-0.5 text-2xs font-medium",
-              failed
-                ? "bg-destructive/10 text-destructive"
-                : "bg-success/10 text-success dark:text-success",
-            )}
-          >
+          <Badge variant={failed ? "destructive" : "success"} className="font-sans">
             {result!.timedOut
               ? t("bash.timedOut")
               : t("bash.exit", { code: result!.exitCode })}
-          </span>
+          </Badge>
         )}
       </div>
       {result &&

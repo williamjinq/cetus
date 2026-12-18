@@ -101,6 +101,7 @@ user.
   cetus owner edit <id> '<patch>'      name, goal, autonomy, maxRunsPerDay,
                                        backend, cliModel, cliEffort
   cetus owner link <id> <dir> [--role <text>] | unlink <id> <dir>
+                                       (inside a run: `link - <dir>` links to itself)
   cetus owner pause <id> | resume <id> | rm <id>   (rm keeps the home folder)
   cetus owner run <id> [--kind work|review] [--message <text>]
   cetus owner inbox [<id>]             Open requests from owners

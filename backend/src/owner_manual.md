@@ -159,6 +159,7 @@ argument.
 
 ```
 cetus owner get                          # your config, status, linked repos
+cetus owner link - <dir> --role "…"      # link a repo the human pointed you to
 cetus owner inbox                        # your inbox items (open + recent)
 cetus owner runs                         # your recent runs and their reports
 cetus owner report '<json>'              # end of every run (required)

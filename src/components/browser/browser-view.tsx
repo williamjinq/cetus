@@ -467,7 +467,7 @@ export function BrowserView({ state, onStateChange, onAnnotate, visible = true }
             />
             {suggestionsOpen && suggestions.length > 0 && (
               <div
-                className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover py-1 text-popover-foreground shadow-md"
+                className="surface-floating absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg p-1"
                 data-testid="browser-url-suggestions"
               >
                 {suggestions.map((suggestion, index) => (
@@ -475,7 +475,7 @@ export function BrowserView({ state, onStateChange, onAnnotate, visible = true }
                     key={suggestion}
                     type="button"
                     className={cn(
-                      "flex h-8 w-full items-center gap-2 px-2.5 text-left text-xs outline-hidden",
+                      "flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-xs outline-hidden",
                       index === highlightedSuggestion
                         ? "bg-accent text-accent-foreground"
                         : "hover:bg-accent hover:text-accent-foreground",
@@ -536,7 +536,7 @@ export function BrowserView({ state, onStateChange, onAnnotate, visible = true }
 
       <div className="relative min-h-0 flex-1 bg-background">
         {loading && (
-          <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-md border border-border bg-background/95 px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm">
+          <div className="tactile-card pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-md border-border bg-background px-2.5 py-1.5 text-xs text-muted-foreground">
             <Spinner className="size-3.5" />
             {displayHost}
           </div>
@@ -563,7 +563,7 @@ export function BrowserView({ state, onStateChange, onAnnotate, visible = true }
             {openError && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-background text-center">
                 <div className="max-w-md px-6">
-                  <div className="mx-auto grid size-12 place-items-center rounded-md border border-border bg-muted/40">
+                  <div className="tactile-card mx-auto grid size-12 place-items-center rounded-lg border-border bg-card">
                     <Globe className="size-5 text-muted-foreground" />
                   </div>
                   <h2 className="mt-4 text-sm font-medium">{t("browser.title")}</h2>

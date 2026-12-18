@@ -46,7 +46,7 @@ export function ChatSwitcher({
       <div
         ref={listRef}
         role="listbox"
-        className="flex max-h-[min(520px,70vh)] w-[440px] max-w-[calc(100vw-64px)] flex-col gap-0.5 overflow-y-auto rounded-xl border border-foreground/10 bg-popover p-1.5 text-popover-foreground shadow-2xl"
+        className="surface-floating flex max-h-[min(520px,70vh)] w-[440px] max-w-[calc(100vw-64px)] flex-col gap-px overflow-y-auto rounded-xl p-1.5"
       >
         {state.ids.map((id, i) => {
           const c = byId.get(id);
@@ -65,10 +65,10 @@ export function ChatSwitcher({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(id)}
               className={cn(
-                "flex h-12 w-full shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors",
+                "flex h-11 w-full shrink-0 items-center gap-3 rounded-md px-2.5 text-left text-[13px] transition-colors",
                 selected
-                  ? "bg-accent text-accent-foreground"
-                  : "hover:bg-accent/50",
+                  ? "bg-foreground/[0.07] text-foreground dark:bg-foreground/[0.10]"
+                  : "hover:bg-accent/60",
               )}
             >
               <span className="flex min-w-0 flex-1 flex-col">

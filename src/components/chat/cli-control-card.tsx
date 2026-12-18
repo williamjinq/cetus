@@ -30,7 +30,10 @@ import {
   ShieldQuestion,
   X,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { blobToBase64, prepareImageAttachment } from "@/lib/image-attachment";
 import { useChatStore, useControlRequests } from "@/lib/chat-store";
@@ -45,9 +48,10 @@ import type {
 } from "@/lib/types";
 
 // Opaque on purpose even though it sits in the frosted composer dock: it asks
-// for a decision, so it must read crisply over whatever scrolls beneath.
+// for a decision, so it must read crisply over whatever scrolls beneath. A
+// tactile card (hard 2px bottom edge) like the rest of the app's cards.
 const STANDALONE_CHROME =
-  "rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_10px_30px_-14px_rgba(0,0,0,0.18)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer";
+  "tactile-card rounded-lg border-border bg-card p-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer";
 // Inside a Threads feed card the request sits within the card's own border, so
 // it gets a tinted panel instead of a second card.
 const INLINE_CHROME =
@@ -332,9 +336,9 @@ function PluginSuggestionCard({
       </div>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-sm font-semibold text-foreground">{name}</span>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <Badge size="sm">
           {meta.tool_type || t("cliControl.pluginBadge")}
-        </span>
+        </Badge>
         {installHost && (
           <span className="text-xs text-muted-foreground/70">{installHost}</span>
         )}
@@ -568,9 +572,9 @@ function CodexQuestionCard({
       </div>
       <div className="flex items-baseline gap-2">
         {q.header && (
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <Badge size="sm">
             {q.header}
-          </span>
+          </Badge>
         )}
         <span className="text-sm font-medium">{q.question}</span>
       </div>
@@ -581,10 +585,10 @@ function CodexQuestionCard({
               key={option.label}
               type="button"
               onClick={() => choose(option.label)}
-              className={cn(
-                "rounded-lg border border-border px-2.5 py-2 text-left text-xs transition-colors hover:border-primary/50 hover:bg-primary/5",
-                selected.includes(option.label) && "border-primary/60 bg-primary/10",
-              )}
+              aria-pressed={selected.includes(option.label)}
+              // Option tile: interactive tactile card; aria-pressed drives
+              // its brand selected state.
+              className="tactile-card-interactive rounded-lg border-border bg-card px-2.5 py-2 text-left text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
             >
               <span className="font-medium">{option.label}</span>
               {option.description && <span className="mt-0.5 block text-xs text-muted-foreground">{option.description}</span>}
@@ -595,7 +599,7 @@ function CodexQuestionCard({
       {(q.isOther || !q.options?.length) && (
         <div className="relative mt-2">
           {q.isSecret && <KeyRound className="absolute left-2 top-2 size-3 text-muted-foreground" />}
-          <input
+          <Input
             type={q.isSecret ? "password" : "text"}
             value={other}
             onChange={(event) => setOther(event.target.value)}
@@ -612,7 +616,7 @@ function CodexQuestionCard({
             }}
             placeholder={t("cliControl.otherPlaceholder")}
             className={cn(
-              "h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-primary/60",
+              "h-8 px-2 text-xs md:text-xs",
               q.isSecret && "pl-7",
             )}
           />
@@ -739,9 +743,9 @@ function AskQuestionCard({
       <div className="max-h-[min(50vh,22rem)] space-y-1.5 overflow-y-auto">
         <div className="flex items-baseline gap-2">
           {q.header && (
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <Badge size="sm">
               {q.header}
-            </span>
+            </Badge>
           )}
           <span className="text-sm font-medium">{q.question}</span>
         </div>
@@ -754,12 +758,8 @@ function AskQuestionCard({
                 type="button"
                 onClick={() => toggle(step, q, o.label)}
                 title={o.description}
-                className={cn(
-                  "flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors",
-                  on
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-border hover:border-primary/50 hover:bg-muted",
-                )}
+                aria-pressed={on}
+                className="tactile-card-interactive flex max-w-full items-center gap-1.5 rounded-lg border-border bg-card px-2.5 py-1.5 text-left text-xs text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
               >
                 {q.multiSelect && (
                   <span
@@ -783,7 +783,7 @@ function AskQuestionCard({
             );
           })}
         </div>
-        <input
+        <Input
           type="text"
           value={other[step] ?? ""}
           onChange={(e) => setOther((m) => ({ ...m, [step]: e.target.value }))}
@@ -801,7 +801,7 @@ function AskQuestionCard({
             if (e.key === "Enter" && !composing && stepAnswered) advance();
           }}
           placeholder={t("cliControl.otherPlaceholder")}
-          className="h-7 w-full rounded-md border border-input bg-transparent px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary/60"
+          className="h-7 px-2 text-xs placeholder:text-muted-foreground/60 md:text-xs"
         />
         <AttachmentChipRow
           items={attached}
@@ -1018,7 +1018,7 @@ function PiDialogCard({
               key={option}
               type="button"
               onClick={() => onRespond({ value: option })}
-              className="rounded-lg border bg-background px-3 py-2 text-left text-sm transition-colors hover:border-primary/50 hover:bg-primary/5"
+              className="tactile-card-interactive rounded-lg border-border bg-card px-3 py-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
             >
               {option}
             </button>
@@ -1026,7 +1026,7 @@ function PiDialogCard({
         </div>
       )}
       {(dialog.method === "input" || dialog.method === "editor") && (
-        <textarea
+        <Textarea
           autoFocus
           value={value}
           rows={dialog.method === "editor" ? 6 : 2}
@@ -1043,7 +1043,7 @@ function PiDialogCard({
               onRespond({ value });
             }
           }}
-          className="mb-2 w-full resize-y rounded-md border bg-background px-2.5 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="mb-2 min-h-0 resize-y py-1.5 field-sizing-fixed"
         />
       )}
       <div className="flex justify-end gap-2">

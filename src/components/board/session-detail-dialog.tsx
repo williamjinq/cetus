@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChatPane } from "@/components/chat/chat-pane";
@@ -416,9 +417,7 @@ export function SessionDetailPanel({
             >
               <Inbox className="mr-1 size-3.5" />
               {t("session.artifacts")}
-              <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-2xs tabular-nums">
-                {artifactCount}
-              </span>
+              <Badge className="ml-1 h-4 px-1">{artifactCount}</Badge>
             </Button>
           )}
           {docked && (onPrevious || onNext) && (

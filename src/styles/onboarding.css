@@ -1,7 +1,10 @@
 /* First-run onboarding. Deliberately quiet: the app's own surface and tokens
-   (it follows the skin, light or dark), one card lifted on layered shadows,
-   and motion that only confirms what just happened — content settles in over
-   a few pixels, the card eases to its new height, rows arrive a beat apart. */
+   (it follows the skin, light or dark), one card lifted on layered shadows
+   with the app's hard tactile bottom edge, and motion that only confirms what
+   just happened — content settles in over a few pixels, the card eases to its
+   new height, rows arrive a beat apart. Actions are the stock tactile
+   <Button>; tiles get the tactile card skin (well when off, raised brand key
+   with a 2px edge when on) as overrides of styles/lift-tile.css. */
 
 .onb-root {
   --onb-ease: cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -23,14 +26,14 @@
   from { opacity: 0; }
 }
 
-/* The card. No drawn border: a hairline ring plus four stacked shadows, from
-   contact to ambient, read as real lift where one blurred shadow reads as a
-   smudge. */
+/* The card. No drawn border: a hairline ring, the tactile 2px bottom edge,
+   then stacked shadows from contact to ambient. */
 .onb-card {
-  border-radius: 1.75rem;
+  border-radius: 1rem;
   background: var(--card);
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent),
+    0 2px 0 1px var(--edge-color),
     0 1px 1px rgb(0 0 0 / 0.03),
     0 3px 6px -1px rgb(0 0 0 / 0.04),
     0 16px 32px -8px rgb(0 0 0 / 0.07),
@@ -42,6 +45,7 @@
   background: color-mix(in oklab, var(--foreground) 4%, var(--background));
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+    0 2px 0 1px var(--edge-color),
     inset 0 1px 0 rgb(255 255 255 / 0.05),
     0 6px 12px -2px rgb(0 0 0 / 0.25),
     0 24px 48px -12px rgb(0 0 0 / 0.4),
@@ -54,11 +58,13 @@
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
 }
 
+/* Plain sans semibold (Linear); the serif stays on the wordmark only. */
 .onb-title {
-  font-family: var(--font-serif);
-  font-size: 1.875rem;
-  line-height: 1.1;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
   letter-spacing: -0.015em;
+  color: var(--foreground);
 }
 
 /* Eases the card between step heights (the height itself is measured). */
@@ -127,88 +133,72 @@
   box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--success) 16%, transparent);
 }
 
-/* The primary action: the app's brand accent, as everywhere else, in the
-   onboarding's own pill with a soft top highlight and a tinted drop shadow. */
-.onb-ink {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 500;
-  white-space: nowrap;
+/* Tactile tiles (runtime switches, permission rows). Off: a shallow well.
+   On: a raised key in the brand tint standing on a 2px edge. Press sinks the
+   key onto its edge instead of scaling. Specificity beats lift-tile.css. */
+.onb-root .onb-item.lift-tile {
+  border-radius: 0.625rem;
+  background: var(--well);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    0 1px 2px color-mix(in oklab, var(--primary) 45%, rgb(0 0 0 / 0.3)),
-    0 6px 14px -6px color-mix(in oklab, var(--primary) 70%, transparent);
-  transition:
-    scale 0.15s ease,
-    translate 0.25s var(--onb-ease),
-    box-shadow 0.25s ease,
-    opacity 0.2s ease;
+    inset 0 0 0 1px var(--border),
+    inset 0 1px 2px var(--well-shade);
 }
-.onb-ink:hover:not(:disabled) {
-  translate: 0 -1px;
+.onb-root button.onb-item.lift-tile:not([data-on="true"]):hover {
+  background: color-mix(in oklab, var(--foreground) 5%, var(--well));
+}
+.onb-root .onb-item.lift-tile[data-on="true"] {
+  translate: none;
+  background: var(--card-selected);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    0 2px 3px color-mix(in oklab, var(--primary) 45%, rgb(0 0 0 / 0.3)),
-    0 10px 20px -8px color-mix(in oklab, var(--primary) 80%, transparent);
+    0 0 0 1px color-mix(in oklab, var(--brand) 45%, var(--border)),
+    0 2px 0 1px var(--edge-color-selected);
 }
-.onb-ink:active:not(:disabled) {
-  translate: 0 0;
-  scale: 0.97;
+.onb-root .onb-item.lift-tile[data-granted="true"] {
+  background: color-mix(in oklab, var(--success) 6%, var(--card));
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--success) 40%, var(--border)),
+    0 2px 0 1px color-mix(in oklab, var(--success) 45%, var(--card));
 }
-.onb-ink:focus-visible {
+.onb-root button.onb-item.lift-tile:active {
+  scale: none;
+  translate: 0 1px;
+}
+.onb-root button.onb-item.lift-tile[data-on="true"]:active {
+  translate: 0 2px;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--brand) 45%, var(--border));
+}
+.onb-root button.onb-item.lift-tile:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.onb-ink:disabled {
-  opacity: 0.35;
-}
-.onb-ink svg {
+
+/* The Continue arrow nudges on hover. */
+.onb-arrow {
   transition: translate 0.25s var(--onb-ease);
 }
-.onb-ink:hover:not(:disabled) svg.onb-arrow {
+.onb-next:hover:not(:disabled) .onb-arrow {
   translate: 2px 0;
 }
 
-/* A pill that rides inside another control (the key field's Save): same
-   colour, no drop shadow or hover lift of its own. */
-.onb-ink.onb-ink-quiet,
-.onb-ink.onb-ink-quiet:hover:not(:disabled) {
-  translate: none;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2);
-}
-
-.onb-link {
-  border-radius: 999px;
-  color: var(--muted-foreground);
-  transition: color 0.15s ease;
-}
-.onb-link:hover {
-  color: var(--foreground);
-}
-
-/* Recessed text field with its action tucked inside. */
+/* Recessed key field (same well as <Input>) with its Save key tucked inside. */
 .onb-field {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  border-radius: 999px;
-  padding: 0.3125rem 0.3125rem 0.3125rem 0.9rem;
-  background: color-mix(in oklab, var(--foreground) 4.5%, transparent);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent),
-    inset 0 1px 2px rgb(0 0 0 / 0.04);
-  transition: box-shadow 0.2s ease;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--input);
+  padding: 0.25rem 0.25rem 0.25rem 0.625rem;
+  background: var(--well);
+  box-shadow: inset 0 1px 2px var(--well-shade);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .onb-field:focus-within {
+  border-color: color-mix(in oklab, var(--ring) 70%, transparent);
   box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent),
-    inset 0 1px 2px rgb(0 0 0 / 0.04);
+    inset 0 1px 2px var(--well-shade),
+    0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
 }
 .onb-field input {
   min-width: 0;

@@ -3,6 +3,10 @@
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
 
 /** A few placeholder rows for a list section's cold load — shown while the
@@ -28,7 +32,8 @@ export function SettingsRowsSkeleton({ rows = 3 }: { rows?: number }) {
 
 /** A card of related rows. Rows touch; only the hairline divider separates
  *  them. Every settings section groups its rows this way so left edges and
- *  row rhythm line up across sections. */
+ *  row rhythm line up across sections. Tactile card skin: 1px border plus a
+ *  hard 2px bottom edge (`tactile-card`, globals.css). */
 export function SettingsGroup({
   children,
   className,
@@ -37,7 +42,7 @@ export function SettingsGroup({
   return (
     <div
       className={cn(
-        "min-w-0 divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-card/40 dark:bg-foreground/[0.02]",
+        "tactile-card min-w-0 divide-y divide-border/60 overflow-hidden rounded-lg border-border bg-card",
         className,
       )}
       {...props}
@@ -51,7 +56,7 @@ export function SettingsGroup({
  *  same card as toggle groups. */
 export const SettingsList = SettingsGroup;
 
-/** Small muted heading above a SettingsGroup ("Notify about", "Behavior"). */
+/** Small muted label above a SettingsGroup ("Notify about", "Behavior"). */
 export function SettingsGroupLabel({
   children,
   className,
@@ -62,7 +67,7 @@ export function SettingsGroupLabel({
   return (
     <h3
       className={cn(
-        "px-1 pb-2 text-xs font-medium text-muted-foreground",
+        "px-0.5 pb-1.5 text-2xs font-medium text-muted-foreground",
         className,
       )}
     >
@@ -71,8 +76,9 @@ export function SettingsGroupLabel({
   );
 }
 
-const SETTINGS_ROW_CLASS =
-  "flex min-h-14 items-center justify-between gap-6 px-4 py-3";
+/** Linear-density row: 13px label, 12px muted description, ~52px tall. */
+export const SETTINGS_ROW_CLASS =
+  "flex min-h-13 items-center justify-between gap-6 px-4 py-2.5";
 
 /** Label + description on the left, one control on the right. */
 export function SettingsRow({
@@ -104,7 +110,7 @@ export function SettingsRow({
           {labelAddon}
         </div>
         {description ? (
-          <p className="mt-0.5 max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">
+          <p className="mt-0.5 max-w-xl text-pretty text-xs leading-normal text-muted-foreground">
             {description}
           </p>
         ) : null}
@@ -115,6 +121,8 @@ export function SettingsRow({
   );
 }
 
+/** Section title block: plain sans semibold (Linear), never the serif
+ *  display face (that one is reserved for the brand wordmark + chat hero). */
 export function SectionHeading({
   title,
   description,
@@ -124,12 +132,59 @@ export function SectionHeading({
 }) {
   return (
     <div>
-      <h2 className="font-serif-display text-[1.625rem] leading-[1.15] text-foreground">
+      <h2 className="text-xl font-semibold tracking-tight text-foreground">
         {title}
       </h2>
-      <p className="mt-1.5 max-w-2xl text-pretty text-sm text-muted-foreground">
+      <p className="mt-1 max-w-xl text-pretty text-sm text-muted-foreground">
         {description}
       </p>
+    </div>
+  );
+}
+
+/** Sub-section title inside a section (13px semibold + muted line), for
+ *  blocks that aren't a plain row group: Wallpaper, Skin, Presets… */
+export function SettingsSubheading({
+  title,
+  description,
+  className,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      {description ? (
+        <p className="mt-0.5 max-w-xl text-pretty text-xs leading-normal text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Inline warning strip ("Notifications are blocked", "Needs Accessibility")
+ *  with its actions on the right. */
+export function SettingsCallout({
+  children,
+  actions,
+  className,
+}: {
+  children: React.ReactNode;
+  actions?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/8 py-2 pr-2 pl-3 text-xs text-warning shadow-[0_2px_0_color-mix(in_oklab,var(--warning)_22%,transparent)]",
+        className,
+      )}
+    >
+      <span className="min-w-0">{children}</span>
+      {actions ? <div className="flex shrink-0 gap-2">{actions}</div> : null}
     </div>
   );
 }
@@ -152,23 +207,18 @@ export function SegmentRow<T extends string>({
       label={label}
       description={description}
       control={
-        <div className="flex items-center rounded-md border border-border bg-muted p-0.5 text-xs">
+        <SegmentedControl
+          value={value}
+          onValueChange={onChange}
+          aria-label={label}
+          size="sm"
+        >
           {options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              onClick={() => onChange(o.value)}
-              className={cn(
-                "rounded px-2.5 py-1 font-medium transition-colors",
-                value === o.value
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
+            <SegmentedControlItem key={o.value} value={o.value}>
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       }
     />
   );

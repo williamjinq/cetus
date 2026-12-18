@@ -15,7 +15,12 @@ import { Label } from "@/components/ui/label";
 import { useTranslation } from "@/lib/i18n";
 import { api, type CaptureSettings } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { SectionHeading, SettingsGroup, ToggleRow } from "../settings-controls";
+import {
+  SectionHeading,
+  SettingsGroup,
+  SettingsRow,
+  ToggleRow,
+} from "../settings-controls";
 
 // =============================================================================
 // Screen context (Rewind-like collection)
@@ -108,77 +113,68 @@ export function ScreenContextSection({
           !settings.enabled && "pointer-events-none opacity-50",
         )}
       >
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="capture-interval" className="text-sm font-medium">
-              {t("screen.interval.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("screen.interval.description")}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <NumberInput
-              id="capture-interval"
-              min={2}
-              fallback={30}
-              className="w-20"
-              value={settings.intervalSeconds}
-              onValueChange={(v) => update({ intervalSeconds: v })}
-            />
-            <span className="text-xs text-muted-foreground">
-              {t("screen.interval.unit")}
-            </span>
-          </div>
-        </div>
+        <SettingsRow
+          htmlFor="capture-interval"
+          label={t("screen.interval.label")}
+          description={t("screen.interval.description")}
+          control={
+            <div className="flex items-center gap-1.5">
+              <NumberInput
+                id="capture-interval"
+                min={2}
+                fallback={30}
+                className="w-20"
+                value={settings.intervalSeconds}
+                onValueChange={(v) => update({ intervalSeconds: v })}
+              />
+              <span className="text-xs text-muted-foreground">
+                {t("screen.interval.unit")}
+              </span>
+            </div>
+          }
+        />
 
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="capture-retention" className="text-sm font-medium">
-              {t("screen.retention.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("screen.retention.description")}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <NumberInput
-              id="capture-retention"
-              min={0}
-              fallback={0}
-              className="w-20"
-              value={settings.retentionDays}
-              onValueChange={(v) => update({ retentionDays: v })}
-            />
-            <span className="text-xs text-muted-foreground">
-              {t("screen.retention.unit")}
-            </span>
-          </div>
-        </div>
+        <SettingsRow
+          htmlFor="capture-retention"
+          label={t("screen.retention.label")}
+          description={t("screen.retention.description")}
+          control={
+            <div className="flex items-center gap-1.5">
+              <NumberInput
+                id="capture-retention"
+                min={0}
+                fallback={0}
+                className="w-20"
+                value={settings.retentionDays}
+                onValueChange={(v) => update({ retentionDays: v })}
+              />
+              <span className="text-xs text-muted-foreground">
+                {t("screen.retention.unit")}
+              </span>
+            </div>
+          }
+        />
 
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="capture-frame-retention" className="text-sm font-medium">
-              {t("screen.frameRetention.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("screen.frameRetention.description")}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <NumberInput
-              id="capture-frame-retention"
-              min={0}
-              fallback={0}
-              className="w-20"
-              value={settings.frameRetentionDays}
-              onValueChange={(v) => update({ frameRetentionDays: v })}
-            />
-            <span className="text-xs text-muted-foreground">
-              {t("screen.frameRetention.unit")}
-            </span>
-          </div>
-        </div>
+        <SettingsRow
+          htmlFor="capture-frame-retention"
+          label={t("screen.frameRetention.label")}
+          description={t("screen.frameRetention.description")}
+          control={
+            <div className="flex items-center gap-1.5">
+              <NumberInput
+                id="capture-frame-retention"
+                min={0}
+                fallback={0}
+                className="w-20"
+                value={settings.frameRetentionDays}
+                onValueChange={(v) => update({ frameRetentionDays: v })}
+              />
+              <span className="text-xs text-muted-foreground">
+                {t("screen.frameRetention.unit")}
+              </span>
+            </div>
+          }
+        />
 
         <ToggleRow
           id="capture-ocr"

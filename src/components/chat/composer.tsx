@@ -744,11 +744,17 @@ export function Composer({
     let alive = true;
     api
       .listAutomations()
-      .then((rows) => alive && setMentionAutomations(rows))
+      .then(
+        (rows) =>
+          alive && setMentionAutomations(rows.filter((a) => !a.ownerId)),
+      )
       .catch(() => {});
     api
       .listConversations(true)
-      .then((rows) => alive && setMentionConversations(rows))
+      .then(
+        (rows) =>
+          alive && setMentionConversations(rows.filter((c) => !c.ownerId)),
+      )
       .catch(() => {});
     // Artifacts the agent delivered in this conversation, newest first.
     const messages = conversationId

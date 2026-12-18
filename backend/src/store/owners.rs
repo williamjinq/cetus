@@ -376,6 +376,16 @@ impl Store {
         Ok(())
     }
 
+    /// Undo a run recorded ahead of a launch that then failed.
+    pub fn delete_owner_run(&self, conversation_id: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM owner_runs WHERE conversation_id=?1",
+            params![conversation_id],
+        )?;
+        Ok(())
+    }
+
     pub fn get_owner_run(&self, conversation_id: &str) -> Result<Option<OwnerRun>> {
         let conn = self.read_conn.lock().unwrap();
         let mut stmt = conn.prepare(

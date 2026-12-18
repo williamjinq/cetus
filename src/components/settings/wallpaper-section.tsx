@@ -5,6 +5,7 @@ import { ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useTranslation } from "@/lib/i18n";
+import { SettingsSubheading } from "./settings-controls";
 import { prepareWallpaper, saveWallpaper, saveWallpaperFade, useWallpaper } from "@/lib/wallpaper-prefs";
 
 export function WallpaperSection() {
@@ -32,18 +33,18 @@ export function WallpaperSection() {
 
   return (
     <div className="space-y-3">
-      <div className="space-y-0.5">
-        <Label className="font-medium">{t("appearance.wallpaper.label")}</Label>
-        <p className="text-xs text-muted-foreground">{t("appearance.wallpaper.description")}</p>
-      </div>
+      <SettingsSubheading
+        title={t("appearance.wallpaper.label")}
+        description={t("appearance.wallpaper.description")}
+      />
       {image && (
         <div
           role="img"
           aria-label={t("appearance.wallpaper.preview")}
-          className="flex h-36 items-center justify-center rounded-lg border border-border bg-background bg-cover bg-center"
+          className="tactile-card flex h-36 items-center justify-center rounded-lg border-border bg-background bg-cover bg-center"
           style={{ backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) ${fade}%, transparent), color-mix(in srgb, var(--background) ${fade}%, transparent)), url("${image}")` }}
         >
-          <span className="rounded-lg border border-border bg-card px-5 py-3 text-xs text-foreground">{t("appearance.wallpaper.preview")}</span>
+          <span className="tactile-card rounded-md border-border bg-card px-4 py-2.5 text-xs text-foreground">{t("appearance.wallpaper.preview")}</span>
         </div>
       )}
       <input

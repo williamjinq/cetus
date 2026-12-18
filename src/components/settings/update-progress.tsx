@@ -29,7 +29,7 @@ export function UpdateProgressBar({
   const percent = updateDownloadPercent(progress);
   return (
     <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-well shadow-[inset_0_1px_2px_var(--well-shade)]"
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}

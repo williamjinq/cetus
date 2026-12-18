@@ -226,9 +226,17 @@ pub fn dispatch_turn(
     // conversation in its own git worktree (the Superset/Conductor pattern).
     // A worktree that already exists keeps being used either way — moving cwd
     // mid-conversation would orphan the CLI's resume session. An owner's home
-    // is exempt: it is the owner's memory and must be written in place.
-    let owner_home = state.store.is_owner_home(&ws.to_string_lossy());
-    let cwd = if cetus_bridge::worktree::is_git_repo(&ws) && !owner_home {
+    // is exempt: it is the owner's memory and must be written in place. So
+    // are an owner's runs: the owner keeps its own worktrees and branches
+    // (see owner_manual.md), and a second Cetus worktree would hide them.
+    let owner_managed = state.store.is_owner_home(&ws.to_string_lossy())
+        || state.store.get_owner_run(&conv.id).ok().flatten().is_some()
+        || conv
+            .source_automation_id
+            .as_deref()
+            .and_then(|id| state.store.get_automation(id).ok().flatten())
+            .is_some_and(|a| a.owner_id.is_some());
+    let cwd = if cetus_bridge::worktree::is_git_repo(&ws) && !owner_managed {
         let existing = cetus_bridge::worktree::worktree_path(&ws, &conv.id);
         if existing.join(".git").exists() {
             existing

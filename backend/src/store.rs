@@ -50,6 +50,11 @@ pub struct Conversation {
     /// not "activity" — pinning never touches `updated_at`.
     #[serde(default)]
     pub pinned_at: Option<i64>,
+    /// The Owner whose run minted this conversation (from `owner_runs`). Owner
+    /// runs live on the Owners page only, so the main chat lists skip them.
+    /// Derived on read, never written.
+    #[serde(default)]
+    pub owner_id: Option<String>,
     /// Set when this conversation was minted by an automation firing — carries
     /// that automation's id so the UI can badge the run. None for user chats.
     pub source_automation_id: Option<String>,
@@ -602,8 +607,8 @@ fn row_to_automation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
 }
 
 /// Column list `row_to_conversation` expects, aliased to `c` for joins.
-const CONVERSATION_COLS: &str = "c.id, c.title, c.session_file, c.workspace_dir, c.ds_model, c.reasoning, c.created_at, c.updated_at, c.archived_at, c.unread_at, c.source_automation_id, c.parallel_group_id, c.solution_index, c.review_state, c.backend, c.cli_model, c.cli_effort, c.run_state, c.pinned_at";
-const CONVERSATION_COL_COUNT: usize = 19;
+const CONVERSATION_COLS: &str = "c.id, c.title, c.session_file, c.workspace_dir, c.ds_model, c.reasoning, c.created_at, c.updated_at, c.archived_at, c.unread_at, c.source_automation_id, c.parallel_group_id, c.solution_index, c.review_state, c.backend, c.cli_model, c.cli_effort, c.run_state, c.pinned_at, (SELECT r.owner_id FROM owner_runs r WHERE r.conversation_id = c.id)";
+const CONVERSATION_COL_COUNT: usize = 20;
 
 fn row_to_conversation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation> {
     let model_str: String = r.get(4)?;
@@ -629,6 +634,7 @@ fn row_to_conversation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation> 
         cli_effort: r.get(16)?,
         run_state: r.get(17)?,
         pinned_at: r.get(18)?,
+        owner_id: r.get(19)?,
     })
 }
 

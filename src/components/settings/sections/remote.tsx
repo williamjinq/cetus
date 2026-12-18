@@ -101,14 +101,14 @@ export function RemoteSection() {
         title={t("remote.title")}
         description={t("remote.description")}
       />
-      <div className="mt-6 overflow-hidden rounded-xl border border-border bg-card">
-        <div className="flex items-center justify-between gap-5 p-4">
+      <div className="tactile-card mt-6 overflow-hidden rounded-lg border-border bg-card">
+        <div className="flex items-center justify-between gap-5 px-4 py-3.5">
           <div className="flex min-w-0 items-start gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/20">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-primary/20">
               <Cloud className="size-4" />
             </div>
             <div>
-              <Label htmlFor="remote-access" className="font-medium">
+              <Label htmlFor="remote-access" className="text-sm font-medium">
                 {t("remote.enable")}
               </Label>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
@@ -124,7 +124,7 @@ export function RemoteSection() {
           />
         </div>
         {remote?.enabled ? (
-          <div className="space-y-5 border-t border-border bg-muted/15 p-4">
+          <div className="space-y-5 border-t border-border bg-well/60 p-4">
             <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
               {/* The generated SVG carries its own intrinsic size (≥256px);
                   scale it to the column (the viewBox keeps it square). */}
@@ -171,7 +171,7 @@ export function RemoteSection() {
             </div>
 
             <div>
-              <div className="mb-2 text-xs font-medium text-muted-foreground">
+              <div className="mb-1.5 px-0.5 text-2xs font-medium text-muted-foreground">
                 {t("remote.devices.title")}
               </div>
               {remote.devices.length === 0 ? (
@@ -179,7 +179,7 @@ export function RemoteSection() {
                   {t("remote.devices.empty")}
                 </p>
               ) : (
-                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
+                <div className="tactile-card divide-y divide-border/60 overflow-hidden rounded-lg border-border bg-card">
                   {remote.devices.map((d) => (
                     <div key={d.id} className="flex items-center gap-3 px-3 py-2">
                       <Smartphone className="size-4 shrink-0 text-muted-foreground" />
@@ -214,7 +214,7 @@ export function RemoteSection() {
 
             {/* The original browser companion over Tailscale stays available
                 for anyone without the app. */}
-            <details className="group rounded-lg border border-border bg-background">
+            <details className="group tactile-card rounded-lg border-border bg-card">
               <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-muted-foreground">
                 <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
                 {t("remote.browser.title")}

@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, onAppEvent } from "@/lib/api";
 import { dispatchNotification } from "@/lib/notifications";
@@ -206,12 +207,14 @@ function SelectBody({ options, onPick }: { options: string[]; onPick: (v: string
     );
   }
   return (
-    <div className="max-h-72 overflow-y-auto rounded-md border border-border">
+    // One tactile card holding flat Linear rows (no per-row chrome).
+    <div className="tactile-card flex max-h-72 flex-col gap-px overflow-y-auto rounded-lg border-border bg-card p-1">
       {options.map((o) => (
         <button
           key={o}
+          type="button"
           onClick={() => onPick(o)}
-          className="block w-full px-3 py-2 text-left text-sm hover:bg-secondary"
+          className="flex h-[30px] w-full shrink-0 items-center rounded-md px-2 text-left text-[13px] outline-none transition-colors hover:bg-accent focus-visible:bg-accent motion-reduce:transition-none"
         >
           {o}
         </button>
@@ -246,7 +249,7 @@ function InputBody({
   const [text, setText] = useState("");
   return (
     <div className="space-y-3">
-      <input
+      <Input
         autoFocus
         type="text"
         value={text}
@@ -261,7 +264,7 @@ function InputBody({
           }
           if (e.key === "Escape") onCancel();
         }}
-        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="px-3"
       />
       <DialogFooter>
         <Button variant="secondary" onClick={onCancel}>
@@ -318,7 +321,9 @@ function ToastStack({ toasts }: { toasts: Toast[] }) {
           <div
             key={t.id}
             className={cn(
-              "pointer-events-auto flex items-start gap-2 rounded-md border bg-card px-3 py-2 text-xs shadow-lg",
+              // Floating, so the same skin as the app's sonner toasts: 2px floating
+              // edge under a soft toast elevation.
+              "pointer-events-auto flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-xs shadow-[var(--elevation-toast)]",
               t.notifyType === "error" && "border-destructive/60 text-destructive",
               t.notifyType === "warning" && "border-warning/60",
               t.notifyType === "info" && "border-border"

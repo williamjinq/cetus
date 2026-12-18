@@ -1,5 +1,6 @@
 use super::{
     params, row_to_conversation, Conversation, ModelChoice, OptionalExtension, Result, Store,
+    CONVERSATION_COLS,
 };
 
 impl Store {
@@ -36,11 +37,9 @@ impl Store {
     pub fn list(&self, include_archived: bool) -> Result<Vec<Conversation>> {
         let conn = self.read_conn.lock().unwrap();
         let sql = if include_archived {
-            "SELECT id, title, session_file, workspace_dir, ds_model, reasoning, created_at, updated_at, archived_at, unread_at, source_automation_id, parallel_group_id, solution_index, review_state, backend, cli_model, cli_effort, run_state, pinned_at
-             FROM conversations WHERE archived_at IS NOT NULL ORDER BY archived_at DESC"
+            &format!("SELECT {CONVERSATION_COLS} FROM conversations c WHERE c.archived_at IS NOT NULL ORDER BY c.archived_at DESC")
         } else {
-            "SELECT id, title, session_file, workspace_dir, ds_model, reasoning, created_at, updated_at, archived_at, unread_at, source_automation_id, parallel_group_id, solution_index, review_state, backend, cli_model, cli_effort, run_state, pinned_at
-             FROM conversations WHERE archived_at IS NULL ORDER BY updated_at DESC"
+            &format!("SELECT {CONVERSATION_COLS} FROM conversations c WHERE c.archived_at IS NULL ORDER BY c.updated_at DESC")
         };
         let mut stmt = conn.prepare(sql)?;
         let rows = stmt.query_map([], row_to_conversation)?;
@@ -53,10 +52,9 @@ impl Store {
 
     pub fn get(&self, id: &str) -> Result<Option<Conversation>> {
         let conn = self.read_conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, title, session_file, workspace_dir, ds_model, reasoning, created_at, updated_at, archived_at, unread_at, source_automation_id, parallel_group_id, solution_index, review_state, backend, cli_model, cli_effort, run_state, pinned_at
-             FROM conversations WHERE id = ?1",
-        )?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {CONVERSATION_COLS} FROM conversations c WHERE c.id = ?1"
+        ))?;
         let row = stmt
             .query_row(params![id], row_to_conversation)
             .optional()?;

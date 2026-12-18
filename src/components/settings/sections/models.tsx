@@ -9,7 +9,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Plus, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -27,7 +29,11 @@ import type {
   CustomProviderView,
 } from "@/lib/types";
 import { REASONING_LEVELS } from "@/lib/types";
-import { SectionHeading } from "../settings-controls";
+import {
+  SectionHeading,
+  SettingsGroup,
+  SettingsSubheading,
+} from "../settings-controls";
 
 // =============================================================================
 // Models (built-in DeepSeek + custom OpenAI-compatible providers)
@@ -266,30 +272,26 @@ export function ModelsSection({
       />
 
       {/* Built-in DeepSeek key + optional custom endpoint. */}
-      <div className="mt-6 space-y-5">
+      <Card className="mt-6 gap-5 px-4">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-sm">
             <label htmlFor="key-deepseek" className="font-medium">
               {t("providers.deepseek")}
-              <span className="ml-2 text-xs text-muted-foreground">
+              <span className="ml-2 font-mono text-2xs text-muted-foreground">
                 DEEPSEEK_API_KEY
               </span>
             </label>
             {dsStored && !dsEditing && (
-              <span className="text-xs text-success">
-                {t("apiKeys.stored")}
-              </span>
+              <Badge variant="success">{t("apiKeys.stored")}</Badge>
             )}
             {dsEditing && (
-              <span className="text-xs text-warning">
-                {t("apiKeys.unsaved")}
-              </span>
+              <Badge variant="warning">{t("apiKeys.unsaved")}</Badge>
             )}
           </div>
           <div className="flex gap-2">
             {dsStored && !dsEditing ? (
               <>
-                <div className="flex h-9 flex-1 items-center px-3 font-mono text-sm text-muted-foreground">
+                <div className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md border border-input bg-well px-2.5 font-mono text-sm text-muted-foreground shadow-[inset_0_1px_2px_var(--well-shade)]">
                   {dsMasked ?? "•••"}
                 </div>
                 <Button
@@ -348,7 +350,7 @@ export function ModelsSection({
                   }}
                   onChange={(e) => setDsPending(e.target.value)}
                   disabled={dsBusy}
-                  className="font-mono"
+                  className="h-8 font-mono"
                 />
                 {(dsPending ?? "").trim().length > 0 && (
                   <Button size="sm" onClick={saveDeepseekKey} disabled={dsBusy}>
@@ -379,9 +381,7 @@ export function ModelsSection({
               {t("apiKeys.deepseekUrl.label")}
             </label>
             {dsUrl.trim() !== dsUrlSaved && (
-              <span className="text-xs text-warning">
-                {t("apiKeys.unsaved")}
-              </span>
+              <Badge variant="warning">{t("apiKeys.unsaved")}</Badge>
             )}
           </div>
           <div className="flex gap-2">
@@ -398,7 +398,7 @@ export function ModelsSection({
               }}
               onChange={(e) => setDsUrl(e.target.value)}
               disabled={dsUrlBusy}
-              className="font-mono"
+              className="h-8 font-mono"
             />
             {dsUrl.trim() !== dsUrlSaved && (
               <Button size="sm" onClick={saveDsUrl} disabled={dsUrlBusy}>
@@ -410,35 +410,33 @@ export function ModelsSection({
             {t("apiKeys.deepseekUrl.hint")}
           </p>
         </div>
-      </div>
+      </Card>
 
       {/* Custom OpenAI-compatible providers. */}
-      <div className="mt-8 border-t border-border pt-6">
-        <h3 className="text-sm font-semibold">{t("models.custom.title")}</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t("models.custom.description")}
-        </p>
+      <div className="mt-8">
+        <SettingsSubheading
+          title={t("models.custom.title")}
+          description={t("models.custom.description")}
+        />
 
         {draft === null ? (
           <>
-            <div className="mt-4 space-y-2">
-            {providers.length === 0 && (
-              <p className="text-sm text-muted-foreground">
+            {providers.length === 0 ? (
+              <Card className="mt-3 items-center px-4 py-6 text-center text-muted-foreground">
                 {t("models.empty")}
-              </p>
-            )}
+              </Card>
+            ) : (
+            <SettingsGroup className="mt-3">
             {providers.map((p) => (
               <div
                 key={p.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3"
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     <span className="truncate">{p.name}</span>
                     {!p.hasKey && (
-                      <span className="shrink-0 rounded bg-warning/10 px-1.5 py-0.5 text-xs text-warning">
-                        {t("models.noKey")}
-                      </span>
+                      <Badge variant="warning">{t("models.noKey")}</Badge>
                     )}
                   </div>
                   <p className="truncate font-mono text-xs text-muted-foreground">
@@ -468,7 +466,8 @@ export function ModelsSection({
                 </div>
               </div>
             ))}
-          </div>
+            </SettingsGroup>
+            )}
           <Button
             size="sm"
             variant="outline"
@@ -483,7 +482,7 @@ export function ModelsSection({
           </p>
         </>
       ) : (
-        <div className="mt-6 space-y-4">
+        <Card className="mt-3 gap-4 px-4">
           <div className="space-y-1.5">
             <Label htmlFor="cm-name" className="font-medium">
               {t("models.name.label")}
@@ -751,7 +750,7 @@ export function ModelsSection({
               {tc("action.cancel")}
             </Button>
           </div>
-        </div>
+        </Card>
       )}
       </div>
 

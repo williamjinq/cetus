@@ -534,6 +534,7 @@ pub async fn start_run(
             .unwrap_or_else(|| kind_label(&req.kind).to_string()),
         None => kind_label(&req.kind).to_string(),
     };
+    let conv_id = Uuid::new_v4().to_string();
     let spec = RunSpec {
         title: format!("{} · {}", o.name, label).chars().take(80).collect(),
         workspace_dir: cwd,
@@ -542,13 +543,15 @@ pub async fn start_run(
         cli_model: o.cli_model.clone(),
         cli_effort: o.cli_effort.clone(),
         source_automation_id: req.automation_id.clone(),
+        conversation_id: Some(conv_id.clone()),
+        owner_id: Some(owner_id.to_string()),
     };
-    let conv = crate::scheduler::launch(ctx, &spec, &prompt).await?;
-
+    // Record the run before the conversation row exists, so no list read can
+    // see the row without its owner (it would flash in the main chat list).
     let started = now_ms();
     store
         .insert_owner_run(&OwnerRun {
-            conversation_id: conv.id.clone(),
+            conversation_id: conv_id.clone(),
             owner_id: owner_id.to_string(),
             kind: req.kind.clone(),
             automation_id: req.automation_id.clone(),
@@ -557,6 +560,13 @@ pub async fn start_run(
             title: None,
         })
         .map_err(err)?;
+    let conv = match crate::scheduler::launch(ctx, &spec, &prompt).await {
+        Ok(conv) => conv,
+        Err(e) => {
+            store.delete_owner_run(&conv_id).ok();
+            return Err(e);
+        }
+    };
     store
         .mark_owner_ran(owner_id, &conv.id, started)
         .map_err(err)?;

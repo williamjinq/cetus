@@ -133,7 +133,7 @@ export const SessionsPanel = memo(function SessionsPanel({
                   style={{ transform: `translateY(${item.start}px)` }}
                 >
                   {row.kind === "header" ? (
-                    <div className="flex items-center gap-1.5 px-2 pb-1 pt-3 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1.5 px-2 pb-1 pt-3 text-2xs font-medium text-muted-foreground">
                       <span className={cn("size-1.5 rounded-full", GROUP_DOT[row.group])} />
                       {t(`coordinator.group.${row.group}`)}
                       <span className="tabular-nums">{row.count}</span>
@@ -175,13 +175,13 @@ const SessionRow = memo(function SessionRow({
     <button
       type="button"
       onClick={() => onSelect(conv.id)}
-      className="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-muted/70"
+      className="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent motion-reduce:transition-none"
     >
       <span className="flex min-w-0 items-center gap-1.5">
         {Icon && <Icon className="size-3.5 shrink-0" />}
         <span
           className={cn(
-            "truncate text-sm text-foreground",
+            "truncate text-[13px] text-foreground",
             unread && "font-medium",
           )}
         >

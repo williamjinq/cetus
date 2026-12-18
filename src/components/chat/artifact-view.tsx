@@ -182,8 +182,12 @@ export function ArtifactView({ artifact }: Props) {
     >
       <div
         className={cn(
-          "relative isolate overflow-hidden rounded-xl bg-card",
-          "shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)]",
+          // Clickable tactile card: hard 2px bottom edge (darker on hover),
+          // sinks onto it on press. No border of its own (border-0! beats
+          // the utility's 1px, which would leave a 1px card-colored halo
+          // outside the outline); the overlay below paints the outline
+          // above media layers.
+          "tactile-card-interactive relative isolate overflow-hidden rounded-lg border-0! bg-card",
           compact ? "flex items-center gap-3 px-3.5 py-3" : "flex flex-col",
         )}
       >
@@ -677,7 +681,7 @@ function ArtifactPreviewDialog({
             <Button
               type="button"
               size="sm"
-              variant="ghost"
+              variant="outline"
               onClick={() => openArtifactExternal(current, t)}
               title={t("artifact.openExternal")}
             >
@@ -734,7 +738,7 @@ function ArtifactPreviewDialog({
                 onClick={() => step(-1)}
                 title={t("artifact.prev")}
                 aria-label={t("artifact.prev")}
-                className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border bg-background/85 p-2 text-foreground/80 shadow-md backdrop-blur-sm transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="tactile absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border-border bg-background p-2 text-foreground/80 transition-[background-color,box-shadow,transform] duration-150 hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
               >
                 <ChevronLeft className="size-5" />
               </button>
@@ -743,7 +747,7 @@ function ArtifactPreviewDialog({
                 onClick={() => step(1)}
                 title={t("artifact.next")}
                 aria-label={t("artifact.next")}
-                className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border bg-background/85 p-2 text-foreground/80 shadow-md backdrop-blur-sm transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="tactile absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border-border bg-background p-2 text-foreground/80 transition-[background-color,box-shadow,transform] duration-150 hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
               >
                 <ChevronRight className="size-5" />
               </button>

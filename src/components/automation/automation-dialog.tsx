@@ -23,7 +23,14 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
 import { WEEKDAYS } from "@/lib/automation";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -296,12 +303,12 @@ export function AutomationDialog({
 
         {/* Breadcrumb header */}
         <div className="flex items-center gap-2 border-b border-border px-5 py-3">
-          <div className="flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">
-            <Clock className="size-3" />
+          <Badge className="font-semibold text-foreground">
+            <Clock />
             {t("dialog.breadcrumb")}
-          </div>
+          </Badge>
           <span className="text-xs text-muted-foreground">›</span>
-          <span className="text-xs font-medium text-foreground">
+          <span className="text-sm font-medium text-foreground">
             {automation ? t("dialog.edit") : t("dialog.new")}
           </span>
         </div>
@@ -334,25 +341,21 @@ export function AutomationDialog({
           {/* Schedule */}
           <div className="space-y-2">
             <Label>{t("dialog.schedule")}</Label>
-            <div className="inline-flex w-full items-center rounded-lg border border-border bg-card p-0.5">
+            <SegmentedControl<Mode>
+              value={mode}
+              onValueChange={setMode}
+              aria-label={t("dialog.schedule")}
+              size="sm"
+              fill
+            >
               {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMode(m.id)}
-                  className={cn(
-                    "flex-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                    mode === m.id
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
+                <SegmentedControlItem key={m.id} value={m.id}>
                   {t(m.labelKey)}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
 
-            <div className="rounded-lg border border-border bg-muted/30 p-3">
+            <Card size="sm" className="px-3">
               {mode === "interval" && (
                 <div className="flex items-center gap-2 text-sm">
                   <span className="text-muted-foreground">{t("field.every")}</span>
@@ -362,15 +365,19 @@ export function AutomationDialog({
                     onValueChange={setIntervalValue}
                     className="h-8 w-20"
                   />
-                  <select
+                  <Select
                     value={intervalUnit}
-                    onChange={(e) => setIntervalUnit(e.target.value as IntervalUnit)}
-                    className="h-8 rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring"
+                    onValueChange={(v) => setIntervalUnit(v as IntervalUnit)}
                   >
-                    <option value="minutes">{t("unit.minutes")}</option>
-                    <option value="hours">{t("unit.hours")}</option>
-                    <option value="days">{t("unit.days")}</option>
-                  </select>
+                    <SelectTrigger size="sm" className="w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="minutes">{t("unit.minutes")}</SelectItem>
+                      <SelectItem value="hours">{t("unit.hours")}</SelectItem>
+                      <SelectItem value="days">{t("unit.days")}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
 
@@ -392,11 +399,14 @@ export function AutomationDialog({
                         type="button"
                         onClick={() => toggleWeekday(d.value)}
                         title={t(d.longKey)}
+                        aria-label={t(d.longKey)}
+                        aria-pressed={weekdays.includes(d.value)}
                         className={cn(
-                          "flex size-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
+                          // Small round key caps: 2px lip, sink 1px on press.
+                          "tactile flex size-7 items-center justify-center rounded-full text-xs font-medium outline-none transition-[background-color,color,box-shadow,transform] duration-150 ease-out [--lip-sink:1px] [--lip:2px] focus-visible:ring-3 focus-visible:ring-ring/40 motion-reduce:transition-none",
                           weekdays.includes(d.value)
-                            ? "bg-foreground text-background"
-                            : "bg-card text-muted-foreground hover:text-foreground",
+                            ? "tactile-strong border-primary bg-primary text-primary-foreground hover:bg-primary/88"
+                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-input/30",
                         )}
                       >
                         {t(d.shortKey)}
@@ -445,7 +455,7 @@ export function AutomationDialog({
                   </p>
                 </div>
               )}
-            </div>
+            </Card>
           </div>
         </div>
 
@@ -468,7 +478,9 @@ export function AutomationDialog({
             >
               <SelectTrigger
                 size="sm"
-                className="h-7 gap-1.5 border-0 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted hover:text-foreground focus-visible:ring-0 data-[size=sm]:h-7"
+                // Flat like its neighbours (workspace / model pickers): drop the
+                // tactile lip along with the border.
+                className="h-7 gap-1.5 border-0 border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-0 data-[size=sm]:h-7 dark:border-transparent dark:bg-transparent dark:hover:bg-muted/50 dark:focus-visible:bg-muted/50 dark:data-[state=open]:bg-muted/50"
               >
                 {(() => {
                   const current =
@@ -546,7 +558,7 @@ export function AutomationDialog({
                 : automation
                   ? t("footer.saveChanges")
                   : t("footer.create")}
-              <kbd className="flex items-center gap-0.5 rounded border border-primary-foreground/20 bg-primary-foreground/10 px-1.5 py-0.5 leading-none text-primary-foreground/70">
+              <kbd className="flex items-center gap-0.5 rounded-[5px] bg-primary-foreground/15 px-1 py-0.5 leading-none text-primary-foreground/75 shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)]">
                 <CommandKey className="size-3" />
                 <CornerDownLeft className="size-3" />
               </kbd>

@@ -7,6 +7,7 @@ import { ArrowUp, Check, File, Globe, ImageOff, Paperclip, TextSelect, X } from 
 import { formatBytes } from "@/lib/artifact";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { WorkspacePicker } from "@/components/chat/workspace-picker";
@@ -274,7 +275,7 @@ export function QuickPanel() {
       .catch(() => {});
     api.defaultWorkspace().then(setDefaultWorkspace).catch(() => {});
     api.listConversations(false).then((cs) => {
-      const hasLast = cs.length > 0;
+      const hasLast = cs.some((c) => !c.ownerId);
       setHasLastChat(hasLast);
       if (!hasLast) setSessionMode("new");
     }).catch(() => {});
@@ -462,7 +463,7 @@ export function QuickPanel() {
       // Re-check for non-archived chats each time the panel wakes, then apply
       // the payload's session mode (falling back to "new" when none exist).
       api.listConversations(false).then((cs) => {
-        const hasLast = cs.length > 0;
+        const hasLast = cs.some((c) => !c.ownerId);
         setHasLastChat(hasLast);
         setSessionMode(hasLast ? p.sessionMode : "new");
       }).catch(() => {
@@ -1118,39 +1119,30 @@ function Segmented<T extends string>({
 }) {
   return (
     <TooltipProvider disableHoverableContent>
-      <div className="flex items-center gap-0.5">
+      {/* The shared tactile segmented control: a pressed-in well with the
+          selected option as a raised keycap. */}
+      <SegmentedControl size="sm" value={value} onValueChange={onChange} className="shrink-0">
         {options.map((o) => {
-          const btn = (
-            <button
-              key={o.value}
-              type="button"
-              onClick={() => !o.disabled && onChange(o.value)}
-              className={cn(
-                "flex h-7 items-center rounded-md px-2 font-medium transition-colors",
-                value === o.value
-                  ? "bg-black/10 text-foreground dark:bg-white/15"
-                  : "text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/[0.08]",
-                o.disabled && "pointer-events-none opacity-35",
-              )}
-            >
+          const item = (
+            <SegmentedControlItem key={o.value} value={o.value} disabled={o.disabled}>
               {o.label}
-            </button>
+            </SegmentedControlItem>
           );
 
           if (o.disabled && o.disabledTooltip) {
             return (
               <Tooltip key={o.value}>
                 <TooltipTrigger asChild>
-                  <span className="cursor-not-allowed">{btn}</span>
+                  <span className="cursor-not-allowed">{item}</span>
                 </TooltipTrigger>
                 <TooltipContent side="top">{o.disabledTooltip}</TooltipContent>
               </Tooltip>
             );
           }
 
-          return btn;
+          return item;
         })}
-      </div>
+      </SegmentedControl>
     </TooltipProvider>
   );
 }

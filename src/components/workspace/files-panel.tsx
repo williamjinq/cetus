@@ -36,6 +36,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -350,9 +351,7 @@ export function FilesPanel({
           {onOpenFile ? baseName(workspaceDir) : workspaceDir}
         </p>
         {isRemote && (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
-            SSH
-          </span>
+          <Badge size="sm">SSH</Badge>
         )}
         <Button
           type="button"
@@ -369,7 +368,7 @@ export function FilesPanel({
         </Button>
       </div>
       <div className="flex items-center gap-1 px-2 py-1.5">
-        <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-background pr-1 pl-2 transition-colors hover:border-foreground/20 focus-within:border-foreground/30 motion-reduce:transition-none dark:bg-foreground/[0.03]">
+        <label className="tactile-inset flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border-border bg-well pr-1 pl-2 transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25 motion-reduce:transition-none">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             value={query}
@@ -724,7 +723,7 @@ function FileTreeRow({
         aria-expanded={entry.isDir ? expanded : undefined}
         data-selected={selected ? "true" : "false"}
         className={cn(
-          "mx-1 flex h-[26px] w-[calc(100%-0.5rem)] items-center gap-1.5 rounded-[5px] pr-2 text-left text-xs transition-colors hover:bg-foreground/[0.05] data-[selected=true]:bg-foreground/[0.08] data-[selected=true]:text-foreground motion-reduce:transition-none",
+          "mx-1 flex h-[26px] w-[calc(100%-0.5rem)] items-center gap-1.5 rounded-md pr-2 text-left text-xs transition-colors hover:bg-foreground/[0.05] data-[selected=true]:bg-foreground/[0.08] data-[selected=true]:text-foreground motion-reduce:transition-none",
           entry.isIgnored && "text-muted-foreground/50 italic",
         )}
         style={{

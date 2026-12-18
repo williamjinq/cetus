@@ -199,7 +199,7 @@ export function fileToBase64(file: File): Promise<string> {
  *  on the frosted dock (an opaque `bg-muted` patch would not), with a real
  *  keyboard focus ring. Pickers append their own width/icon tweaks. */
 export const composerControlClass =
-  "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground outline-none transition-colors motion-reduce:transition-none hover:bg-foreground/[0.06] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0";
+  "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground outline-none transition-colors motion-reduce:transition-none hover:bg-foreground/[0.06] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0";
 
 /** Picker chevron: small, quiet, flips while the menu is open. */
 export const composerChevronClass =

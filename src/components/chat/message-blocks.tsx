@@ -245,7 +245,7 @@ function CopyablePreInner({
   return (
     <div
       data-language={language ?? undefined}
-      className="group/code not-prose relative my-[0.8em] min-w-0 max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/50 dark:border-foreground/[0.06] dark:bg-foreground/[0.04]"
+      className="group/code tactile-card not-prose relative my-[0.8em] min-w-0 max-w-full overflow-hidden rounded-lg border-border/70 bg-muted/50 [--edge:1px] dark:bg-foreground/[0.04]"
     >
       {language && (
         <div className="flex h-8 select-none items-center justify-between gap-2 pl-3 pr-1 font-mono text-2xs text-muted-foreground">

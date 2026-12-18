@@ -113,15 +113,19 @@ function Highlight({ text, ranges }: { text: string; ranges: MatchRange[] }) {
   return <>{nodes}</>;
 }
 
-// Keyboard cursor: flat --accent is ~6% ink on the popover and nearly
-// invisible in light mode, so the selected row gets a stronger fill plus an
-// inset hairline (and its icon steps up to full ink).
+// Linear-density rows (13px, 8px radius, muted icons). Keyboard cursor: flat
+// --accent is ~6% ink on the popover and nearly invisible in light mode, so
+// the selected row gets a stronger fill and its icon steps up to full ink.
+// No per-row lip/edge: a tactile cap on every row is too heavy.
 const ITEM =
-  "rounded-lg px-2.5 py-2 data-[selected=true]:bg-foreground/[0.07] data-[selected=true]:text-foreground data-[selected=true]:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent)] dark:data-[selected=true]:bg-foreground/[0.10] data-[selected=true]:[&_svg]:text-foreground";
+  "min-h-8 gap-2.5 rounded-md px-2 py-1.5 text-[13px] [&_svg]:text-muted-foreground data-[selected=true]:bg-foreground/[0.07] data-[selected=true]:text-foreground dark:data-[selected=true]:bg-foreground/[0.10] data-[selected=true]:[&_svg]:text-foreground";
 
-// One keycap style for row hints and the footer legend.
-const KEYCAP =
-  "h-5 min-w-5 justify-center rounded-[5px] border-0 bg-foreground/[0.07] px-1 text-[11px] text-muted-foreground";
+// One keycap style for row hints and the footer legend: Kbd's default soft
+// fill + inset bottom lip (the tactile key-cap), just a touch larger.
+// Linear section labels: 11px muted, no letter-spacing.
+const GROUP = "[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:tracking-normal";
+
+const KEYCAP = "h-5 min-w-5 rounded-[5px] px-1 text-[11px]";
 
 /** A shortcut rendered as one keycap per key (⌘ ⇧ N), right-aligned. */
 function ShortcutKeys({ accelerator }: { accelerator: string }) {
@@ -370,7 +374,7 @@ export function CommandPalette({
           is unsupported or the user prefers reduced transparency. */}
       <DialogContent
         showCloseButton={false}
-        className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-2xl bg-popover/80 p-0 glass-backdrop supports-[not(backdrop-filter:blur(1px))]:bg-popover sm:max-w-[40rem] [@media(prefers-reduced-transparency:reduce)]:bg-popover"
+        className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-xl bg-popover/80 p-0 glass-backdrop supports-[not(backdrop-filter:blur(1px))]:bg-popover sm:max-w-[40rem] [@media(prefers-reduced-transparency:reduce)]:bg-popover"
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{t("srTitle")}</DialogTitle>
@@ -412,6 +416,7 @@ export function CommandPalette({
               <>
                 {convResults.length > 0 && (
                   <CommandGroup
+                    className={GROUP}
                     heading={
                       q ? (
                         indexing ? (
@@ -469,6 +474,7 @@ export function CommandPalette({
 
                 {archivedResults.length > 0 && (
                   <CommandGroup
+                    className={GROUP}
                     heading={t("group.archivedCount", { count: archivedResults.length })}
                   >
                     {archivedResults.map(({ conv, titleRanges, snippet }) => (
@@ -514,7 +520,7 @@ export function CommandPalette({
                 )}
 
                 {shownActions.length > 0 && (
-                  <CommandGroup heading={t("group.actions")}>
+                  <CommandGroup className={GROUP} heading={t("group.actions")}>
                     {shownActions.map((a) => (
                       <CommandItem
                         key={a.id}
@@ -531,7 +537,7 @@ export function CommandPalette({
                 )}
 
                 {shownReasoning.length > 0 && (
-                  <CommandGroup heading={t("group.reasoning")}>
+                  <CommandGroup className={GROUP} heading={t("group.reasoning")}>
                     {shownReasoning.map(({ level, labelKey, hintKey, icon: Icon }) => {
                       const current = modelChoice.reasoning === level;
                       return (
@@ -558,6 +564,7 @@ export function CommandPalette({
                       <CommandSeparator />
                     )}
                     <CommandGroup
+                      className={GROUP}
                       heading={
                         q
                           ? t("group.screenHistoryCount", { count: screenHits.length })

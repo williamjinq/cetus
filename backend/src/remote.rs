@@ -1026,9 +1026,11 @@ async fn list_conversations(
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     require(&headers, &web)?;
     let include = q.get("archived").is_some_and(|v| v == "true");
-    let rows = commands::list_conversations(web.app.state(), include)
+    let mut rows = commands::list_conversations(web.app.state(), include)
         .await
         .map_err(json_error)?;
+    // Owner runs belong to the Owners page, not the chat list.
+    rows.retain(|c| c.owner_id.is_none());
     let mut rows = json!(rows);
     overlay_live_runs(&mut rows, &web.live_turns.lock().unwrap());
     Ok(Json(rows))
@@ -1182,14 +1184,17 @@ async fn list_workspaces(
     };
     let recent = str_vec("dirs");
     let hidden = str_vec("hidden");
-    let conversations = state
+    let mut conversations = state
         .store
         .list(false)
         .map_err(|e| json_error(e.to_string()))?;
-    let automations = state
+    let mut automations = state
         .store
         .list_automations()
         .map_err(|e| json_error(e.to_string()))?;
+    // Owner runs and schedules live on the Owners page, not in folder counts.
+    conversations.retain(|c| c.owner_id.is_none());
+    automations.retain(|a| a.owner_id.is_none());
     let payload =
         collect_remote_workspaces(&default_ws, &recent, &hidden, &conversations, &automations);
     Ok(Json(json!(payload)))
@@ -1200,10 +1205,12 @@ async fn list_automations(
     headers: HeaderMap,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     require(&headers, &web)?;
-    commands::list_automations(web.app.state())
+    let mut rows = commands::list_automations(web.app.state())
         .await
-        .map(|v| Json(json!(v)))
-        .map_err(json_error)
+        .map_err(json_error)?;
+    // An owner's schedules are managed from its Owners page.
+    rows.retain(|a| a.owner_id.is_none());
+    Ok(Json(json!(rows)))
 }
 
 #[derive(Deserialize)]
@@ -2368,6 +2375,7 @@ mod tests {
             archived_at: None,
             unread_at: None,
             pinned_at: None,
+            owner_id: None,
             source_automation_id: source_automation_id.map(str::to_string),
             parallel_group_id: None,
             solution_index: None,

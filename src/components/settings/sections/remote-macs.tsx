@@ -16,6 +16,7 @@ import {
   useRemoteHosts,
   type RemoteHost,
 } from "@/lib/remote-hosts";
+import { SettingsGroup, SettingsSubheading } from "../settings-controls";
 
 export function OtherMacs() {
   const { t } = useTranslation("settings");
@@ -59,13 +60,13 @@ export function OtherMacs() {
   }
 
   return (
-    <div className="mt-6">
-      <div className="mb-1 text-sm font-medium">{t("remote.macs.title")}</div>
-      <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
-        {t("remote.macs.description")}
-      </p>
+    <div className="mt-8">
+      <SettingsSubheading
+        title={t("remote.macs.title")}
+        description={t("remote.macs.description")}
+      />
       <form
-        className="flex gap-2"
+        className="mt-3 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void pair();
@@ -77,7 +78,7 @@ export function OtherMacs() {
           placeholder="cetus://pair#…"
           spellCheck={false}
           autoComplete="off"
-          className="font-mono text-xs"
+          className="h-8 font-mono text-xs"
           disabled={busy}
         />
         <Button type="submit" size="sm" className="gap-1.5" disabled={busy || !link.trim()}>
@@ -86,11 +87,11 @@ export function OtherMacs() {
         </Button>
       </form>
       {hosts.length > 0 && (
-        <div className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
+        <SettingsGroup className="mt-3">
           {hosts.map((h) => (
             <HostRow key={h.id} host={h} busy={busy} onRemove={() => void remove(h)} />
           ))}
-        </div>
+        </SettingsGroup>
       )}
     </div>
   );
@@ -116,7 +117,7 @@ function HostRow({
       ? t("remote.macs.connecting")
       : (host.error ?? t("remote.macs.offline"));
   return (
-    <div className="flex items-center gap-3 px-3 py-2">
+    <div className="flex min-h-11 items-center gap-3 py-1.5 pr-2 pl-4">
       <Laptop className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 truncate text-sm">

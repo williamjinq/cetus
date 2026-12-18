@@ -83,19 +83,19 @@ export function MetricChart({
   const hv = hover != null ? sorted[hover] : null;
 
   return (
-    <figure className="min-w-0 rounded-lg border border-border bg-card px-3 pb-2 pt-3">
+    <figure className="tactile-card min-w-0 rounded-lg border-border bg-card px-3.5 pb-2 pt-3">
       <figcaption className="flex items-baseline justify-between gap-2">
-        <span className="truncate font-mono text-xs text-muted-foreground">
+        <span className="truncate font-mono text-2xs text-muted-foreground">
           {name}
         </span>
         {delta != null && (
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
             {delta > 0 ? "+" : ""}
             {fmt(delta)} {t("metrics.sinceFirst")}
           </span>
         )}
       </figcaption>
-      <div className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">
+      <div className="mt-1 text-xl font-semibold tracking-tight tabular-nums text-foreground">
         {last ? fmt(last.value) : "—"}
       </div>
       {geo && sorted.length > 1 ? (

@@ -53,8 +53,8 @@ export function ArtifactsDialog({ convId, title, open, onOpenChange }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[calc(100svh-6rem)] max-h-[calc(100svh-6rem)] w-[calc(100svw-6rem)] !max-w-5xl flex-col gap-0 overflow-hidden bg-background p-0">
-        <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-12 text-left">
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+        <DialogHeader className="shrink-0 gap-0.5 border-b border-border px-5 py-3 pr-12 text-left">
+          <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
             <Inbox className="size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">
               {t("artifacts.title")}
@@ -70,7 +70,7 @@ export function ArtifactsDialog({ convId, title, open, onOpenChange }: Props) {
             )}
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto p-5">
           {artifacts.length === 0 ? (
             <EmptyState icon={<Inbox />} description={t("artifacts.empty")} />
           ) : (

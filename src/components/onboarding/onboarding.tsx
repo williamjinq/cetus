@@ -1,9 +1,9 @@
 "use client";
 // First-run setup. Shown once (gated by a localStorage flag, mirroring
 // cetus:notificationPrefs / cetus:lastModelChoice). One quiet card on the
-// app's own surface; its look and motion are bespoke and live in
-// `styles/onboarding.css` rather than the stock settings controls, with the
-// tiles that lift when switched on in `styles/lift-tile.css`.
+// app's own surface; its motion and tile skin live in `styles/onboarding.css`
+// (tactile overrides on top of `styles/lift-tile.css`), while actions use the
+// stock tactile <Button>.
 //
 // Step 1 picks runtimes: cetus probes which agent CLIs are installed and
 // pre-selects the ones that work right now, so a user with Claude Code or
@@ -24,6 +24,7 @@ import {
   type CSSProperties,
 } from "react";
 import { ArrowRight, Check } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslation } from "@/lib/i18n";
 import { api } from "@/lib/api";
@@ -356,15 +357,15 @@ export function Onboarding() {
                             placeholder={t("onboarding.runtime.deepseekKey")}
                             aria-label={t("onboarding.runtime.deepseekKey")}
                           />
-                          <button
+                          <Button
                             type="button"
-                            className="onb-ink onb-ink-quiet h-6 px-2.5 text-[0.6875rem]"
+                            size="xs"
                             onClick={saveDeepseekKey}
                             disabled={!deepseekKey.trim() || savingKey}
                           >
                             {savingKey && <Spinner className="size-3" />}
                             {t("onboarding.runtime.save")}
-                          </button>
+                          </Button>
                         </div>
                         {keyError && (
                           <p className="mt-2 px-3.5 text-xs text-destructive">
@@ -409,32 +410,29 @@ export function Onboarding() {
                   : t("onboarding.permissions.note")}
               </p>
               <div className="flex shrink-0 items-center gap-1">
-                <button
+                <Button
                   type="button"
-                  className="onb-link h-9 px-3 text-sm"
+                  variant="ghost"
+                  className="px-3 text-muted-foreground"
                   onClick={step === 0 ? finish : () => go(0)}
                 >
                   {step === 0 ? t("onboarding.skip") : t("onboarding.back")}
-                </button>
+                </Button>
                 {step === 0 ? (
-                  <button
+                  <Button
                     type="button"
-                    className="onb-ink h-9 pr-3.5 pl-4 text-sm"
+                    className="onb-next pr-3 pl-3.5"
                     onClick={saveRuntimesAndContinue}
                     disabled={!selection}
                   >
                     {t("onboarding.welcome.start")}
                     <ArrowRight className="onb-arrow size-3.5" />
-                  </button>
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
-                    className="onb-ink h-9 px-4 text-sm"
-                    onClick={finish}
-                  >
+                  <Button type="button" className="px-3.5" onClick={finish}>
                     {allGranted && <Check className="size-3.5" />}
                     {t("onboarding.done")}
-                  </button>
+                  </Button>
                 )}
               </div>
             </footer>
@@ -524,22 +522,25 @@ function PermissionTile({
       ) : (
         <span className="flex shrink-0 items-center gap-1">
           {meta.canOpenSettings && (
-            <button
+            <Button
               type="button"
-              className="onb-link h-7 px-2 text-xs"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground"
               onClick={() => openPermissionSettings(meta.id)}
             >
               {t("permissions.openSettings")}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="button"
-            className="onb-ink h-7 px-3 text-xs"
+            size="sm"
+            className="h-7 px-3 text-xs"
             onClick={grant}
             disabled={busy}
           >
             {t("permissions.grant")}
-          </button>
+          </Button>
         </span>
       )}
     </div>

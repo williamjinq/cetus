@@ -96,8 +96,10 @@ export function useQuickLaunch({
 
     let target: string | null = null;
     if (p.sessionMode === "last") {
-      // The open conversation, else the most-recently-updated one.
-      target = activeId ?? conversations[0]?.id ?? null;
+      // The open conversation, else the most-recently-updated one (owner
+      // runs aside — they belong to the Owners page).
+      target =
+        activeId ?? conversations.find((c) => !c.ownerId)?.id ?? null;
       if (target && target !== activeId) await onSelect(target);
     }
     if (!target) {

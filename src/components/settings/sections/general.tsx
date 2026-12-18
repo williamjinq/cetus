@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -37,6 +38,7 @@ import {
   UpdateProgressBar,
 } from "../update-progress";
 import {
+  SETTINGS_ROW_CLASS,
   SectionHeading,
   SettingsGroup,
   SettingsRow,
@@ -276,14 +278,12 @@ export function GeneralSection() {
       </SettingsGroup>
 
       <SettingsGroup className="mt-6">
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
+        <div className={SETTINGS_ROW_CLASS}>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <Label className="text-sm font-medium">{t("update.check.label")}</Label>
               {appVersion ? (
-                <span className="font-mono text-xs text-muted-foreground">
-                  v{appVersion}
-                </span>
+                <Badge className="font-mono">v{appVersion}</Badge>
               ) : null}
             </div>
             {checkState !== "idle" ? (

@@ -57,6 +57,8 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   const { t: tc } = useTranslation("common")
+  // Tactile: a hard 2px bottom edge (= --edge) under the dialog shadow, like every
+  // other floating surface. Skipped for chromeless (bg-transparent) lightboxes.
   return (
     <DialogPortal>
       <DialogOverlay />

@@ -1,4 +1,5 @@
 "use client";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
 import type { Owner, OwnerRunKind } from "@/lib/types";
@@ -43,15 +44,50 @@ export function StatusDot({
   );
 }
 
+const BADGE: Record<
+  OwnerDisplayState,
+  "success" | "info" | "warning" | "destructive" | "default"
+> = {
+  active: "success",
+  onboarding: "info",
+  waiting: "warning",
+  stalled: "destructive",
+  paused: "default",
+};
+
 /** Dot + label: state is never color alone. */
 export function StatusPill({ owner }: { owner: Owner }) {
   const { t } = useTranslation("owners");
   const state = ownerDisplayState(owner);
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-      <StatusDot state={state} />
+    <Badge variant={BADGE[state]} className="gap-1.5">
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
       {t(`state.${state}`)}
-    </span>
+    </Badge>
+  );
+}
+
+/** 11px muted section label (Linear). */
+export function SectionLabel({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <h3 className={cn("mb-2 text-2xs font-medium text-muted-foreground", className)}>
+      {children}
+    </h3>
+  );
+}
+
+/** Quiet empty state: a dashed, centered note. */
+export function EmptyNote({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+      {children}
+    </p>
   );
 }
 

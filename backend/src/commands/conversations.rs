@@ -93,6 +93,7 @@ pub async fn new_conversation(
         cli_effort: String::new(),
         run_state: "idle".to_string(),
         pinned_at: None,
+        owner_id: None,
     };
     state.store.insert(&c).map_err(err)?;
     Ok(c)
@@ -169,6 +170,7 @@ pub async fn fork_conversation(
         cli_effort: String::new(),
         run_state: "idle".to_string(),
         pinned_at: None,
+        owner_id: None,
     };
     state.store.insert(&c).map_err(err)?;
 
@@ -255,6 +257,7 @@ async fn fork_cli_conversation(
         cli_effort: source.cli_effort.clone(),
         run_state: "idle".to_string(),
         pinned_at: None,
+        owner_id: None,
     };
     state.store.insert(&c).map_err(err)?;
     state

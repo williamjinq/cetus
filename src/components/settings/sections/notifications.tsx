@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   SectionHeading,
+  SettingsCallout,
   SettingsGroup,
   SettingsGroupLabel,
   SettingsRow,
@@ -89,16 +90,20 @@ export function NotificationsSection() {
       </SettingsGroup>
 
       {blocked && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs text-warning">
-          <span>{t("notifications.blocked")}</span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => ensurePermission()}
-          >
-            {t("notifications.recheck")}
-          </Button>
-        </div>
+        <SettingsCallout
+          className="mt-3"
+          actions={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => ensurePermission()}
+            >
+              {t("notifications.recheck")}
+            </Button>
+          }
+        >
+          {t("notifications.blocked")}
+        </SettingsCallout>
       )}
 
       <div className="mt-6">

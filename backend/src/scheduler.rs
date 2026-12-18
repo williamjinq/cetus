@@ -368,6 +368,12 @@ pub struct RunSpec {
     pub cli_model: String,
     pub cli_effort: String,
     pub source_automation_id: Option<String>,
+    /// Preset id for the minted conversation. Owner runs pick it up front so
+    /// their `owner_runs` row exists before the conversation becomes visible —
+    /// otherwise a list read in between shows the run in the main chat list.
+    pub conversation_id: Option<String>,
+    /// Owner whose run this is; stamped on the returned row.
+    pub owner_id: Option<String>,
 }
 
 impl RunSpec {
@@ -380,7 +386,15 @@ impl RunSpec {
             cli_model: auto.cli_model.clone(),
             cli_effort: auto.cli_effort.clone(),
             source_automation_id: Some(auto.id.clone()),
+            conversation_id: None,
+            owner_id: None,
         }
+    }
+
+    fn conversation_id(&self) -> String {
+        self.conversation_id
+            .clone()
+            .unwrap_or_else(|| Uuid::new_v4().to_string())
     }
 
     fn is_cli(&self) -> bool {
@@ -403,7 +417,7 @@ fn cli_conversation_row(ctx: &SchedulerCtx, spec: &RunSpec) -> Result<Conversati
     let workspace = resolve_workspace(ctx, &spec.workspace_dir)?;
     let now = now_ms();
     Ok(Conversation {
-        id: Uuid::new_v4().to_string(),
+        id: spec.conversation_id(),
         title: spec.title.clone(),
         session_file: String::new(),
         workspace_dir: workspace.to_string_lossy().to_string(),
@@ -421,6 +435,7 @@ fn cli_conversation_row(ctx: &SchedulerCtx, spec: &RunSpec) -> Result<Conversati
         cli_effort: spec.cli_effort.clone(),
         run_state: "idle".to_string(),
         pinned_at: None,
+        owner_id: spec.owner_id.clone(),
     })
 }
 
@@ -435,7 +450,7 @@ async fn spawn_pi_conversation(
 ) -> Result<(Conversation, Arc<PiRpc>), String> {
     let workspace = resolve_workspace(ctx, &spec.workspace_dir)?;
 
-    let id = Uuid::new_v4().to_string();
+    let id = spec.conversation_id();
     let mut env = secrets::load_env();
     if cetus_bridge::remote::parse_remote_workspace(&workspace.to_string_lossy()).is_none() {
         use host::Manager as _;
@@ -479,6 +494,7 @@ async fn spawn_pi_conversation(
         cli_effort: String::new(),
         run_state: "idle".to_string(),
         pinned_at: None,
+        owner_id: spec.owner_id.clone(),
     };
     // Register the pi in the shared pool BEFORE the row becomes visible, so a
     // concurrent pi_for() reuses this process rather than spawning a second one

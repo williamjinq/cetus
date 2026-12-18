@@ -9,6 +9,7 @@ import {
   Terminal,
   Workflow,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { subagentInfo } from "@/components/chat/tool-use-card";
 import { revealToolCall } from "@/components/chat/reveal-tool-call";
@@ -237,9 +238,9 @@ function TaskRow({
               {meta.join(" · ")}
             </span>
             {idle != null ? (
-              <span className="shrink-0 rounded bg-warning/15 px-1 text-warning">
+              <Badge variant="warning" size="sm" className="text-2xs normal-case tracking-normal">
                 {t("pane.backgroundAgents.idle", { duration: formatDuration(idle) })}
-              </span>
+              </Badge>
             ) : null}
           </div>
           {status ? (

@@ -90,7 +90,7 @@ export function ThreadToolCard({ block }: { block: RenderedBlock }) {
       type="button"
       onClick={() => openThread(info.id)}
       title={t("coordinator.openThread")}
-      className="group flex w-full max-w-md items-center gap-2.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-left transition-colors hover:bg-muted/60"
+      className="tactile-card-interactive group flex w-full max-w-md items-center gap-2.5 rounded-lg border-border bg-card px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
     >
       <RuntimeIcon runtime={info.runtime} />
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
@@ -168,7 +168,7 @@ export function ThreadReportCard({ report }: { report: ParsedReport }) {
     <button
       type="button"
       onClick={() => report.id && openThread(report.id)}
-      className="flex w-full max-w-md flex-col gap-1 rounded-lg border border-border/70 bg-background px-3 py-2 text-left transition-colors hover:bg-muted/50"
+      className="tactile-card-interactive flex w-full max-w-md flex-col gap-1 rounded-lg border-border bg-card px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className={cn("size-1.5 shrink-0 rounded-full", REPORT_DOT[report.status] ?? "bg-muted-foreground")} />

@@ -282,16 +282,16 @@ export const SettingsPage = memo(function SettingsPage({
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
-        <nav aria-label={t("page.title")} className="flex w-52 shrink-0 flex-col border-r border-border bg-muted/20">
-          <div className="relative m-2 shrink-0">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+        <nav aria-label={t("page.title")} className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
+          <div className="relative m-2 mb-1 shrink-0">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               ref={searchRef}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder={t("search.placeholder")}
               aria-label={t("search.placeholder")}
-              className="pl-8 pr-8"
+              className="h-8 pl-8 pr-8 text-sm"
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   const first = filteredGroups[0]?.sections[0];
@@ -300,11 +300,11 @@ export const SettingsPage = memo(function SettingsPage({
               }}
             />
             {search && (
-              <button type="button" aria-label={t("search.clear")}
-                className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring"
+              <Button type="button" variant="ghost" size="icon-xs" aria-label={t("search.clear")}
+                className="absolute right-1 top-1 text-muted-foreground"
                 onClick={() => { setSearch(""); searchRef.current?.focus(); }}>
                 <X aria-hidden="true" className="size-3.5" />
-              </button>
+              </Button>
             )}
           </div>
           <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -312,8 +312,8 @@ export const SettingsPage = memo(function SettingsPage({
               <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">{t("search.empty")}</p>
             )}
             {filteredGroups.map((group) => (
-              <div key={group.labelKey} className="mb-2 last:mb-0">
-                <div className="flex h-7 items-center px-2.5 text-xs font-medium text-muted-foreground/80">
+              <div key={group.labelKey} className="mb-3 flex flex-col gap-px last:mb-0">
+                <div className="flex h-7 items-end px-2 pb-1 text-2xs font-medium text-muted-foreground">
                   {t(group.labelKey)}
                 </div>
                 {group.sections.map((s) => {
@@ -327,15 +327,18 @@ export const SettingsPage = memo(function SettingsPage({
                       type="button"
                       onClick={() => setSection(s.id)}
                       className={cn(
-                        "flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-md transition-colors motion-reduce:transition-none",
+                        "flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none",
                         active
-                          ? "bg-foreground/[0.07] font-medium text-foreground"
-                          : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+                          ? "bg-sidebar-accent font-medium text-sidebar-foreground"
+                          : "text-sidebar-foreground/75 hover:bg-sidebar-foreground/[0.06] hover:text-sidebar-foreground",
                       )}
                     >
                       <Icon
                         aria-hidden="true"
-                        className={cn("size-4 shrink-0", active ? "opacity-100" : "opacity-80")}
+                        className={cn(
+                          "size-4 shrink-0",
+                          active ? "text-sidebar-foreground" : "text-muted-foreground",
+                        )}
                       />
                       <span className="truncate">{t(s.labelKey)}</span>
                       {updateBadge && s.id === "general" && (
@@ -351,8 +354,8 @@ export const SettingsPage = memo(function SettingsPage({
             ))}
           </div>
         </nav>
-        <main ref={mainRef} className="scrollbar-slim min-w-0 flex-1 overflow-y-auto bg-muted/10">
-          <div className="mx-auto w-full max-w-[44rem] px-8 py-10">
+        <main ref={mainRef} className="scrollbar-slim min-w-0 flex-1 overflow-y-auto bg-background">
+          <div className="mx-auto w-full max-w-[44rem] px-8 pt-9 pb-12">
             {section === "general" ? (
               <GeneralSection />
             ) : section === "runtimes" ? (

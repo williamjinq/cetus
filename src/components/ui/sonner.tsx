@@ -53,12 +53,12 @@ export function Toaster(props: ToasterProps) {
       }}
       toastOptions={{
         classNames: {
-          toast: "group toast font-sans !text-md !px-3.5 !py-3 !shadow-toast",
+          toast: "group toast font-sans !text-md !px-3.5 !py-3 !shadow-[var(--elevation-toast)]",
           description: "!text-xs !text-muted-foreground",
           actionButton:
-            "!h-7 !rounded-md !px-2.5 !text-xs !font-medium !bg-primary !text-primary-foreground",
+            "!h-7 !rounded-md !px-2.5 !text-xs !font-medium !bg-primary !text-primary-foreground !shadow-[inset_0_-2px_0_var(--lip-color-strong)] active:!translate-y-px",
           cancelButton:
-            "!h-7 !rounded-md !px-2.5 !text-xs !font-medium !bg-muted !text-foreground",
+            "!h-7 !rounded-md !px-2.5 !text-xs !font-medium !bg-muted !text-foreground !shadow-[inset_0_-2px_0_var(--lip-color)] active:!translate-y-px",
         },
       }}
       {...props}

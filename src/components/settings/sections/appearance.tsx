@@ -7,8 +7,6 @@
 // a scrollable content pane. Opened from the sidebar, the command palette, or
 // ⌘, ; closed with Back or Esc.
 import { useEffect, useState } from "react";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -47,7 +45,12 @@ import {
   type UiLineHeight,
 } from "@/lib/type-scale-prefs";
 import { useTranslation } from "@/lib/i18n";
-import { SectionHeading, SettingsGroup } from "../settings-controls";
+import {
+  SectionHeading,
+  SettingsGroup,
+  SettingsRow,
+  ToggleRow,
+} from "../settings-controls";
 
 // =============================================================================
 // Appearance (theme)
@@ -94,145 +97,127 @@ export function AppearanceSection() {
       />
 
       <SettingsGroup className="mt-6">
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-sm font-medium">{t("appearance.theme.label")}</Label>
-            <p className="text-xs text-muted-foreground">
-              {t("appearance.theme.description")}
-            </p>
-          </div>
-          <Select
-            value={theme}
-            onValueChange={(v) => chooseTheme(v as ThemePreference)}
-          >
-            <SelectTrigger className="w-52 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {THEME_OPTIONS.map((o) => (
-                <SelectItem key={o.id} value={o.id}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <SettingsRow
+          htmlFor="appearance-theme"
+          label={t("appearance.theme.label")}
+          description={t("appearance.theme.description")}
+          control={
+            <Select
+              value={theme}
+              onValueChange={(v) => chooseTheme(v as ThemePreference)}
+            >
+              <SelectTrigger id="appearance-theme" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {THEME_OPTIONS.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
 
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-sm font-medium">
-              {t("appearance.fontSize.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("appearance.fontSize.description")}
-            </p>
-          </div>
-          <Select
-            value={String(fontSize)}
-            onValueChange={(v) => {
-              const n = Number(v) as UiFontSize;
-              setUiFontSize(n); // persists + rewrites the ramp on <html> live
-              setFontSize(n);
-            }}
-          >
-            <SelectTrigger className="w-52 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {UI_FONT_SIZES.map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n === DEFAULT_UI_FONT_SIZE
-                    ? t("appearance.fontSize.default", { size: n })
-                    : t("appearance.fontSize.option", { size: n })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <SettingsRow
+          htmlFor="appearance-font-size"
+          label={t("appearance.fontSize.label")}
+          description={t("appearance.fontSize.description")}
+          control={
+            <Select
+              value={String(fontSize)}
+              onValueChange={(v) => {
+                const n = Number(v) as UiFontSize;
+                setUiFontSize(n); // persists + rewrites the ramp on <html> live
+                setFontSize(n);
+              }}
+            >
+              <SelectTrigger id="appearance-font-size" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {UI_FONT_SIZES.map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n === DEFAULT_UI_FONT_SIZE
+                      ? t("appearance.fontSize.default", { size: n })
+                      : t("appearance.fontSize.option", { size: n })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
 
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-sm font-medium">
-              {t("appearance.messageFontSize.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("appearance.messageFontSize.description")}
-            </p>
-          </div>
-          <Select
-            value={String(messageSize)}
-            onValueChange={(v) => {
-              const n = Number(v) as MessageFontSize;
-              setMessageFontSize(n); // persists + pins --text-chat on <html> live
-              setMessageSize(n);
-            }}
-          >
-            <SelectTrigger className="w-52 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {MESSAGE_FONT_SIZES.map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n === DEFAULT_MESSAGE_FONT_SIZE
-                    ? t("appearance.messageFontSize.followInterface")
-                    : t("appearance.fontSize.option", { size: n })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <SettingsRow
+          htmlFor="appearance-message-font-size"
+          label={t("appearance.messageFontSize.label")}
+          description={t("appearance.messageFontSize.description")}
+          control={
+            <Select
+              value={String(messageSize)}
+              onValueChange={(v) => {
+                const n = Number(v) as MessageFontSize;
+                setMessageFontSize(n); // persists + pins --text-chat on <html> live
+                setMessageSize(n);
+              }}
+            >
+              <SelectTrigger id="appearance-message-font-size" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MESSAGE_FONT_SIZES.map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n === DEFAULT_MESSAGE_FONT_SIZE
+                      ? t("appearance.messageFontSize.followInterface")
+                      : t("appearance.fontSize.option", { size: n })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
 
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-sm font-medium">
-              {t("appearance.lineHeight.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("appearance.lineHeight.description")}
-            </p>
-          </div>
-          <Select
-            value={String(lineHeight)}
-            onValueChange={(v) => {
-              const n = Number(v) as UiLineHeight;
-              setUiLineHeight(n); // persists + rewrites the line-heights on <html> live
-              setLineHeight(n);
-            }}
-          >
-            <SelectTrigger className="w-52 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {UI_LINE_HEIGHTS.map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {t(LINE_HEIGHT_LABEL_KEYS[n])}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <SettingsRow
+          htmlFor="appearance-line-height"
+          label={t("appearance.lineHeight.label")}
+          description={t("appearance.lineHeight.description")}
+          control={
+            <Select
+              value={String(lineHeight)}
+              onValueChange={(v) => {
+                const n = Number(v) as UiLineHeight;
+                setUiLineHeight(n); // persists + rewrites the line-heights on <html> live
+                setLineHeight(n);
+              }}
+            >
+              <SelectTrigger id="appearance-line-height" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {UI_LINE_HEIGHTS.map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {t(LINE_HEIGHT_LABEL_KEYS[n])}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
 
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="perma-layers" className="text-sm font-medium">
-              {t("appearance.permaLayers.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("appearance.permaLayers.description")}
-            </p>
-          </div>
-          <Switch
-            id="perma-layers"
-            checked={permaLayers}
-            onCheckedChange={(v) => {
-              setPermaLayersEnabled(v); // persists + applies the root class live
-              setPermaLayers(v);
-            }}
-          />
-        </div>
+        <ToggleRow
+          id="perma-layers"
+          label={t("appearance.permaLayers.label")}
+          description={t("appearance.permaLayers.description")}
+          checked={permaLayers}
+          onCheckedChange={(v) => {
+            setPermaLayersEnabled(v); // persists + applies the root class live
+            setPermaLayers(v);
+          }}
+        />
       </SettingsGroup>
 
-      <div className="mt-8 space-y-5">
+      <div className="mt-8 space-y-8">
         <WallpaperSection />
         <SkinSection />
       </div>

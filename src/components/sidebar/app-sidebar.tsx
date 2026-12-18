@@ -24,6 +24,7 @@ import {
   Target,
 } from "lucide-react";
 import { useOpenOwnerInboxCount, useOwnersBootstrap } from "@/lib/owners-store";
+import { BetaBadge } from "@/components/owners/beta-badge";
 import {
   Sidebar,
   SidebarContent,
@@ -391,16 +392,10 @@ export const AppSidebar = memo(function AppSidebar({
                 plain row (no hover/active state, no pointer cursor). */}
             <SidebarMenuButton
               asChild
-              className="cursor-default font-medium text-sidebar-foreground hover:bg-transparent hover:text-sidebar-foreground active:bg-transparent active:text-sidebar-foreground"
+              className="cursor-default text-sidebar-foreground/75 hover:bg-transparent hover:text-sidebar-foreground/75 active:bg-transparent active:text-sidebar-foreground/75"
             >
               <div>
-                <img
-                  src="/icon.png"
-                  alt=""
-                  aria-hidden="true"
-                  className="size-4 shrink-0 rounded-[4px]"
-                />
-                <span>Cetus</span>
+                <span className="translate-y-px font-serif text-[15px] italic leading-none [-webkit-text-stroke:0.35px_currentColor]">Cetus</span>
                 {/* Collapse lives at the sidebar's top-right; when hidden, the
                     matching expand button appears at the content card's
                     top-left (page.tsx header). */}
@@ -461,6 +456,7 @@ export const AppSidebar = memo(function AppSidebar({
             >
               <Target />
               <span>{t("nav.owners")}</span>
+              <BetaBadge />
               {ownerInbox > 0 && (
                 <span className="ml-auto rounded-full bg-amber-500/15 px-1.5 text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
                   {ownerInbox}

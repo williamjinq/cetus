@@ -6,6 +6,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import {
   acceleratorFromEvent,
@@ -71,39 +73,41 @@ export function HotkeyRecorder({
         disabled={disabled}
         onClick={() => setRecording((r) => !r)}
         className={cn(
-          "flex h-8 min-w-[7rem] items-center justify-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors",
+          // Tactile key-cap field (same lip + press as an outline Button).
+          "tactile flex h-8 min-w-[7rem] items-center justify-center gap-1 rounded-md px-2.5 text-xs font-medium outline-none transition-[background-color,border-color,box-shadow,transform] duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
           recording
-            ? "border-primary bg-primary/10 text-primary"
-            : "border-border bg-muted text-foreground hover:bg-muted/70",
+            ? "border-ring/70 bg-primary/8 text-primary ring-3 ring-ring/25"
+            : "border-border bg-background text-foreground hover:bg-muted dark:bg-input/30 dark:hover:bg-input/50",
           disabled && "cursor-not-allowed opacity-50",
         )}
       >
         {recording ? (
           <span className="text-muted-foreground">{recordingLabel}</span>
         ) : parts.length > 0 ? (
-          parts.map((p, i) => (
-            <kbd
-              key={i}
-              className="rounded bg-background px-1.5 py-0.5 font-sans text-xs leading-none shadow-sm"
-            >
-              {p}
-            </kbd>
-          ))
+          <KbdGroup>
+            {parts.map((p, i) => (
+              <Kbd key={i} className="h-5 min-w-5 px-1.5 text-xs text-foreground">
+                {p}
+              </Kbd>
+            ))}
+          </KbdGroup>
         ) : (
           <span className="text-muted-foreground">{placeholder}</span>
         )}
       </button>
       {value && !recording && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-xs"
           disabled={disabled}
           aria-label={clearLabel}
           title={clearLabel}
           onClick={() => onChange("")}
-          className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="size-7 text-muted-foreground"
         >
           <X className="size-3.5" />
-        </button>
+        </Button>
       )}
     </div>
   );

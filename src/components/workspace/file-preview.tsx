@@ -24,7 +24,13 @@ import { convertFileSrc } from "@/lib/host/core";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
 import { formatBytes } from "@/lib/artifact";
 import {
   fileExtension,
@@ -113,41 +119,27 @@ export function FilePreview({
           </p>
         </div>
         {hasSourceMode && (
-          <div className="flex h-6 shrink-0 items-center rounded-md border border-border bg-background p-0.5">
-            <button
-              type="button"
-              data-active={mode === "preview" ? "true" : "false"}
-              className="h-5 rounded-sm px-1.5 text-2xs text-muted-foreground data-[active=true]:bg-muted data-[active=true]:text-foreground"
-              onClick={() =>
-                setModeByPath((current) => ({
-                  ...current,
-                  [file.path]: "preview",
-                }))
-              }
-            >
-              Preview
-            </button>
-            <button
-              type="button"
-              data-active={mode === "source" ? "true" : "false"}
-              className="h-5 rounded-sm px-1.5 text-2xs text-muted-foreground data-[active=true]:bg-muted data-[active=true]:text-foreground"
-              onClick={() =>
-                setModeByPath((current) => ({
-                  ...current,
-                  [file.path]: "source",
-                }))
-              }
-            >
-              Source
-            </button>
-          </div>
+          <SegmentedControl
+            size="sm"
+            className="shrink-0"
+            value={mode}
+            onValueChange={(next) =>
+              setModeByPath((current) => ({
+                ...current,
+                [file.path]: next,
+              }))
+            }
+          >
+            <SegmentedControlItem value="preview">Preview</SegmentedControlItem>
+            <SegmentedControlItem value="source">Source</SegmentedControlItem>
+          </SegmentedControl>
         )}
         {textTruncated != null && (
-          <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-2xs text-amber-700 dark:text-amber-300">
+          <Badge variant="warning" className="shrink-0">
             {t("workspacePanel.previewTruncated", {
               size: formatBytes(textTruncated),
             })}
-          </span>
+          </Badge>
         )}
         <Button
           type="button"
@@ -358,8 +350,8 @@ function FileDetails({
 }) {
   return (
     <div className="p-5">
-      <div className="max-w-xl rounded-md border border-border p-4">
-        <div className="mb-4 flex items-center gap-3">
+      <Card className="max-w-xl gap-4 px-4">
+        <div className="flex items-center gap-3">
           <FilePreviewIcon kind={kind} />
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{file.name}</p>
@@ -390,7 +382,7 @@ function FileDetails({
             </>
           )}
         </dl>
-      </div>
+      </Card>
     </div>
   );
 }

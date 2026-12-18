@@ -178,10 +178,10 @@ export function SpreadsheetPreview({ url }: { url: string }) {
               aria-selected={i === active}
               onClick={() => setActive(i)}
               className={cn(
-                "shrink-0 rounded-md px-3 py-1 text-xs transition-colors",
+                "shrink-0 rounded-md border px-3 py-1 text-xs transition-colors motion-reduce:transition-none",
                 i === active
-                  ? "bg-background font-medium text-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                  ? "tactile border-border bg-background font-medium text-foreground [--lip-sink:1px] [--lip:2px] dark:bg-accent"
+                  : "border-transparent text-muted-foreground hover:bg-background/60 hover:text-foreground",
               )}
             >
               {s.name}

@@ -14,8 +14,8 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
 import { useTranslation } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import type { BackendId, ModelChoice, OwnerAutonomy } from "@/lib/types";
 
 const AUTONOMY: OwnerAutonomy[] = ["draft", "ask", "auto"];
@@ -32,26 +32,22 @@ export function AutonomyPicker({
   return (
     <div role="radiogroup" className="grid gap-2 sm:grid-cols-3">
       {AUTONOMY.map((a) => (
-        <button
-          key={a}
-          type="button"
-          role="radio"
-          aria-checked={value === a}
-          onClick={() => onChange(a)}
-          className={cn(
-            "rounded-lg border px-3 py-2 text-left transition-colors",
-            value === a
-              ? "border-foreground/60 bg-muted/50"
-              : "border-border hover:bg-muted/30",
-          )}
-        >
-          <span className="block text-sm font-medium text-foreground">
-            {t(`autonomy.${a}`)}
-          </span>
-          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-            {t(`autonomy.${a}.hint`)}
-          </span>
-        </button>
+        <Card key={a} variant="interactive" size="sm" asChild>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={value === a}
+            onClick={() => onChange(a)}
+            className="items-start justify-start gap-0.5 px-3"
+          >
+            <span className="block text-sm font-medium text-foreground">
+              {t(`autonomy.${a}`)}
+            </span>
+            <span className="block text-xs leading-snug text-muted-foreground">
+              {t(`autonomy.${a}.hint`)}
+            </span>
+          </button>
+        </Card>
       ))}
     </div>
   );
@@ -88,7 +84,7 @@ export function RuntimeField({
       <Select value={backend} onValueChange={(v) => onBackend(v as BackendId)}>
         <SelectTrigger size="sm" className="w-52 gap-1.5">
           <CurrentIcon className="size-3.5" />
-          <span className="truncate">{current.label}</span>
+          <span className="flex-1 truncate text-left">{current.label}</span>
         </SelectTrigger>
         <SelectContent>
           {options.map((b) => {

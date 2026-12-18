@@ -42,15 +42,17 @@ export function isCoordinatorId(registry: CoordinatorRegistry, id: string): bool
 }
 
 /** The conversations the chat list shows: everything but the folders' Cetus
- *  sessions, which live in the Threads view as the folder's timeline. The
- *  sidebar and the keys that walk it (⌘1…⌘9, ⌥⌘↑/↓) must share this, or the
- *  slots land on hidden rows. */
-export function listedConversations<T extends { id: string }>(
-  conversations: T[],
-  registry: CoordinatorRegistry,
-): T[] {
+ *  sessions, which live in the Threads view as the folder's timeline, and
+ *  Owner runs, which live on the Owners page. The sidebar and the keys that
+ *  walk it (⌘1…⌘9, ⌥⌘↑/↓) must share this, or the slots land on hidden rows. */
+export function listedConversations<
+  T extends { id: string; ownerId?: string | null },
+>(conversations: T[], registry: CoordinatorRegistry): T[] {
   const cetus = new Set(Object.values(registry.coordinators));
-  return cetus.size ? conversations.filter((c) => !cetus.has(c.id)) : conversations;
+  const hidden = (c: T) => cetus.has(c.id) || c.ownerId != null;
+  return conversations.some(hidden)
+    ? conversations.filter((c) => !hidden(c))
+    : conversations;
 }
 
 /** Thread ids a coordinator started, in insertion order. */

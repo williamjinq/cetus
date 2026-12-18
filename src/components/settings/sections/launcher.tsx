@@ -8,7 +8,6 @@
 // ⌘, ; closed with Back or Esc.
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -29,7 +28,9 @@ import { HotkeyRecorder } from "../hotkey-recorder";
 import {
   SectionHeading,
   SegmentRow,
+  SettingsCallout,
   SettingsGroup,
+  SettingsRow,
   ToggleRow,
 } from "../settings-controls";
 
@@ -118,21 +119,25 @@ export function LauncherSection() {
       />
 
       {isMac && trusted === false && (
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs text-warning">
-          <span>{t("launcher.needAccessibility")}</span>
-          <div className="flex shrink-0 gap-2">
-            <Button size="sm" variant="outline" onClick={onGrant}>
-              {t("launcher.grantAccess")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => api.openAccessibilitySettings().catch(() => {})}
-            >
-              {t("launcher.openSettings")}
-            </Button>
-          </div>
-        </div>
+        <SettingsCallout
+          className="mt-4"
+          actions={
+            <>
+              <Button size="sm" variant="outline" onClick={onGrant}>
+                {t("launcher.grantAccess")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => api.openAccessibilitySettings().catch(() => {})}
+              >
+                {t("launcher.openSettings")}
+              </Button>
+            </>
+          }
+        >
+          {t("launcher.needAccessibility")}
+        </SettingsCallout>
       )}
       {isMac && trusted === true && (
         <p className="mt-3 text-xs text-success">
@@ -140,21 +145,25 @@ export function LauncherSection() {
         </p>
       )}
       {isMac && wantsScreenshot && screenRec === false && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs text-warning">
-          <span>{t("launcher.needScreenRecording")}</span>
-          <div className="flex shrink-0 gap-2">
-            <Button size="sm" variant="outline" onClick={onGrantScreen}>
-              {t("launcher.grantAccess")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => api.openScreenRecordingSettings().catch(() => {})}
-            >
-              {t("launcher.openSettings")}
-            </Button>
-          </div>
-        </div>
+        <SettingsCallout
+          className="mt-3"
+          actions={
+            <>
+              <Button size="sm" variant="outline" onClick={onGrantScreen}>
+                {t("launcher.grantAccess")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => api.openScreenRecordingSettings().catch(() => {})}
+              >
+                {t("launcher.openSettings")}
+              </Button>
+            </>
+          }
+        >
+          {t("launcher.needScreenRecording")}
+        </SettingsCallout>
       )}
       {isMac && wantsScreenshot && screenRec === true && (
         <p className="mt-2 text-xs text-success">
@@ -186,84 +195,76 @@ export function LauncherSection() {
         )}
       >
         {/* Each function owns one collision-free global modifier gesture. */}
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-sm font-medium">
-              {t("launcher.fn.plain.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("launcher.fn.plain.description")}
-            </p>
-          </div>
-          <Select
-            value={settings.gesturePlain}
-            onValueChange={(v) => update({ gesturePlain: v as QuickGesture })}
-          >
-            <SelectTrigger className="w-52 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {GESTURE_OPTS.filter(
-                (g) =>
-                  g === "off" ||
-                  g === settings.gesturePlain ||
-                  g !== settings.gestureShot,
-              ).map((g) => (
-                <SelectItem key={g} value={g}>
-                  {gestureName(g)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <SettingsRow
+          htmlFor="launcher-gesture-plain"
+          label={t("launcher.fn.plain.label")}
+          description={t("launcher.fn.plain.description")}
+          control={
+            <Select
+              value={settings.gesturePlain}
+              onValueChange={(v) => update({ gesturePlain: v as QuickGesture })}
+            >
+              <SelectTrigger id="launcher-gesture-plain" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {GESTURE_OPTS.filter(
+                  (g) =>
+                    g === "off" ||
+                    g === settings.gesturePlain ||
+                    g !== settings.gestureShot,
+                ).map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {gestureName(g)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
 
-        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-sm font-medium">{t("launcher.fn.shot.label")}</Label>
-            <p className="text-xs text-muted-foreground">
-              {t("launcher.fn.shot.description")}
-            </p>
-          </div>
-          <Select
-            value={settings.gestureShot}
-            onValueChange={(v) => update({ gestureShot: v as QuickGesture })}
-          >
-            <SelectTrigger className="w-52 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {GESTURE_OPTS.filter(
-                (g) =>
-                  g === "off" ||
-                  g === settings.gestureShot ||
-                  g !== settings.gesturePlain,
-              ).map((g) => (
-                <SelectItem key={g} value={g}>
-                  {gestureName(g)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <SettingsRow
+          htmlFor="launcher-gesture-shot"
+          label={t("launcher.fn.shot.label")}
+          description={t("launcher.fn.shot.description")}
+          control={
+            <Select
+              value={settings.gestureShot}
+              onValueChange={(v) => update({ gestureShot: v as QuickGesture })}
+            >
+              <SelectTrigger id="launcher-gesture-shot" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {GESTURE_OPTS.filter(
+                  (g) =>
+                    g === "off" ||
+                    g === settings.gestureShot ||
+                    g !== settings.gesturePlain,
+                ).map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {gestureName(g)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
 
         {isMac && (
-          <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
-            <div className="min-w-0 space-y-0.5">
-              <Label className="text-sm font-medium">
-                {t("launcher.summon.label")}
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {t("launcher.summon.description")}
-              </p>
-            </div>
-            <HotkeyRecorder
-              value={settings.summonHotkey}
-              onChange={(v) => update({ summonHotkey: v })}
-              placeholder={t("launcher.summon.placeholder")}
-              recordingLabel={t("launcher.summon.recording")}
-              clearLabel={t("launcher.summon.clear")}
-            />
-          </div>
+          <SettingsRow
+            label={t("launcher.summon.label")}
+            description={t("launcher.summon.description")}
+            control={
+              <HotkeyRecorder
+                value={settings.summonHotkey}
+                onChange={(v) => update({ summonHotkey: v })}
+                placeholder={t("launcher.summon.placeholder")}
+                recordingLabel={t("launcher.summon.recording")}
+                clearLabel={t("launcher.summon.clear")}
+              />
+            }
+          />
         )}
 
         <SegmentRow

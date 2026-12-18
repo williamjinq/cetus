@@ -22,6 +22,11 @@
                         with --glass-filter).
      glass-strong / glass-faint     opacity modifiers (menus, toasts / HUDs).
      glass-tint-composer            tint with the composer well color.
+   Tactile (Duolingo key-cap skin, Linear density): tactile (+ -strong /
+     -secondary / -destructive lip tones), tactile-card,
+     tactile-card-interactive, tactile-inset; colors bg-well, bg-card-hover,
+     bg-card-selected, border-edge. Full notes above @utility tactile.
+     Primitives: ui/button, ui/card, ui/segmented-control, ui/badge.
    RULE: backdrop-filter only on a few fixed overlays (composer, find bar,
    one open menu). Never on per-row or virtualized elements: every blurred
    layer re-samples what is under it on each scroll frame.
@@ -83,6 +88,11 @@
      edges that must hold up on tinted surfaces. */
   --color-border-subtle: var(--border-subtle);
   --color-border-strong: var(--border-strong);
+  /* Tactile surfaces: input wells, card hover / selected fills, card edge. */
+  --color-well: var(--well);
+  --color-card-hover: var(--card-hover);
+  --color-card-selected: var(--card-selected);
+  --color-edge: var(--edge-color);
   /* Elevation scale — see the cheat sheet at the top of this file. */
   --shadow-raised: var(--elevation-raised);
   --shadow-popover: var(--elevation-popover);
@@ -263,6 +273,29 @@
   --motion-fast: 120ms;
   --motion-base: 160ms;
   --motion-slow: 220ms;
+
+  /* Tactile key-cap language (see "Tactile" in the cheat sheet). Geometry is
+     shared by both themes; only the tones below flip in .dark. */
+  --lip: 3px;          /* resting bottom lip on controls */
+  --lip-pressed: 1px;  /* lip while :active */
+  --lip-sink: 2px;     /* how far a control sinks on press (= lip - pressed) */
+  --edge: 2px;         /* hard bottom edge under cards + floating surfaces */
+  --lip-color: color-mix(in oklab, var(--foreground) 11%, transparent);
+  --lip-color-secondary: color-mix(in oklab, var(--foreground) 13%, transparent);
+  --lip-color-strong: rgb(0 0 0 / 0.24);
+  --lip-color-destructive: color-mix(in oklab, var(--destructive) 24%, transparent);
+  --lip-color-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* Switch thumbs are light in both themes, so their lip is a dark tint. */
+  --thumb-lip: rgb(0 0 0 / 0.16);
+  --edge-color: color-mix(in oklab, var(--ink) calc(12% * var(--k)), var(--surface));
+  --edge-color-hover: color-mix(in oklab, var(--ink) calc(17% * var(--k)), var(--surface));
+  --edge-color-selected: color-mix(in oklab, var(--brand) 55%, var(--surface));
+  --edge-floating-under: color-mix(in oklab, var(--ink) calc(9% * var(--k)), transparent);
+  /* Wells (inputs, switch tracks): pressed-in, a soft top inner shade. */
+  --well: color-mix(in oklab, var(--ink) calc(1.5% * var(--k)), var(--surface));
+  --well-shade: rgb(0 0 0 / 0.05);
+  --card-hover: color-mix(in oklab, var(--ink) calc(2.5% * var(--k)), var(--card));
+  --card-selected: color-mix(in oklab, var(--brand) 6%, var(--card));
 }
 
 .dark {
@@ -340,6 +373,19 @@
   --glass-saturate: 1.2;
   --glass-edge: color-mix(in oklab, var(--ink) 10%, transparent);
   --glass-highlight: rgb(255 255 255 / 0.05);
+
+  /* Tactile tones. Dark edges are lighter than the surface (Duolingo's dark
+     convention): a black edge would vanish on the dark page. */
+  --lip-color-strong: rgb(0 0 0 / 0.3);
+  --thumb-lip: rgb(0 0 0 / 0.22);
+  --edge-color: color-mix(in oklab, var(--ink) calc(16% * var(--k)), var(--surface));
+  --edge-color-hover: color-mix(in oklab, var(--ink) calc(22% * var(--k)), var(--surface));
+  --edge-color-selected: color-mix(in oklab, var(--brand) 60%, var(--surface));
+  --edge-floating-under: color-mix(in oklab, var(--ink) calc(12% * var(--k)), transparent);
+  --well: color-mix(in oklab, var(--ink) calc(4.5% * var(--k)), var(--surface));
+  --well-shade: rgb(0 0 0 / 0.28);
+  --card-hover: color-mix(in oklab, var(--ink) calc(4% * var(--k)), var(--card));
+  --card-selected: color-mix(in oklab, var(--brand) 10%, var(--card));
 }
 
 @layer base {
@@ -760,10 +806,103 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   background-color: var(--popover);
   color: var(--popover-foreground);
   --tw-inset-shadow: inset 0 0 0 1px var(--edge-floating);
+  /* Floating layers stay flat (no tactile bottom edge): just the soft
+     elevation. */
   --tw-shadow: var(--elevation-popover);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow, 0 0 #0000),
     var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
     var(--tw-shadow);
+}
+
+/* ── Tactile (Duolingo key-cap skin) ──────────────────────────────────────
+   One language for every control and card, tokens in :root / .dark
+   (--lip*, --edge*, --well*). All of these ride in Tailwind's shadow slots,
+   so focus-visible:ring-* and shadow-* on the same element compose.
+
+   Controls (lip = darker inset bottom band, press = sink + lip collapse):
+     tactile              border (width/style only, color from border-*) +
+                          3px inset lip; :active sinks 2px and the lip drops
+                          to 1px. No press on menu/select triggers
+                          ([aria-haspopup], [role=combobox], [aria-expanded])
+                          so the popup doesn't anchor 2px low.
+     tactile-strong       lip tone for solid brand fills (bg-primary).
+     tactile-secondary    lip tone for bg-secondary.
+     tactile-destructive  lip tone for destructive tints.
+   Cards (hard 2px outer bottom edge, layout-neutral):
+     tactile-card               static surface (add bg-card rounded-lg).
+     tactile-card-interactive   + hover (darker edge) / press (sinks onto
+                                its edge) / selected ([aria-pressed|checked|
+                                selected=true], [data-selected=true],
+                                [data-state=active|on|checked]) brand edge.
+                                Pressing a nested control doesn't sink it.
+   Wells (pressed in, no lip):
+     tactile-inset        border + soft top inner shade; pair with bg-well. */
+@utility tactile {
+  border-width: 1px;
+  border-style: solid;
+  --tw-inset-shadow: inset 0 calc(-1 * var(--lip)) 0 var(--lip-tone, var(--lip-color));
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow, 0 0 #0000);
+  /* `transform`, not `translate`: callers position with -translate-y-1/2
+     etc. (the `translate` property), which composes with this. */
+  &:active:not(:disabled, [aria-disabled="true"], [aria-haspopup], [role="combobox"], [aria-expanded="true"]) {
+    --tw-inset-shadow: inset 0 calc(-1 * var(--lip-pressed)) 0 var(--lip-tone, var(--lip-color));
+    transform: translateY(var(--lip-sink));
+  }
+}
+@utility tactile-strong {
+  --lip-tone: var(--lip-color-strong);
+}
+@utility tactile-secondary {
+  --lip-tone: var(--lip-color-secondary);
+}
+@utility tactile-destructive {
+  --lip-tone: var(--lip-color-destructive);
+}
+
+@utility tactile-card {
+  border-width: 1px;
+  border-style: solid;
+  --tw-shadow: 0 var(--edge) 0 var(--edge-tone, var(--edge-color));
+  box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+}
+/* No shadow transition (cheap in long lists); background only. */
+@utility tactile-card-interactive {
+  border-width: 1px;
+  border-style: solid;
+  --tw-shadow: 0 var(--edge) 0 var(--edge-tone, var(--edge-color));
+  box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+  transition: background-color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out;
+  &:hover {
+    --edge-tone: var(--edge-color-hover);
+    background-color: var(--card-hover);
+  }
+  &:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [data-selected="true"], [data-state="active"], [data-state="on"], [data-state="checked"]) {
+    --edge-tone: var(--edge-color-selected);
+    border-color: color-mix(in oklab, var(--brand) 50%, var(--border));
+    background-color: var(--card-selected);
+  }
+  &:active:not(:disabled, [aria-disabled="true"], :has(:is(button, a, input, textarea, select, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"]):active)) {
+    --tw-shadow: 0 0 0 transparent;
+    transform: translateY(var(--edge));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+@utility tactile-inset {
+  border-width: 1px;
+  border-style: solid;
+  --tw-inset-shadow: inset 0 1px 2px var(--well-shade);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow, 0 0 #0000);
 }
 
 /* Explicit outline focus rings for custom controls (ui/ primitives use the

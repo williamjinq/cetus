@@ -9,11 +9,11 @@ import remarkGfm from "remark-gfm";
 import { FolderOpen, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
 import { markdownComponents, markdownUrlTransform } from "@/lib/markdown";
-import { cn } from "@/lib/utils";
 import type { Owner } from "@/lib/types";
 
 const FILES = [
@@ -60,27 +60,25 @@ export function OwnerMemory({ owner, version }: { owner: Owner; version: string 
 
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-1">
-        {FILES.map((f) => (
-          <button
-            key={f}
-            type="button"
-            disabled={draft !== null}
-            onClick={() => {
-              setFile(f);
-              setText(null);
-            }}
-            className={cn(
-              "rounded-md px-2 py-1 font-mono text-xs transition-colors disabled:opacity-50",
-              f === file
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-            )}
-          >
-            {f}
-          </button>
-        ))}
-        <div className="ml-auto flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <SegmentedControl
+          size="sm"
+          value={file}
+          disabled={draft !== null}
+          aria-label={t("tab.memory")}
+          onValueChange={(f) => {
+            setFile(f);
+            setText(null);
+          }}
+          className="max-w-full overflow-x-auto scrollbar-none"
+        >
+          {FILES.map((f) => (
+            <SegmentedControlItem key={f} value={f} className="font-mono">
+              {f}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        <div className="ml-auto flex items-center gap-1.5">
           <Button
             size="sm"
             variant="ghost"
@@ -122,7 +120,7 @@ export function OwnerMemory({ owner, version }: { owner: Owner; version: string 
           </div>
         </>
       ) : (
-        <div className="prose prose-sm dark:prose-invert min-h-40 max-w-none rounded-lg border border-border bg-card px-5 py-4 prose-pre:bg-secondary prose-pre:text-foreground">
+        <div className="tactile-card prose prose-sm dark:prose-invert min-h-40 max-w-none rounded-lg border-border bg-card px-5 py-4 prose-pre:bg-secondary prose-pre:text-foreground">
           {text === null ? null : text.trim() ? (
             <ReactMarkdown
               remarkPlugins={[[remarkGfm, { singleTilde: false }]]}

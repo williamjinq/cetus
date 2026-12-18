@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslation } from "@/lib/i18n";
@@ -95,8 +96,8 @@ export function SlashCommandsSection({ open }: { open: boolean }) {
         />
       )}
 
-      <div className="mt-6">
-        <h3 className="text-xs font-medium text-muted-foreground">
+      <div className="mt-8">
+        <h3 className="px-0.5 text-xs font-medium text-muted-foreground">
           {commands === null
             ? t("slashCmd.loading")
             : sorted.length === 0
@@ -139,7 +140,7 @@ function SlashCommandRow({
   const { t: tc } = useTranslation("common");
   const [confirming, setConfirming] = useState(false);
   return (
-    <div className="group min-w-0 px-4 py-3">
+    <div className="group min-w-0 py-2.5 pr-2 pl-4 transition-colors hover:bg-card-hover motion-reduce:transition-none">
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <p className="truncate text-sm font-medium">/{command.name}</p>
@@ -237,14 +238,14 @@ function SlashCommandEditor({
   }
 
   return (
-    <div className="mt-4 space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-      <Label className="text-xs font-medium text-muted-foreground">
+    <Card className="mt-4 gap-2 px-4">
+      <Label className="text-2xs font-medium text-muted-foreground">
         {command
           ? t("slashCmd.editor.editTitle")
           : t("slashCmd.editor.newTitle")}
       </Label>
-      <div className="flex items-center gap-1.5 rounded-md border border-border bg-background pl-2.5">
-        <span className="text-sm text-muted-foreground">/</span>
+      <div className="flex items-center gap-1.5 rounded-md border border-input bg-well pl-2.5 shadow-[inset_0_1px_2px_var(--well-shade)] transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25">
+        <span className="font-mono text-sm text-muted-foreground">/</span>
         <Input
           placeholder={t("slashCmd.editor.namePlaceholder")}
           value={name}
@@ -278,6 +279,6 @@ function SlashCommandEditor({
           {tc("action.cancel")}
         </Button>
       </div>
-    </div>
+    </Card>
   );
 }

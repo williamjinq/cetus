@@ -282,10 +282,12 @@ export function WorkspacePanel({
                   data-testid={`workspace-tab-${tab.kind}`}
                   data-active={tab.id === active?.id ? "true" : "false"}
                   className={cn(
-                    "group/tab relative inline-flex h-7 max-w-40 items-center rounded-md text-xs transition-colors motion-reduce:transition-none",
+                    "group/tab relative inline-flex h-7 max-w-40 items-center rounded-md border text-xs transition-colors motion-reduce:transition-none",
+                    // Active tab: a raised keycap (2px lip), the same cap the
+                    // SegmentedControl uses for its selected option.
                     tab.id === active?.id
-                      ? "bg-foreground/[0.07] text-foreground shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--foreground)_8%,transparent)]"
-                      : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
+                      ? "tactile border-border bg-background font-medium text-foreground [--lip-sink:1px] [--lip:2px] dark:bg-accent"
+                      : "border-transparent text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
                   )}
                   title={tab.title}
                 >
@@ -442,7 +444,7 @@ function NewTabMenuItem({
   return (
     <button
       type="button"
-      className="flex h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-xs outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
+      className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
       onClick={onSelect}
       {...props}
     >
@@ -450,10 +452,7 @@ function NewTabMenuItem({
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span className="flex shrink-0 items-center gap-0.5">
         {shortcutChips(shortcut).map((chip, i) => (
-          <Kbd
-            key={i}
-            className="h-4 min-w-4 justify-center rounded-[4px] border-0 bg-foreground/[0.07] px-0.5 text-2xs"
-          >
+          <Kbd key={i} className="h-4 min-w-4 rounded-[4px] px-0.5">
             {chip}
           </Kbd>
         ))}

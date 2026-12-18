@@ -99,7 +99,7 @@ export function TextFileEditor({ workspaceDir, path, text }: {
         <Button size="xs" variant="ghost" disabled={saving} onClick={() => void reload()}>
           {t("workspacePanel.reload")}
         </Button>
-        <Button size="xs" variant="ghost" disabled={!dirty || saving} onClick={() => void save()}>
+        <Button size="xs" variant={dirty ? "default" : "ghost"} disabled={!dirty || saving} onClick={() => void save()}>
           {saving ? t("workspacePanel.saving") : t("workspacePanel.save")}
         </Button>
       </div>

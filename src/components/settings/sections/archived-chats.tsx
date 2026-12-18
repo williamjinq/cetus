@@ -10,7 +10,6 @@ import { useEffect, useState } from "react";
 import { ArchiveRestore, Trash2 } from "lucide-react";
 import { NumberInput } from "@/components/ui/number-input";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -27,6 +26,7 @@ import {
   ToggleRow,
   SectionHeading,
   SettingsGroup,
+  SettingsRow,
   SettingsRowsSkeleton,
 } from "../settings-controls";
 
@@ -64,49 +64,42 @@ function AutoArchiveSettingsBlock() {
         onCheckedChange={(v) => update({ enabled: v })}
       />
 
-      <div
-        className={cn(
-          "flex min-h-14 items-center justify-between gap-6 px-4 py-3",
-          !settings.enabled && "pointer-events-none opacity-50",
-        )}
-      >
-        <div className="min-w-0 space-y-0.5">
-          <Label htmlFor="auto-archive-value" className="text-sm font-medium">
-            {t("autoArchive.threshold.label")}
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            {t("autoArchive.threshold.description")}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <NumberInput
-            id="auto-archive-value"
-            min={1}
-            fallback={1}
-            className="w-20"
-            value={settings.value}
-            onValueChange={(v) => update({ value: v })}
-          />
-          <Select
-            value={settings.unit}
-            onValueChange={(v) =>
-              update({ unit: v as AutoArchiveSettings["unit"] })
-            }
-          >
-            <SelectTrigger className="w-24" id="auto-archive-unit">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="hours">
-                {t("autoArchive.unit.hours")}
-              </SelectItem>
-              <SelectItem value="days">{t("autoArchive.unit.days")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <SettingsRow
+        className={cn(!settings.enabled && "pointer-events-none opacity-50")}
+        htmlFor="auto-archive-value"
+        label={t("autoArchive.threshold.label")}
+        description={t("autoArchive.threshold.description")}
+        control={
+          <div className="flex items-center gap-1.5">
+            <NumberInput
+              id="auto-archive-value"
+              min={1}
+              fallback={1}
+              className="w-20"
+              value={settings.value}
+              onValueChange={(v) => update({ value: v })}
+            />
+            <Select
+              value={settings.unit}
+              onValueChange={(v) =>
+                update({ unit: v as AutoArchiveSettings["unit"] })
+              }
+            >
+              <SelectTrigger className="w-24" id="auto-archive-unit">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="hours">
+                  {t("autoArchive.unit.hours")}
+                </SelectItem>
+                <SelectItem value="days">{t("autoArchive.unit.days")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        }
+      />
 
-      <div className="divide-y divide-border/50">
+      <div className="divide-y divide-border/60">
         <ToggleRow
           id="auto-delete-enabled"
           label={t("autoDelete.enable.label")}
@@ -115,49 +108,42 @@ function AutoArchiveSettingsBlock() {
           onCheckedChange={(v) => update({ deleteEnabled: v })}
         />
 
-        <div
-          className={cn(
-            "flex min-h-14 items-center justify-between gap-6 px-4 py-3",
-            !settings.deleteEnabled && "pointer-events-none opacity-50",
-          )}
-        >
-          <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="auto-delete-value" className="text-sm font-medium">
-              {t("autoDelete.threshold.label")}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {t("autoDelete.threshold.description")}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <NumberInput
-              id="auto-delete-value"
-              min={1}
-              fallback={1}
-              className="w-20"
-              value={settings.deleteValue}
-              onValueChange={(v) => update({ deleteValue: v })}
-            />
-            <Select
-              value={settings.deleteUnit}
-              onValueChange={(v) =>
-                update({ deleteUnit: v as AutoArchiveSettings["unit"] })
-              }
-            >
-              <SelectTrigger className="w-24" id="auto-delete-unit">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="hours">
-                  {t("autoArchive.unit.hours")}
-                </SelectItem>
-                <SelectItem value="days">
-                  {t("autoArchive.unit.days")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        <SettingsRow
+          className={cn(!settings.deleteEnabled && "pointer-events-none opacity-50")}
+          htmlFor="auto-delete-value"
+          label={t("autoDelete.threshold.label")}
+          description={t("autoDelete.threshold.description")}
+          control={
+            <div className="flex items-center gap-1.5">
+              <NumberInput
+                id="auto-delete-value"
+                min={1}
+                fallback={1}
+                className="w-20"
+                value={settings.deleteValue}
+                onValueChange={(v) => update({ deleteValue: v })}
+              />
+              <Select
+                value={settings.deleteUnit}
+                onValueChange={(v) =>
+                  update({ deleteUnit: v as AutoArchiveSettings["unit"] })
+                }
+              >
+                <SelectTrigger className="w-24" id="auto-delete-unit">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="hours">
+                    {t("autoArchive.unit.hours")}
+                  </SelectItem>
+                  <SelectItem value="days">
+                    {t("autoArchive.unit.days")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          }
+        />
       </div>
     </SettingsGroup>
   );
@@ -182,7 +168,7 @@ export function ArchivedChatsSection({
     try {
       const all = await api.listConversations(true);
       const archived = all
-        .filter((c) => c.archivedAt != null)
+        .filter((c) => c.archivedAt != null && !c.ownerId)
         .sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0));
       setChats(archived);
     } catch (e) {
@@ -284,8 +270,8 @@ export function ArchivedChatsSection({
 
       <AutoArchiveSettingsBlock />
 
-      <div className="mt-6 flex items-center justify-between gap-4">
-        <p className="text-sm text-muted-foreground">
+      <div className="mt-8 flex min-h-8 items-center justify-between gap-4">
+        <p className="px-0.5 text-xs font-medium text-muted-foreground">
           {chats === null
             ? t("archived.loading")
             : count === 0
@@ -338,9 +324,9 @@ export function ArchivedChatsSection({
             return (
               <div
                 key={c.id}
-                className="flex items-center justify-between gap-3 px-4 py-2.5"
+                className="flex min-h-11 items-center justify-between gap-3 py-1.5 pr-2 pl-4 transition-colors hover:bg-card-hover motion-reduce:transition-none"
               >
-                <div className="min-w-0 space-y-0.5">
+                <div className="min-w-0">
                   <p className="truncate text-sm font-medium">
                     {c.title || t("archived.untitled")}
                   </p>

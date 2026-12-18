@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * preview, automations, board, screen history): a small framed icon over a
  * muted noun phrase, an optional sentence, and at most one row of actions.
  * Two faint tilted tiles behind the icon give it a little depth without
- * an illustration.
+ * an illustration; the icon tile itself is a tactile card (2px bottom edge).
  */
 export function EmptyState({
   icon,
@@ -32,7 +32,7 @@ export function EmptyState({
       <div className="relative" aria-hidden="true">
         <span className="absolute inset-0 -translate-x-2 -rotate-10 scale-[0.84] rounded-lg border border-border/60 bg-card opacity-60" />
         <span className="absolute inset-0 translate-x-2 rotate-10 scale-[0.84] rounded-lg border border-border/60 bg-card opacity-60" />
-        <div className="relative grid size-10 place-items-center rounded-lg border border-border/70 bg-card text-muted-foreground shadow-[0_1px_0_rgb(0_0_0/0.04)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] [&_svg]:size-[18px]">
+        <div className="tactile-card relative grid size-10 place-items-center rounded-lg border-border/70 bg-card text-muted-foreground [&_svg]:size-[18px]">
           {icon}
         </div>
       </div>

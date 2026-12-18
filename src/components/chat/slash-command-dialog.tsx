@@ -84,16 +84,16 @@ export function SlashCommandDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[90vw] max-w-lg gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-lg"
+        className="w-[90vw] max-w-lg gap-0 overflow-hidden rounded-xl p-0 sm:max-w-lg"
       >
         <div className="px-5 pt-4 pb-1">
-          <DialogTitle className="text-sm font-medium">
+          <DialogTitle className="text-sm font-semibold">
             {command ? t("slashCmd.editor.editTitle") : t("slashCmd.editor.newTitle")}
           </DialogTitle>
         </div>
 
         <div className="space-y-2 px-5 pt-3 pb-5">
-          <div className="flex h-9 items-center gap-1.5 rounded-md border border-input bg-background pl-2.5 transition-colors focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/20 motion-reduce:transition-none">
+          <div className="tactile-inset flex h-9 items-center gap-1.5 rounded-md border-input bg-well pl-2.5 transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25 motion-reduce:transition-none">
             <span className="font-mono text-sm text-muted-foreground/70">/</span>
             <Input
               placeholder={t("slashCmd.editor.namePlaceholder")}

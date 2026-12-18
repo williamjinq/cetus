@@ -121,7 +121,8 @@ export function KeyboardShortcutsSection() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("keyboard.search")}
-          className="max-w-sm bg-background"
+          aria-label={t("keyboard.search")}
+          className="h-8 max-w-sm"
         />
         <Button
           variant="outline"
@@ -134,13 +135,13 @@ export function KeyboardShortcutsSection() {
         </Button>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-xl border border-border/60 bg-card/40 dark:bg-foreground/[0.02]">
-        <div className="grid grid-cols-[minmax(0,1fr)_18rem] border-b border-border bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground">
+      <div className="tactile-card mt-4 overflow-hidden rounded-lg border-border bg-card">
+        <div className="grid h-8 grid-cols-[minmax(0,1fr)_18rem] items-center gap-4 border-b border-border pr-2 pl-4 text-2xs font-medium text-muted-foreground">
           <span>{t("keyboard.column.command")}</span>
           <span>{t("keyboard.column.keybinding")}</span>
         </div>
         {filtered.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted-foreground">
+          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
             {t("keyboard.empty")}
           </p>
         ) : (
@@ -157,7 +158,7 @@ export function KeyboardShortcutsSection() {
             return (
               <div
                 key={shortcut.id}
-                className="grid grid-cols-[minmax(0,1fr)_18rem] items-center gap-4 border-b border-border px-4 py-3 last:border-b-0"
+                className="grid min-h-12 grid-cols-[minmax(0,1fr)_18rem] items-center gap-4 border-b border-border/60 py-2 pr-2 pl-4 transition-colors last:border-b-0 hover:bg-card-hover motion-reduce:transition-none"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">
@@ -182,8 +183,8 @@ export function KeyboardShortcutsSection() {
                   />
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="size-8 text-muted-foreground"
+                    size="icon-sm"
+                    className="text-muted-foreground"
                     title={t("keyboard.reset")}
                     aria-label={t("keyboard.reset")}
                     disabled={value === defaults[shortcut.id]}

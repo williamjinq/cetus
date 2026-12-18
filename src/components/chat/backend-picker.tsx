@@ -584,7 +584,7 @@ export function CliTuningMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
         {efforts.length > 0 && (
-          <DropdownMenuLabel className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <DropdownMenuLabel className="text-2xs font-medium text-muted-foreground">
             Reasoning
           </DropdownMenuLabel>
         )}
@@ -604,7 +604,7 @@ export function CliTuningMenu({
             {shownModel}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="min-w-44">
-            <DropdownMenuLabel className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <DropdownMenuLabel className="text-2xs font-medium text-muted-foreground">
               Model
             </DropdownMenuLabel>
             {models.map((m) => (

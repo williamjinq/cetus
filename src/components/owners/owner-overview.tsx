@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CornerDownLeft, Inbox } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
 import type { Owner, OwnerMetricPoint } from "@/lib/types";
 import { MetricChart } from "./metric-chart";
-import { relativeTime } from "./owner-status";
+import { EmptyNote, relativeTime, SectionLabel } from "./owner-status";
 
 export function OwnerOverview({
   owner,
@@ -76,41 +77,42 @@ export function OwnerOverview({
   const report = owner.lastReport;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       {openInbox > 0 && (
-        <button
-          type="button"
-          onClick={onShowInbox}
-          className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-left transition-colors hover:bg-amber-500/10"
-        >
-          <Inbox className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span className="flex-1 text-sm text-foreground">
-            {t("overview.waiting", { count: openInbox })}
-          </span>
-          <ArrowRight className="size-4 text-muted-foreground" />
-        </button>
+        <Card variant="interactive" size="sm" asChild>
+          <button
+            type="button"
+            onClick={onShowInbox}
+            className="flex-row items-center gap-3 border-warning/35 bg-warning/5 px-4"
+          >
+            <Inbox className="size-4 shrink-0 text-warning" />
+            <span className="flex-1 text-sm text-foreground">
+              {t("overview.waiting", { count: openInbox })}
+            </span>
+            <ArrowRight className="size-4 text-muted-foreground" />
+          </button>
+        </Card>
       )}
 
       <section>
-        <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t("overview.latestReport")}
-        </h3>
+        <SectionLabel>{t("overview.latestReport")}</SectionLabel>
         {report ? (
-          <div className="rounded-lg border border-border bg-card px-4 py-3">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Card className="gap-0 px-4">
+            <div className="flex h-5 items-center gap-2 text-xs text-muted-foreground">
               <span>{relativeTime(report.at)}</span>
               <span aria-hidden>·</span>
               <span>
                 {report.progressed ? t("overview.progressed") : t("overview.noProgress")}
               </span>
               {owner.lastConversationId && (
-                <button
-                  type="button"
-                  className="ml-auto hover:text-foreground hover:underline"
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="-mr-1.5 ml-auto text-muted-foreground"
                   onClick={() => onOpenConversation(owner.lastConversationId!)}
                 >
                   {t("overview.openRun")}
-                </button>
+                </Button>
               )}
             </div>
             <p className="mt-2 max-w-[65ch] whitespace-pre-wrap text-sm leading-relaxed text-foreground">
@@ -122,18 +124,14 @@ export function OwnerOverview({
                 {report.next}
               </p>
             )}
-          </div>
+          </Card>
         ) : (
-          <p className="rounded-lg border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
-            {t("overview.noReport")}
-          </p>
+          <EmptyNote>{t("overview.noReport")}</EmptyNote>
         )}
       </section>
 
       <section>
-        <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t("overview.metrics")}
-        </h3>
+        <SectionLabel>{t("overview.metrics")}</SectionLabel>
         {series.length > 0 ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {series.map(([name, pts]) => (
@@ -141,22 +139,18 @@ export function OwnerOverview({
             ))}
           </div>
         ) : (
-          <p className="rounded-lg border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
-            {t("overview.noMetrics")}
-          </p>
+          <EmptyNote>{t("overview.noMetrics")}</EmptyNote>
         )}
       </section>
 
       <section>
-        <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t("message.title")}
-        </h3>
-        <div className="rounded-lg border border-border bg-card focus-within:ring-2 focus-within:ring-ring/40">
+        <SectionLabel>{t("message.title")}</SectionLabel>
+        <Card className="gap-0 py-0 focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25">
           <Textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder={t("message.placeholder")}
-            className="min-h-20 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
+            className="min-h-20 resize-none rounded-b-none border-0 bg-transparent px-4 py-3 shadow-none focus-visible:ring-0"
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
@@ -164,14 +158,14 @@ export function OwnerOverview({
               }
             }}
           />
-          <div className="flex items-center justify-between border-t border-border px-3 py-2">
+          <div className="flex items-center justify-between border-t border-border py-2 pl-4 pr-2">
             <span className="text-xs text-muted-foreground">{t("message.hint")}</span>
             <Button size="sm" onClick={send} disabled={!message.trim() || sending} className="gap-1.5">
               {t("message.send")}
               <CornerDownLeft className="size-3.5" />
             </Button>
           </div>
-        </div>
+        </Card>
       </section>
     </div>
   );

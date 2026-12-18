@@ -14,12 +14,12 @@ export function VisionCard({ text, details }: Props) {
   const [open, setOpen] = useState(false);
   const meta = isVisionDetails(details) ? details : { count: 1, model: "vision" };
   return (
-    <div className="w-full rounded-lg border border-border/60 bg-muted/50 dark:border-foreground/[0.06] dark:bg-foreground/[0.04]">
+    <div className="tactile-card w-full rounded-lg border-border/70 bg-muted/50 [--edge:1px] dark:bg-foreground/[0.04]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="group/vision flex min-h-8 w-full items-center gap-2 rounded-lg px-3 py-1 text-left text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group/vision flex min-h-8 w-full items-center gap-2 rounded-lg px-3 py-1 text-left text-[13px] transition-colors hover:bg-foreground/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       >
         <Eye className="size-3.5 shrink-0 text-muted-foreground/80" />
         <span className="shrink-0 text-muted-foreground group-hover/vision:text-foreground/80">{t("vision.title")}</span>

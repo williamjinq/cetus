@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -82,11 +83,11 @@ export function PermissionRow({
   }
 
   return (
-    <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
-      <div className="flex min-w-0 items-start gap-3">
+    <div className="flex min-h-13 items-center justify-between gap-3 px-4 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
         <span
           className={cn(
-            "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border",
+            "flex size-8 shrink-0 items-center justify-center rounded-md border",
             granted
               ? "border-success/30 bg-success/10 text-success"
               : "border-border bg-muted text-muted-foreground",
@@ -101,10 +102,10 @@ export function PermissionRow({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {granted ? (
-          <span className="flex items-center gap-1 text-xs font-medium text-success">
-            <Check className="size-3.5" />
+          <Badge variant="success">
+            <Check />
             {t("permissions.status.granted")}
-          </span>
+          </Badge>
         ) : (
           <>
             {status === "needed" && (

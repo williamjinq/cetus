@@ -15,7 +15,8 @@ export function ContextCard({ inner, isUser }: { inner: string; isUser: boolean 
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+          // A small soft keycap (Kbd-style 1px lip tinted from the text).
+          "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium shadow-[inset_0_-1px_0_color-mix(in_oklab,currentColor_20%,transparent)] transition-colors motion-reduce:transition-none",
           isUser
             ? "bg-primary/15 text-foreground/80 hover:bg-primary/25"
             : "bg-muted/60 text-muted-foreground hover:bg-muted",
@@ -30,10 +31,10 @@ export function ContextCard({ inner, isUser }: { inner: string; isUser: boolean 
       {open && (
         <pre
           className={cn(
-            "mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-xs leading-relaxed",
+            "tactile-card mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-xs leading-relaxed [--edge:1px]",
             isUser
-              ? "bg-primary/10 text-foreground/75"
-              : "bg-muted/50 text-muted-foreground",
+              ? "border-primary/20 bg-primary/10 text-foreground/75"
+              : "border-border/70 bg-muted/50 text-muted-foreground",
           )}
         >
           {inner}

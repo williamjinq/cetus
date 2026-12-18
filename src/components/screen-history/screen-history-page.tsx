@@ -20,6 +20,7 @@ import {
 import { EmptyState } from "@/components/workspace/empty-state";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { api, type AmbientEntry, type Screenshot } from "@/lib/api";
@@ -222,14 +223,14 @@ export function ScreenHistoryPage({ open, onClose, initialQuery, initialFrame }:
         data-drag-region
         className="flex h-10 shrink-0 items-center gap-2 border-b border-border pl-20 pr-3"
       >
-        <Button variant="ghost" size="sm" onClick={onClose} className="gap-1.5">
-          <ArrowLeft className="size-4" />
+        <Button variant="ghost" size="sm" onClick={onClose} className="text-muted-foreground">
+          <ArrowLeft />
           {tc("action.back")}
         </Button>
-        <span className="text-sm font-semibold">
+        <span className="text-sm font-semibold text-foreground">
           {t("title")}
         </span>
-        <span className="ml-1 text-xs text-muted-foreground">
+        <span className="ml-1 text-xs tabular-nums text-muted-foreground">
           {items.length === 1
             ? t("itemCount.one", { count: items.length })
             : t("itemCount.other", { count: items.length })}
@@ -243,19 +244,21 @@ export function ScreenHistoryPage({ open, onClose, initialQuery, initialFrame }:
             className="h-8 pl-8 pr-7"
           />
           {query && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => setQuery("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute inset-y-0 right-1 my-auto size-6 text-muted-foreground"
               aria-label={t("clearSearch")}
             >
               <X className="size-3.5" />
-            </button>
+            </Button>
           )}
         </div>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+      <main className="scrollbar-slim min-h-0 flex-1 overflow-y-auto px-6 pb-8 pt-3">
         {loading && items.length === 0 ? (
           // Cold load: skeleton grid matching the real tile layout so the panel
           // doesn't flash an empty "loading" line then snap to a full grid.
@@ -279,11 +282,12 @@ export function ScreenHistoryPage({ open, onClose, initialQuery, initialFrame }:
             )}
           </div>
         ) : (
-          <div className="mx-auto max-w-6xl space-y-8">
+          <div className="mx-auto max-w-6xl space-y-6">
             {groups.map(({ key, label, items: dayItems }) => (
               <section key={key}>
-                <h2 className="sticky top-0 z-10 -mx-1 mb-3 bg-background px-1 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {label} · {dayItems.length}
+                <h2 className="sticky top-0 z-10 -mx-1 mb-2 flex h-[30px] items-center gap-1.5 bg-background px-1 text-2xs font-medium text-muted-foreground">
+                  <span className="text-foreground/80">{label}</span>
+                  <span className="tabular-nums">{dayItems.length}</span>
                 </h2>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
                   {dayItems.map((it) =>
@@ -361,7 +365,7 @@ function FrameCard({ frame, onOpen }: { frame: Screenshot; onOpen: () => void })
       // view (with a reserved intrinsic height so the scrollbar stays stable) —
       // the lever that keeps a several-hundred-frame timeline smooth.
       style={{ contentVisibility: "auto", containIntrinsicSize: "auto 200px" }}
-      className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-colors hover:border-foreground/30"
+      className="tactile-card-interactive group flex flex-col overflow-hidden rounded-lg border-border bg-card text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
     >
       <div className="aspect-[16/10] overflow-hidden bg-muted">
         {nearby && (frame.thumbPath || frame.filePath) ? (
@@ -375,7 +379,7 @@ function FrameCard({ frame, onOpen }: { frame: Screenshot; onOpen: () => void })
             alt=""
             onLoad={() => setLoaded(true)}
             className={cn(
-              "size-full object-cover transition-[opacity,transform] duration-200 group-hover:scale-[1.02]",
+              "size-full object-cover transition-opacity duration-200 motion-reduce:transition-none",
               loaded ? "opacity-100" : "opacity-0",
             )}
           />
@@ -419,15 +423,15 @@ function AxCard({ entry, onOpen }: { entry: AmbientEntry; onOpen: () => void }) 
       type="button"
       onClick={onOpen}
       style={{ contentVisibility: "auto", containIntrinsicSize: "auto 200px" }}
-      className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-colors hover:border-foreground/30"
+      className="tactile-card-interactive group flex flex-col overflow-hidden rounded-lg border-border bg-card text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
     >
       <div className="relative aspect-[16/10] overflow-hidden bg-muted/60 p-2.5">
         <p className="line-clamp-[7] break-words text-xs leading-snug text-muted-foreground">
           {excerpt || title}
         </p>
-        <span className="absolute right-1.5 top-1.5 rounded border border-border bg-background/85 px-1 py-px text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+        <Badge variant="outline" size="sm" className="absolute right-1.5 top-1.5 bg-background">
           {t("axBadge")}
-        </span>
+        </Badge>
       </div>
       <div className="flex flex-col gap-0.5 px-2.5 py-2">
         <div className="flex items-center justify-between gap-2 text-xs">
@@ -456,7 +460,7 @@ function FrameSkeletonGrid({ count }: { count: number }) {
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
-          className="flex flex-col overflow-hidden rounded-lg border border-border bg-card"
+          className="tactile-card flex flex-col overflow-hidden rounded-lg border-border bg-card"
         >
           <Skeleton className="aspect-[16/10] w-full rounded-none" />
           <div className="flex flex-col gap-1.5 px-2.5 py-2">
@@ -479,7 +483,7 @@ function Lightbox({ frame, onClose }: { frame: Screenshot; onClose: () => void }
       onClick={onClose}
     >
       <div
-        className="flex max-h-full w-full max-w-6xl overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+        className="flex max-h-full w-full max-w-6xl overflow-hidden rounded-xl border border-border bg-background shadow-[0_2px_0_var(--edge-color),0_24px_48px_-12px_rgb(0_0_0/0.35)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex min-w-0 flex-1 items-center justify-center bg-black/40 p-3">
@@ -499,22 +503,24 @@ function Lightbox({ frame, onClose }: { frame: Screenshot; onClose: () => void }
         <aside className="flex w-80 shrink-0 flex-col border-l border-border">
           <div className="flex items-start justify-between gap-2 border-b border-border p-4">
             <div className="min-w-0">
-              <div className="truncate font-medium">{frame.appName || t("unknownAppFull")}</div>
+              <div className="truncate text-sm font-medium">{frame.appName || t("unknownAppFull")}</div>
               <div className="text-xs text-muted-foreground">
                 {new Date(frame.ts).toLocaleString()}
               </div>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={onClose}
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="-mr-1 -mt-1 text-muted-foreground"
               aria-label={tc("action.close")}
             >
-              <X className="size-4" />
-            </button>
+              <X />
+            </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <div className="mb-1.5 text-2xs font-medium text-muted-foreground">
               {t("recognizedText")}
             </div>
             {ocr ? (
@@ -559,18 +565,18 @@ function AxLightbox({ entry, onClose }: { entry: AmbientEntry; onClose: () => vo
       onClick={onClose}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-[0_2px_0_var(--edge-color),0_24px_48px_-12px_rgb(0_0_0/0.35)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2 border-b border-border p-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="truncate font-medium">
+              <span className="truncate text-sm font-medium">
                 {entry.appName || t("unknownAppFull")}
               </span>
-              <span className="shrink-0 rounded border border-border bg-muted px-1 py-px text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Badge variant="outline" size="sm">
                 {t("axBadge")}
-              </span>
+              </Badge>
             </div>
             {title && (
               <div className="truncate text-xs text-muted-foreground">{title}</div>
@@ -584,17 +590,19 @@ function AxLightbox({ entry, onClose }: { entry: AmbientEntry; onClose: () => vo
               </div>
             )}
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={onClose}
-            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="-mr-1 -mt-1 text-muted-foreground"
             aria-label={tc("action.close")}
           >
-            <X className="size-4" />
-          </button>
+            <X />
+          </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <div className="mb-1.5 text-2xs font-medium text-muted-foreground">
             {t("axCapturedText")}
           </div>
           {entry.text.trim() ? (
