@@ -341,6 +341,31 @@ function bashCommand(name: string, args: unknown): string | null {
   return null;
 }
 
+/** The runner's own one-line summary of a shell call (Claude's Bash and
+ *  OpenCode's bash both take a `description` arg), when it gave one. */
+function commandDescription(args: unknown): string | null {
+  let value: unknown = args;
+  if (typeof args === "string") {
+    try {
+      value = JSON.parse(args);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object") return null;
+  const d = (value as Record<string, unknown>).description;
+  return typeof d === "string" && d.trim() ? collapseWhitespace(d) : null;
+}
+
+/** First non-empty line of a command, with an ellipsis when more follows —
+ *  a heredoc script collapses to `python3 - <<'EOF' …` instead of a wall of
+ *  flattened code. */
+function commandHeadline(cmd: string): string {
+  const lines = cmd.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return "";
+  return lines.length > 1 ? `${collapseWhitespace(lines[0])} …` : collapseWhitespace(lines[0]);
+}
+
 /** A shell-command step (counted as "commands" in the activity summary). */
 export function isCommandTool(name: string, args: unknown): boolean {
   return /bash|shell|exec_command|command/i.test(name) || bashCommand(name, args) !== null;
@@ -365,7 +390,8 @@ export function summarizeArgs(args: unknown): string {
   // Prefer the fields that usually carry the "what" of a call.
   for (const k of ["command", "cmd", "path", "file", "file_path", "query", "url", "pattern", "name"]) {
     const v = obj[k];
-    if (typeof v === "string" && v.trim()) return collapseWhitespace(v);
+    if (typeof v !== "string" || !v.trim()) continue;
+    return k === "command" || k === "cmd" ? commandHeadline(v) : collapseWhitespace(v);
   }
   // Fall back to the first stringy value.
   for (const v of Object.values(obj)) {
@@ -444,6 +470,7 @@ export const ToolUseCard = memo(function ToolUseCard({ id, block }: { id?: strin
   // "interrupted" state instead of a spinner that never resolves.
   const isIncomplete = status === "incomplete";
   const cmd = useMemo(() => bashCommand(block.name, block.args), [block.name, block.args]);
+  const cmdDescription = useMemo(() => (cmd !== null ? commandDescription(block.args) : null), [cmd, block.args]);
   const editInfo = useMemo(() => editChanges(block.args), [block.args]);
   const editDiffs = useMemo(
     () => (editInfo ? editInfo.edits.map((e) => diffLines(e.oldText, e.newText)) : null),
@@ -470,7 +497,7 @@ export const ToolUseCard = memo(function ToolUseCard({ id, block }: { id?: strin
     : editInfo !== null && editStat !== null
       ? `${editInfo.path ?? "edit"} · +${editStat.adds} -${editStat.dels}`
       : cmd !== null
-        ? `$ ${cmd}`
+        ? (cmdDescription ?? `$ ${commandHeadline(cmd)}`)
         : summarizeArgs(block.args);
   // Subagent steps: keep the list glanceable while running — last few steps
   // inline, the full history behind the expander.

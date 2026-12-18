@@ -23,7 +23,7 @@ public struct AssistantTurn: Identifiable, Sendable {
 }
 
 public enum AssistantSegment: Identifiable, Sendable {
-    /// Thinking, tool calls and narration between them, folded into one line.
+    /// A run of thinking and tool calls, folded into one line.
     case activity(key: String, steps: [ChatBlock], trailing: Bool)
     case answer(ChatBlock)
 
@@ -63,9 +63,8 @@ extension ChatTimeline {
     }
 
     /// Same policy as the desktop's `buildAssistantSegments`: thinking and
-    /// tool calls always fold; narration folds when more work follows it
-    /// (settled: everything before the last text run). Every run starts
-    /// collapsed.
+    /// tool calls fold; text is addressed to the user and never folds, so
+    /// narration splits the runs around it. Every run starts collapsed.
     static func segments(_ all: [ChatBlock], live: Bool, finalAnswers: Set<Int> = []) -> [AssistantSegment] {
         let flat = dropResentArtifacts(all).filter { b in
             switch b {
@@ -76,19 +75,6 @@ extension ChatTimeline {
             default: true
             }
         }
-        var boundary = -1
-        var hasProcess = false
-        var lastProcess = -1
-        for (i, b) in flat.enumerated() {
-            if b.isProcess {
-                hasProcess = true
-                lastProcess = i
-            }
-            if case .text(_, let t, _) = b, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { boundary = i }
-        }
-        while boundary > 0, case .text = flat[boundary - 1] { boundary -= 1 }
-        if boundary < 0 { boundary = max(0, flat.count - 1) }
-
         var out: [AssistantSegment] = []
         var steps: [ChatBlock] = []
         func close() {
@@ -96,14 +82,8 @@ extension ChatTimeline {
             out.append(.activity(key: first.foldKey, steps: steps, trailing: false))
             steps = []
         }
-        for (i, b) in flat.enumerated() {
-            let foldText: Bool
-            if case .text = b {
-                foldText = !finalAnswers.contains(b.id) && hasProcess && (live ? i < lastProcess : i < boundary)
-            } else {
-                foldText = false
-            }
-            if b.isProcess || foldText {
+        for b in flat {
+            if b.isProcess {
                 steps.append(b)
             } else {
                 close()

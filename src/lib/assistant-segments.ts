@@ -2,7 +2,7 @@ import { toolActivityStatus } from "./tool-status";
 import { artifactsFromDetails } from "./artifact";
 import type { RenderedBlock, RenderedMessage } from "./types";
 
-export type ProcessBlock = Extract<RenderedBlock, { kind: "thinking" | "tool_use" | "text" }>;
+export type ProcessBlock = Extract<RenderedBlock, { kind: "thinking" | "tool_use" }>;
 export type AssistantSegment =
   | {
       type: "activity";
@@ -29,7 +29,7 @@ function isThreadCard(b: RenderedBlock): boolean {
     !!b.result && !b.result.isError;
 }
 
-function isProcess(b: RenderedBlock, live: boolean): b is Extract<ProcessBlock, { kind: "thinking" | "tool_use" }> {
+function isProcess(b: RenderedBlock, live: boolean): b is ProcessBlock {
   return b.kind === "thinking" || (b.kind === "tool_use" && !isThreadCard(b) &&
     !(isCodexAgentCard(b) && (live || toolActivityStatus(b) === "running")) &&
     !(b.result && artifactsFromDetails(b.result.details).length > 0));
@@ -53,9 +53,9 @@ function dropResentArtifacts<T extends { b: RenderedBlock }>(flat: T[]): T[] {
 }
 
 /** One display policy for pi, Claude Code, Codex and every ACP backend.
- * Explicit final-answer text is always retained. Without phase metadata,
- * keep the last text run and everything after it. Content chunks are not
- * necessarily separate answers, so adjacent text blocks stay together.
+ * Only process folds: thinking and tool calls group into collapsed runs.
+ * Text the agent writes is addressed to the user, so it is never folded —
+ * narration between tool runs stays visible and splits the runs around it.
  * Failed and unfinished attempts fold like successful steps; every run
  * starts collapsed. Artifacts are barriers: folding must never reorder
  * activity across them. Keys follow source blocks, not live state. */
@@ -64,25 +64,6 @@ export function buildAssistantSegments(messages: RenderedMessage[], live: boolea
     if ((b.kind === "thinking" || b.kind === "text") && !b.text.trim() && !b.streaming) return [];
     return [{ b, key: `${m.key}:${index}`, at: m.createdAt }];
   })));
-  let boundary = -1;
-  let hasProcess = false;
-  let lastProcess = -1;
-  for (let i = 0; i < flat.length; i++) {
-    const b = flat[i].b;
-    if (isProcess(b, live)) {
-      hasProcess = true;
-      lastProcess = i;
-    }
-    if (b.kind === "text" && b.text.trim()) boundary = i;
-  }
-  // Preserve a whole trailing text run, including providers that split a
-  // reply into multiple blocks. Empty placeholders above were filtered out.
-  while (boundary > 0 && flat[boundary - 1].b.kind === "text") boundary--;
-  if (boundary < 0) {
-    // Tool-only/image-only turns still show their latest useful item rather
-    // than disappearing into a bare step count.
-    boundary = Math.max(0, flat.length - 1);
-  }
 
   const segments: AssistantSegment[] = [];
   let run: Extract<AssistantSegment, { type: "activity" }> | null = null;
@@ -90,16 +71,8 @@ export function buildAssistantSegments(messages: RenderedMessage[], live: boolea
     if (run && at !== undefined) run.durationMs = Math.max(run.durationMs, at - run.startedAt);
     run = null;
   };
-  for (let i = 0; i < flat.length; i++) {
-    const { b, key, at } = flat[i];
-    const process = isProcess(b, live);
-    const keepText = b.kind === "text" && b.phase === "final_answer";
-    // Live: narration followed by more work folds into the one collapsed
-    // group as soon as the next step starts; only text after the last step
-    // stays out, since it may be the answer.
-    const foldText = b.kind === "text" && !keepText && hasProcess &&
-      (live ? i < lastProcess : i < boundary);
-    if (!process && !foldText) {
+  for (const { b, key, at } of flat) {
+    if (!isProcess(b, live)) {
       closeRun(at);
       segments.push({ type: "answer", key, block: b });
       continue;
@@ -112,7 +85,7 @@ export function buildAssistantSegments(messages: RenderedMessage[], live: boolea
     const end = Math.max(run.startedAt + run.durationMs, at);
     run.startedAt = Math.min(run.startedAt, at);
     run.durationMs = end - run.startedAt;
-    run.steps.push(b as ProcessBlock);
+    run.steps.push(b);
     run.stepKeys.push(key);
   }
   const last = segments.at(-1);

@@ -771,3 +771,46 @@ for raw in sys.stdin:
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn acp_tool_kinds_map_to_cetus_tool_names() {
+    let name_of = |update: Value| {
+        let mut tr = EventTranslator::new(CliBackend::OpenCode);
+        let events = tr.on_acp_update(&update);
+        events
+            .iter()
+            .find_map(|event| {
+                event["assistantMessageEvent"]["toolCall"]["name"]
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .expect("tool call card")
+    };
+    // OpenCode titles shell calls with the raw command; the card must say bash.
+    assert_eq!(
+        name_of(json!({
+            "sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "execute",
+            "title": "python3 - <<'EOF'\nprint(1)\nEOF",
+            "rawInput": { "command": "python3 - <<'EOF'\nprint(1)\nEOF", "description": "Print one" }
+        })),
+        "bash"
+    );
+    assert_eq!(
+        name_of(
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "t2", "kind": "fetch", "title": "https://x.dev" })
+        ),
+        "webfetch"
+    );
+    assert_eq!(
+        name_of(
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "t3", "kind": "other", "title": "todowrite" })
+        ),
+        "todowrite"
+    );
+    assert_eq!(
+        name_of(
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t4", "kind": "other", "title": "a\nb", "status": "in_progress" })
+        ),
+        "tool"
+    );
+}

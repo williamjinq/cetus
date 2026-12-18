@@ -14,11 +14,12 @@ const visibleText = (segments) => segments.filter((s) => s.type === "answer" && 
 const event = (state, event) => chatReducer(state, { type: "pi_event", event });
 
 describe("runtime-independent folding", () => {
-  test("keeps the latest progress and following tools, folding earlier history", () => {
-    const segments = build([text("Earlier"), tool("a"), text("Waiting for CI"), tool("b"), tool("c")]);
-    expect(segments.map((s) => s.type)).toEqual(["activity", "answer", "activity"]);
-    expect(visibleText(segments)).toEqual(["Waiting for CI"]);
-    expect(segments[2].steps.map((b) => b.id)).toEqual(["b", "c"]);
+  test("narration is never folded; it splits the tool runs around it", () => {
+    const segments = build([text("Earlier"), tool("a"), thinking(), text("Waiting for CI"), tool("b"), tool("c")]);
+    expect(segments.map((s) => s.type)).toEqual(["answer", "activity", "answer", "activity"]);
+    expect(visibleText(segments)).toEqual(["Earlier", "Waiting for CI"]);
+    expect(segments[1].steps.map((b) => b.kind)).toEqual(["tool_use", "thinking"]);
+    expect(segments[3].steps.map((b) => b.id)).toEqual(["b", "c"]);
   });
 
   test("preserves a final reply split across multiple text blocks", () => {
@@ -30,12 +31,12 @@ describe("runtime-independent folding", () => {
     expect(visibleText(segments)).toEqual(["Answer", "Cleanup"]);
   });
 
-  test("live narration folds into one collapsed group once the next step starts", () => {
+  test("live and settled turns show the same narration", () => {
     const blocks = [thinking(), text("Progress"), tool("a"), text("Done", "final_answer")];
-    expect(visibleText(build(blocks, true))).toEqual(["Done"]);
-    expect(visibleText(build(blocks))).toEqual(["Done"]);
+    expect(visibleText(build(blocks, true))).toEqual(["Progress", "Done"]);
+    expect(visibleText(build(blocks))).toEqual(["Progress", "Done"]);
     const live = build([thinking(), text("Found it"), tool("a"), text("Reading"), tool("b")], true);
-    expect(live.map((s) => s.type)).toEqual(["activity"]);
+    expect(live.map((s) => s.type)).toEqual(["activity", "answer", "activity", "answer", "activity"]);
     expect(visibleText(build([tool("a"), text("Streaming answer")], true))).toEqual(["Streaming answer"]);
   });
 
@@ -91,12 +92,12 @@ describe("runtime-independent folding", () => {
     expect(toolActivityStatus(block)).toBe(status);
   });
 
-  test("failed attempts and retries stay in one collapsed history group", () => {
+  test("failed attempts fold with their run; the retry narration stays visible", () => {
     const failed = tool("failed", { result: { content: [], isError: true } });
     const blocks = [tool("a"), failed, text("Retrying"), tool("retry"), text("Done", "final_answer")];
     const segments = build(blocks);
-    expect(segments.map((s) => s.type)).toEqual(["activity", "answer"]);
-    expect(segments[0].steps).toEqual(blocks.slice(0, -1));
+    expect(segments.map((s) => s.type)).toEqual(["activity", "answer", "activity", "answer"]);
+    expect(segments[0].steps).toEqual(blocks.slice(0, 2));
     expect(toolActivityStatus(failed)).toBe("error");
   });
 
@@ -113,7 +114,7 @@ describe("runtime-independent folding", () => {
     const keyFor = (segments, id) => segments.flatMap((s) => s.type === "activity" ? s.steps.map((b, i) => b.id === id ? s.stepKeys[i] : null) : []).filter(Boolean)[0];
     for (const id of ["a", "b", "c"]) expect(keyFor(live, id)).toBe(keyFor(settled, id));
     expect(new Set(settled.map((s) => s.key)).size).toBe(settled.length);
-    expect(settled[0].durationMs).toBe(2000);
+    expect(settled[1].durationMs).toBe(2000);
   });
 });
 
@@ -127,7 +128,7 @@ describe("runtime event and historical parity", () => {
     ];
     const state = chatReducer(emptyChatState, { type: "reset", messages: raw });
     const segments = buildAssistantSegments(state.messages, false);
-    expect(visibleText(segments)).toEqual(["Latest"]);
+    expect(visibleText(segments)).toEqual(["Working", "Latest"]);
   });
 
   test("Codex phase survives text_end and historical inflation", () => {

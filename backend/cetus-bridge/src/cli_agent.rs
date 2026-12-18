@@ -1241,18 +1241,13 @@ impl EventTranslator {
                     .get("toolCallId")
                     .and_then(Value::as_str)
                     .unwrap_or("acp-tool");
-                let name = update
-                    .get("kind")
-                    .and_then(Value::as_str)
-                    .filter(|value| !value.is_empty() && *value != "other")
-                    .or_else(|| update.get("title").and_then(Value::as_str))
-                    .unwrap_or("tool");
+                let name = acp_tool_name(update);
                 let input = update
                     .get("rawInput")
                     .cloned()
                     .unwrap_or_else(|| json!({ "description": update.get("title") }));
                 if self.started_items.insert(id.to_string()) {
-                    events.extend(self.emit_tool_call(id, name, &input));
+                    events.extend(self.emit_tool_call(id, &name, &input));
                     events.push(json!({ "type": "tool_execution_start", "toolCallId": id }));
                 }
                 if acp_tool_terminal(update) {
@@ -1270,14 +1265,10 @@ impl EventTranslator {
                     .and_then(Value::as_str)
                     .unwrap_or("acp-tool");
                 if !self.started_items.contains(id) {
-                    let name = update
-                        .get("kind")
-                        .and_then(Value::as_str)
-                        .or_else(|| update.get("title").and_then(Value::as_str))
-                        .unwrap_or("tool");
+                    let name = acp_tool_name(update);
                     let input = update.get("rawInput").cloned().unwrap_or_else(|| json!({}));
                     self.started_items.insert(id.to_string());
-                    events.extend(self.emit_tool_call(id, name, &input));
+                    events.extend(self.emit_tool_call(id, &name, &input));
                     events.push(json!({ "type": "tool_execution_start", "toolCallId": id }));
                 }
                 if acp_tool_terminal(update) {
@@ -1391,6 +1382,38 @@ fn acp_commands_event(update: &Value) -> Value {
         })
         .unwrap_or_default();
     json!({ "type": "cli_commands", "commands": commands })
+}
+
+/// Card name for an ACP tool call. ACP only exposes a coarse `kind`
+/// (`execute`, `search`, …), so map it onto the tool names Cetus already
+/// renders: a shell call shows as `bash` (command preview, "commands" count)
+/// rather than a generic `execute`. Unknown or `other` kinds fall back to the
+/// runtime's title — OpenCode puts its real tool name there (`todowrite`,
+/// `skill`), but its shell titles are the raw command, so never use a
+/// multi-line or long title as a name.
+fn acp_tool_name(update: &Value) -> String {
+    let kind = update.get("kind").and_then(Value::as_str).unwrap_or("");
+    let mapped = match kind {
+        "execute" => Some("bash"),
+        "search" => Some("search"),
+        "fetch" => Some("webfetch"),
+        "read" => Some("read"),
+        "edit" => Some("edit"),
+        "delete" => Some("delete"),
+        "move" => Some("move"),
+        "think" => Some("think"),
+        _ => None,
+    };
+    if let Some(name) = mapped {
+        return name.to_string();
+    }
+    update
+        .get("title")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|title| !title.is_empty() && !title.contains('\n') && title.chars().count() <= 60)
+        .unwrap_or("tool")
+        .to_string()
 }
 
 fn acp_content_text(content: Option<&Value>) -> String {

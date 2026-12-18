@@ -5,10 +5,10 @@ import { useTranslation } from "@/lib/i18n";
 import { useDisclosure } from "@/lib/disclosure";
 import { ToolUseCard, isCommandTool, summarizeArgs } from "./tool-use-card";
 import { ThinkingBlock } from "./thinking-block";
-import { TextBlock } from "./message-blocks";
+import { toolActivityStatus } from "@/lib/tool-status";
 
-/** A run of the agent's work (thinking, tool calls, narration between tool
- *  runs) folded into one summary line — "Ran 3 commands and used 2 other
+/** A run of the agent's work (thinking and tool calls; narration stays
+ *  outside as visible text) folded into one summary line — "Ran 3 commands and used 2 other
  *  tools" — that expands the full timeline in place. Always collapsed by
  *  default. A running command or wait gets a live label until it settles. */
 export function ActivityGroup({
@@ -34,10 +34,12 @@ export function ActivityGroup({
   let commands = 0;
   let tools = 0;
   let thinking = false;
+  let failed = 0;
   let liveLabel = "";
   for (const s of steps) {
     if (s.kind === "thinking") thinking = true;
     if (s.kind !== "tool_use") continue;
+    if (toolActivityStatus(s) === "error") failed++;
     if (isCommandTool(s.name, s.args)) {
       commands++;
       if (s.streaming) liveLabel = t("activity.runningCommand", { command: summarizeArgs(s.args) });
@@ -59,12 +61,6 @@ export function ActivityGroup({
   const timeline = steps.map((s, i) =>
     s.kind === "thinking" ? (
       <ThinkingBlock key={stepIds?.[i] ?? i} id={stepIds?.[i] ?? (id ? `${id}:s${i}` : undefined)} text={s.text} streaming={s.streaming} />
-    ) : s.kind === "text" ? (
-      // Intermediate narration between tool runs — full markdown, but
-      // muted so the timeline still reads as process, not answer.
-      <div key={stepIds?.[i] ?? i} className="px-2 py-1 text-muted-foreground">
-        <TextBlock text={s.text} streaming={s.streaming} isUser={false} />
-      </div>
     ) : (
       <ToolUseCard key={stepIds?.[i] ?? i} id={stepIds?.[i] ?? (id ? `${id}:s${i}` : undefined)} block={s} />
     ),
@@ -82,6 +78,10 @@ export function ActivityGroup({
           {showTurnEnded ? `${t("activity.turnEnded")} · ` : ""}
           {liveLabel || label}
         </span>
+        {failed > 0 && !liveLabel && (
+          // A failed step must not hide behind a neutral summary.
+          <span className="shrink-0 text-destructive">· {t("activity.failed", { count: failed })}</span>
+        )}
         {open ? (
           <ChevronDown className="size-3.5 shrink-0" />
         ) : (
