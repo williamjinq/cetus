@@ -47,7 +47,7 @@ import {
   type UiLineHeight,
 } from "@/lib/type-scale-prefs";
 import { useTranslation } from "@/lib/i18n";
-import { SectionHeading } from "../settings-controls";
+import { SectionHeading, SettingsGroup } from "../settings-controls";
 
 // =============================================================================
 // Appearance (theme)
@@ -93,10 +93,10 @@ export function AppearanceSection() {
         description={t("appearance.description")}
       />
 
-      <div className="mt-6 space-y-5">
-        <div className="flex items-center justify-between gap-4">
+      <SettingsGroup className="mt-6">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">{t("appearance.theme.label")}</Label>
+            <Label className="text-sm font-medium">{t("appearance.theme.label")}</Label>
             <p className="text-xs text-muted-foreground">
               {t("appearance.theme.description")}
             </p>
@@ -118,9 +118,9 @@ export function AppearanceSection() {
           </Select>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">
+            <Label className="text-sm font-medium">
               {t("appearance.fontSize.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -150,9 +150,9 @@ export function AppearanceSection() {
           </Select>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">
+            <Label className="text-sm font-medium">
               {t("appearance.messageFontSize.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -182,9 +182,9 @@ export function AppearanceSection() {
           </Select>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">
+            <Label className="text-sm font-medium">
               {t("appearance.lineHeight.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -212,9 +212,9 @@ export function AppearanceSection() {
           </Select>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="perma-layers" className="font-medium">
+            <Label htmlFor="perma-layers" className="text-sm font-medium">
               {t("appearance.permaLayers.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -230,7 +230,9 @@ export function AppearanceSection() {
             }}
           />
         </div>
+      </SettingsGroup>
 
+      <div className="mt-8 space-y-5">
         <WallpaperSection />
         <SkinSection />
       </div>

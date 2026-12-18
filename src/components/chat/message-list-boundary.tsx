@@ -33,7 +33,7 @@ export class MessageListBoundary extends Component<
 function MessageListFallback({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation("chat");
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-8 pb-[var(--chat-dock-h,0px)] text-center">
       <AlertTriangle className="size-6 text-muted-foreground" />
       <div className="space-y-1">
         <p className="text-sm font-medium text-foreground">

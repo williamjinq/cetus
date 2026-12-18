@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArtifactNavProvider } from "@/components/chat/artifact-view";
 import type { RuntimeSwitchTarget } from "@/components/chat/backend-picker";
 import { MessageListBoundary } from "@/components/chat/message-list-boundary";
@@ -231,12 +231,41 @@ export function ChatPane({
 
   // In the Threads view Cetus's pane is also the folder's timeline, so it
   // shows the list as soon as the folder has sessions, before Cetus speaks.
-  if (!hasMessages && !timeline?.sessions.length) {
+  const showList = hasMessages || !!timeline?.sessions.length;
+
+  // The docked composer floats over the bottom of the message list. Publish
+  // its measured height as `--chat-dock-h` on the frame so the list can
+  // reserve matching end space (and the jump button / turn rail can clear
+  // it). Written straight to the DOM: a growing draft must never re-render
+  // the message list. The list's own initial end-seek runs before this
+  // (child layout effects first); the CSS default keeps that frame close.
+  const dockRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    const frame = dock?.parentElement;
+    if (!dock || !frame) return;
+    let last = -1;
+    const publish = () => {
+      const height = Math.ceil(dock.getBoundingClientRect().height);
+      if (height <= 0 || height === last) return;
+      last = height;
+      frame.style.setProperty("--chat-dock-h", `${height}px`);
+    };
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(dock);
+    return () => {
+      observer.disconnect();
+      frame.style.removeProperty("--chat-dock-h");
+    };
+  }, [showList]);
+
+  if (!showList) {
     return (
       <WallpaperFrame className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden px-6">
         <GlyphBackdrop />
         <div
-          className={`relative z-10 w-full max-w-3xl space-y-5 panel-motion transition-[translate] ${
+          className={`relative z-10 w-full max-w-2xl space-y-4 panel-motion transition-[translate] ${
             opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""
           }`}
         >
@@ -273,7 +302,7 @@ export function ChatPane({
   }
 
   return (
-    <WallpaperFrame className="flex min-h-0 flex-1 flex-col bg-background">
+    <WallpaperFrame className="relative flex min-h-0 flex-1 flex-col bg-background">
       <ArtifactNavProvider convId={convId}>
         <MessageListBoundary key={convId ?? "new"}>
           <MessageList
@@ -288,15 +317,21 @@ export function ChatPane({
           />
         </MessageListBoundary>
       </ArtifactNavProvider>
-      <div className="chat-composer-dock relative z-10 bg-background px-4 pb-3 pt-2">
+      {/* Overlaid, not stacked: the list runs underneath and shows through the
+          frosted composer. The dock itself ignores the pointer so wheel and
+          trackpad scrolling over its empty gutters still reach the list; only
+          the content column takes input. */}
+      <div
+        ref={dockRef}
+        data-chat-composer-dock
+        className="chat-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-3 pt-3"
+      >
         <div
-          className={`mx-auto max-w-4xl space-y-2 panel-motion transition-[translate] ${
+          className={`pointer-events-auto relative mx-auto max-w-4xl space-y-2 panel-motion transition-[translate] ${
             opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""
           }`}
         >
-          {convId ? (
-            <BackgroundTasksBar convId={convId} />
-          ) : null}
+          {convId ? <BackgroundTasksBar convId={convId} /> : null}
           {interrupted && !isStreaming ? (
             <InterruptedBar
               onResume={onResumeInterrupted}
@@ -348,9 +383,17 @@ export function ChatPane({
   );
 }
 
+/** Entrance for bars that mount inside the dock: a short decelerating rise.
+ *  Only the bar animates; the dock height follows synchronously so the list's
+ *  end inset (and tail-follow) never drift. */
+const DOCK_BAR_ENTER =
+  "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer";
+
 function CompactionBar({ reason }: { reason: string | null }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-sky-500/25 bg-sky-500/5 px-2.5 py-1.5 text-xs text-muted-foreground">
+    <div
+      className={`dock-glass flex items-center gap-2 rounded-xl border border-sky-500/25 bg-[linear-gradient(color-mix(in_oklab,var(--color-sky-500)_6%,transparent),color-mix(in_oklab,var(--color-sky-500)_6%,transparent))] px-2.5 py-1.5 text-xs text-muted-foreground ${DOCK_BAR_ENTER}`}
+    >
       <Spinner className="size-3 text-sky-600" />
       <span className="font-medium text-foreground">Compacting context…</span>
       {reason ? <span className="truncate">{reason}</span> : null}
@@ -374,7 +417,9 @@ function InterruptedBar({
   onDismiss?: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5 text-xs text-muted-foreground">
+    <div
+      className={`dock-glass flex items-center gap-2 rounded-xl border border-amber-500/25 bg-[linear-gradient(color-mix(in_oklab,var(--color-amber-500)_6%,transparent),color-mix(in_oklab,var(--color-amber-500)_6%,transparent))] px-2.5 py-1.5 text-xs text-muted-foreground ${DOCK_BAR_ENTER}`}
+    >
       <span className="font-medium text-foreground">Run interrupted</span>
       <span className="min-w-0 truncate">
         The last run was cut short by a restart.
@@ -393,7 +438,7 @@ function InterruptedBar({
           <button
             type="button"
             onClick={onDismiss}
-            className="rounded-md border border-border px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-muted"
+            className="rounded-md border border-border px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-foreground/[0.05]"
           >
             Dismiss
           </button>

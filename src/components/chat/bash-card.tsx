@@ -28,8 +28,10 @@ export function BashCard({ command, details }: Props) {
   const failed = !!result && (result.timedOut || result.exitCode !== 0);
 
   return (
-    <div className="w-full overflow-hidden rounded-lg border border-border/60 bg-muted/40 font-mono text-xs">
-      <div className="flex items-center gap-2 border-b border-border/40 px-3 py-2">
+    // Same frame as fenced code blocks in replies, so `!` commands, code and
+    // tool output read as one family.
+    <div className="w-full overflow-hidden rounded-lg border border-border/60 bg-muted/50 font-mono text-xs dark:border-foreground/[0.06] dark:bg-foreground/[0.04]">
+      <div className="flex h-8 items-center gap-2 pl-3 pr-2">
         <Terminal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="shrink-0 select-none text-muted-foreground">$</span>
         <span className="min-w-0 flex-1 truncate text-foreground/90" title={command}>
@@ -54,11 +56,11 @@ export function BashCard({ command, details }: Props) {
       </div>
       {result &&
         (output ? (
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words px-3 py-2 leading-relaxed text-foreground/90">
+          <pre className="scrollbar-slim max-h-72 overflow-auto whitespace-pre-wrap break-words px-3.5 pb-3 pt-0.5 leading-relaxed text-foreground/90">
             <AnsiText>{output}</AnsiText>
           </pre>
         ) : (
-          <div className="px-3 py-2 italic text-muted-foreground">{t("bash.noOutput")}</div>
+          <div className="px-3.5 pb-3 pt-0.5 italic text-muted-foreground">{t("bash.noOutput")}</div>
         ))}
     </div>
   );

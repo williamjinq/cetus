@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { useTranslation } from "@/lib/i18n";
 import { api, type CaptureSettings } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { SectionHeading, ToggleRow } from "../settings-controls";
+import { SectionHeading, SettingsGroup, ToggleRow } from "../settings-controls";
 
 // =============================================================================
 // Screen context (Rewind-like collection)
@@ -92,7 +92,7 @@ export function ScreenContextSection({
         </Button>
       </div>
 
-      <div className="mt-6 space-y-1">
+      <SettingsGroup className="mt-6">
         <ToggleRow
           id="capture-enabled"
           label={t("screen.enable.label")}
@@ -100,17 +100,17 @@ export function ScreenContextSection({
           checked={settings.enabled}
           onCheckedChange={(v) => update({ enabled: v })}
         />
-      </div>
+      </SettingsGroup>
 
-      <div
+      <SettingsGroup
         className={cn(
-          "mt-4 space-y-5",
+          "mt-3",
           !settings.enabled && "pointer-events-none opacity-50",
         )}
       >
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="capture-interval" className="font-medium">
+            <Label htmlFor="capture-interval" className="text-sm font-medium">
               {t("screen.interval.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -132,9 +132,9 @@ export function ScreenContextSection({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="capture-retention" className="font-medium">
+            <Label htmlFor="capture-retention" className="text-sm font-medium">
               {t("screen.retention.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -156,9 +156,9 @@ export function ScreenContextSection({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="capture-frame-retention" className="font-medium">
+            <Label htmlFor="capture-frame-retention" className="text-sm font-medium">
               {t("screen.frameRetention.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -180,19 +180,16 @@ export function ScreenContextSection({
           </div>
         </div>
 
-        <div className="rounded-lg border border-border">
-          <ToggleRow
-            id="capture-ocr"
-            label={t("screen.ocr.label")}
-            description={t("screen.ocr.description")}
-            checked={settings.ocrEnabled}
-            onCheckedChange={(v) => update({ ocrEnabled: v })}
-            boxed
-          />
-        </div>
+        <ToggleRow
+          id="capture-ocr"
+          label={t("screen.ocr.label")}
+          description={t("screen.ocr.description")}
+          checked={settings.ocrEnabled}
+          onCheckedChange={(v) => update({ ocrEnabled: v })}
+        />
 
-        <div className="space-y-1.5">
-          <Label htmlFor="capture-excluded" className="font-medium">
+        <div className="space-y-1.5 px-4 py-3">
+          <Label htmlFor="capture-excluded" className="text-sm font-medium">
             {t("screen.excluded.label")}
           </Label>
           <p className="text-xs text-muted-foreground">
@@ -212,7 +209,7 @@ export function ScreenContextSection({
             }}
           />
         </div>
-      </div>
+      </SettingsGroup>
 
       {count !== null && (
         <p className="mt-6 text-xs text-muted-foreground">

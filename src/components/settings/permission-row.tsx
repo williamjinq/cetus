@@ -82,7 +82,7 @@ export function PermissionRow({
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 px-3 py-3">
+    <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
       <div className="flex min-w-0 items-start gap-3">
         <span
           className={cn(

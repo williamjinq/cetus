@@ -8,7 +8,6 @@
 // ⌘, ; closed with Back or Esc.
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -27,7 +26,13 @@ import {
   useNotificationPrefs,
 } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
-import { SectionHeading, ToggleRow } from "../settings-controls";
+import {
+  SectionHeading,
+  SettingsGroup,
+  SettingsGroupLabel,
+  SettingsRow,
+  ToggleRow,
+} from "../settings-controls";
 
 // =============================================================================
 // Notifications
@@ -73,7 +78,7 @@ export function NotificationsSection() {
         description={t("notifications.description")}
       />
 
-      <div className="mt-6 space-y-1">
+      <SettingsGroup className="mt-6">
         <ToggleRow
           id="notif-enabled"
           label={t("notifications.enable.label")}
@@ -81,7 +86,7 @@ export function NotificationsSection() {
           checked={enabled}
           onCheckedChange={onToggleEnabled}
         />
-      </div>
+      </SettingsGroup>
 
       {blocked && (
         <div className="mt-3 flex items-center justify-between gap-3 rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs text-warning">
@@ -97,14 +102,9 @@ export function NotificationsSection() {
       )}
 
       <div className="mt-6">
-        <h3 className="text-xs font-medium text-muted-foreground">
-          {t("notifications.notifyAbout")}
-        </h3>
-        <div
-          className={cn(
-            "mt-2 divide-y divide-border rounded-lg border border-border",
-            !enabled && "pointer-events-none opacity-50",
-          )}
+        <SettingsGroupLabel>{t("notifications.notifyAbout")}</SettingsGroupLabel>
+        <SettingsGroup
+          className={cn(!enabled && "pointer-events-none opacity-50")}
         >
           {NOTIFY_EVENTS.map((evt) => (
             <ToggleRow
@@ -115,37 +115,27 @@ export function NotificationsSection() {
               checked={events[evt.id]}
               onCheckedChange={(v) => setEvent(evt.id, v)}
               disabled={!enabled}
-              boxed
             />
           ))}
-        </div>
+        </SettingsGroup>
       </div>
 
       <div className="mt-6">
-        <h3 className="text-xs font-medium text-muted-foreground">
-          {t("notifications.behavior")}
-        </h3>
-        <div
-          className={cn(
-            "mt-2 divide-y divide-border rounded-lg border border-border",
-            !enabled && "pointer-events-none opacity-50",
-          )}
+        <SettingsGroupLabel>{t("notifications.behavior")}</SettingsGroupLabel>
+        <SettingsGroup
+          className={cn(!enabled && "pointer-events-none opacity-50")}
         >
-          <div className="flex items-center justify-between gap-4 px-3 py-3">
-            <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="notif-sound" className="font-medium">
-                {t("notifications.sound.label")}
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {t("notifications.sound.description")}
-              </p>
-            </div>
+          <SettingsRow
+            htmlFor="notif-sound"
+            label={t("notifications.sound.label")}
+            description={t("notifications.sound.description")}
+            control={
             <Select
               value={sound}
               onValueChange={(v) => onPickSound(v as NotifySound)}
               disabled={!enabled}
             >
-              <SelectTrigger id="notif-sound" className="w-40 shrink-0">
+              <SelectTrigger id="notif-sound" className="w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -156,7 +146,8 @@ export function NotificationsSection() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+            }
+          />
           <ToggleRow
             id="notif-mute-focused"
             label={t("notifications.mute.label")}
@@ -164,9 +155,8 @@ export function NotificationsSection() {
             checked={muteWhenFocused}
             onCheckedChange={setMuteWhenFocused}
             disabled={!enabled}
-            boxed
           />
-        </div>
+        </SettingsGroup>
       </div>
     </section>
   );

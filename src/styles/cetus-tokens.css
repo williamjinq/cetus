@@ -1,4 +1,8 @@
-/* Shared Cetus product tokens. Keep native and remote surfaces visually aligned. */
+/* Shared Cetus product tokens. Keep native and remote surfaces visually aligned.
+   Base palette only (also feeds backend/remote/app.css). The desktop app
+   re-derives the full theme — and its elevation, glass and focus tokens — in
+   src/app/globals.css, keyed off the in-app `.dark` class rather than
+   prefers-color-scheme, so values there win over the ones below. */
 :root {
   color-scheme: light;
   --surface: #fcfcfd;

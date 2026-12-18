@@ -8,7 +8,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@/lib/host/core";
-import { ArrowLeft, FileText, FolderOpen, Search, X } from "lucide-react";
+import {
+  ArrowLeft,
+  FileText,
+  FolderOpen,
+  Monitor,
+  Search,
+  SearchX,
+  X,
+} from "lucide-react";
+import { EmptyState } from "@/components/workspace/empty-state";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -211,13 +220,13 @@ export function ScreenHistoryPage({ open, onClose, initialQuery, initialFrame }:
           over the top-left); the bar also doubles as a window drag handle. */}
       <header
         data-drag-region
-        className="flex h-12 shrink-0 items-center gap-2 border-b border-border pl-20 pr-3"
+        className="flex h-10 shrink-0 items-center gap-2 border-b border-border pl-20 pr-3"
       >
         <Button variant="ghost" size="sm" onClick={onClose} className="gap-1.5">
           <ArrowLeft className="size-4" />
           {tc("action.back")}
         </Button>
-        <span className="font-serif text-base font-semibold italic">
+        <span className="text-sm font-semibold">
           {t("title")}
         </span>
         <span className="ml-1 text-xs text-muted-foreground">
@@ -255,14 +264,18 @@ export function ScreenHistoryPage({ open, onClose, initialQuery, initialFrame }:
             <FrameSkeletonGrid count={12} />
           </div>
         ) : items.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center text-sm text-muted-foreground">
+          <div className="flex h-full items-center justify-center">
             {query ? (
-              <>{t("noMatches", { query })}</>
+              <EmptyState
+                icon={<SearchX />}
+                description={t("noMatches", { query })}
+              />
             ) : (
-              <div className="max-w-md space-y-1">
-                <p className="font-medium text-foreground">{t("empty.title")}</p>
-                <p>{t("empty.body")}</p>
-              </div>
+              <EmptyState
+                icon={<Monitor />}
+                title={t("empty.title")}
+                description={t("empty.body")}
+              />
             )}
           </div>
         ) : (

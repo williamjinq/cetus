@@ -61,7 +61,7 @@ export function RemoteHostSection({
           <span className="truncate normal-case">{host.name}</span>
           <ChevronRight
             className={cn(
-              "ml-1 !size-3 shrink-0 opacity-60",
+              "ml-1 !size-3 shrink-0 opacity-60 transition-transform duration-150 ease-out motion-reduce:transition-none",
               !collapsed && "rotate-90",
             )}
           />

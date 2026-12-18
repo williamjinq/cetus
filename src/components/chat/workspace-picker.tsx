@@ -19,6 +19,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { FolderAvatar } from "@/components/sidebar/folder-avatar";
+import { cn } from "@/lib/utils";
+import {
+  composerControlClass,
+  composerSelectTriggerClass,
+} from "./composer-utils";
 
 interface Props {
   workspaceDir: string | null;
@@ -125,14 +130,18 @@ export function WorkspacePicker({
         <SelectTrigger
           size="sm"
           title={current === defaultWorkspace ? undefined : current}
-          className="h-7 min-w-0 max-w-52 gap-1.5 border-0 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted hover:text-foreground focus-visible:ring-0 data-[size=sm]:h-7"
+          className={cn(
+            composerControlClass,
+            composerSelectTriggerClass,
+            "max-w-52",
+          )}
         >
           {current === defaultWorkspace && current ? (
-            <MessageSquare className="size-3" />
+            <MessageSquare className="size-3.5" />
           ) : current ? (
             <FolderAvatar dir={current} name={shorten(current)} size={14} />
           ) : (
-            <Folder className="size-3" />
+            <Folder className="size-3.5" />
           )}
           <span className="truncate">{current ? displayName(current) : t("workspace.label")}</span>
           {context}

@@ -213,6 +213,8 @@ export const chat = {
     "bubble.copy": "Copy",
     "bubble.copied": "Copied",
     "bubble.fork": "Fork",
+    "bubble.showMore": "Show more",
+    "bubble.showLess": "Show less",
     "bubble.runtimeSwitch": "Runtime switched:",
     "bubble.autoRetry": "Auto-retried after a transient provider error",
     "bubble.interruptedResume": "Resumed after an app restart",
@@ -239,6 +241,8 @@ export const chat = {
     // Thinking block
     "thinking.title": "Thinking",
     "thinking.chars": "{count} chars",
+    "thinking.done": "Thought",
+    "status.workingFor": "Working for {elapsed}",
 
     // Tool-use card
     "tool.calling": "calling…",
@@ -250,6 +254,14 @@ export const chat = {
     "tool.command": "command",
     "tool.diff": "diff",
     "tool.result": "result",
+    "tool.output": "Output",
+    "tool.verb.read": "Read",
+    "tool.verb.edit": "Edited",
+    "tool.verb.write": "Wrote",
+    "tool.verb.run": "Ran",
+    "tool.verb.search": "Searched",
+    "tool.verb.fetch": "Fetched",
+    "tool.verb.todo": "Updated todos",
     "tool.outputTruncated": "Preview limited · {size} total",
     "tool.openFullOutput": "Open full output",
     "tool.earlierSteps": "+{count} earlier steps",
@@ -264,7 +276,6 @@ export const chat = {
     "activity.waiting": "Waiting…",
     "activity.runningCommand": "Running {command}",
     "activity.ran": "Ran {commands}",
-    "activity.failed": "{count} failed",
     "activity.used": "Used {tools}",
     "activity.ranAndUsed": "Ran {commands} and used {tools}",
     "activity.commands": "{count} command",
@@ -275,6 +286,7 @@ export const chat = {
     "activity.otherTools_plural": "{count} other tools",
 
     // Vision card
+    "vision.title": "Image description",
     "vision.image": "{count} image",
     "vision.image_plural": "{count} images",
 
@@ -517,6 +529,8 @@ export const chat = {
     "bubble.copy": "复制",
     "bubble.copied": "已复制",
     "bubble.fork": "Fork 分支",
+    "bubble.showMore": "展开",
+    "bubble.showLess": "收起",
     "bubble.runtimeSwitch": "运行时已切换：",
     "bubble.autoRetry": "遇到临时服务错误，已自动重试",
     "bubble.interruptedResume": "应用重启后已恢复运行",
@@ -538,8 +552,10 @@ export const chat = {
     "workspace.remoteTitle": "远程 SSH 工作区",
     "workspace.remoteConnect": "连接",
 
-    "thinking.title": "思考",
+    "thinking.title": "思考中",
     "thinking.chars": "{count} 字符",
+    "thinking.done": "已思考",
+    "status.workingFor": "已工作 {elapsed}",
 
     "tool.calling": "调用中……",
     "tool.error": "错误",
@@ -550,6 +566,14 @@ export const chat = {
     "tool.command": "命令",
     "tool.diff": "差异",
     "tool.result": "结果",
+    "tool.output": "输出",
+    "tool.verb.read": "读取",
+    "tool.verb.edit": "编辑",
+    "tool.verb.write": "写入",
+    "tool.verb.run": "运行",
+    "tool.verb.search": "搜索",
+    "tool.verb.fetch": "抓取",
+    "tool.verb.todo": "更新待办",
     "tool.outputTruncated": "预览已截断 · 共 {size}",
     "tool.openFullOutput": "打开完整输出",
     "tool.earlierSteps": "还有 {count} 个更早的步骤",
@@ -563,7 +587,6 @@ export const chat = {
     "activity.waiting": "等待中…",
     "activity.runningCommand": "正在运行 {command}",
     "activity.ran": "运行了 {commands}",
-    "activity.failed": "{count} 个失败",
     "activity.used": "使用了 {tools}",
     "activity.ranAndUsed": "运行了 {commands}，使用了 {tools}",
     "activity.commands": "{count} 条命令",
@@ -573,6 +596,7 @@ export const chat = {
     "activity.otherTools": "{count} 个其他工具",
     "activity.otherTools_plural": "{count} 个其他工具",
 
+    "vision.title": "图片描述",
     "vision.image": "{count} 张图片",
     "vision.image_plural": "{count} 张图片",
 

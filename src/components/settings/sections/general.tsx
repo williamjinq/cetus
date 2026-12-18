@@ -36,7 +36,12 @@ import {
   updateDownloadSize,
   UpdateProgressBar,
 } from "../update-progress";
-import { SectionHeading, ToggleRow } from "../settings-controls";
+import {
+  SectionHeading,
+  SettingsGroup,
+  SettingsRow,
+  ToggleRow,
+} from "../settings-controls";
 
 // =============================================================================
 // General
@@ -209,34 +214,30 @@ export function GeneralSection() {
         description={t("general.description")}
       />
 
-      <div className="mt-6 space-y-5">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">{tc("language.label")}</Label>
-            <p className="text-xs text-muted-foreground">
-              {tc("language.description")}
-            </p>
-          </div>
-          <Select
-            value={localePref}
-            onValueChange={(v) => setLocalePref(v as LocalePreference)}
-          >
-            <SelectTrigger className="w-52 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="system">{tc("language.system")}</SelectItem>
-              {LOCALES.map((loc) => (
-                <SelectItem key={loc} value={loc}>
-                  {LOCALE_NATIVE_NAMES[loc]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <div className="mt-2">
+      <SettingsGroup className="mt-6">
+        <SettingsRow
+          htmlFor="settings-language"
+          label={tc("language.label")}
+          description={tc("language.description")}
+          control={
+            <Select
+              value={localePref}
+              onValueChange={(v) => setLocalePref(v as LocalePreference)}
+            >
+              <SelectTrigger id="settings-language" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="system">{tc("language.system")}</SelectItem>
+                {LOCALES.map((loc) => (
+                  <SelectItem key={loc} value={loc}>
+                    {LOCALE_NATIVE_NAMES[loc]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
         <ToggleRow
           id="auto-sort-conversations"
           label={t("general.autoSortConversations.label")}
@@ -272,10 +273,13 @@ export function GeneralSection() {
           checked={settings.keepAwakeWhileWorking}
           onCheckedChange={(v) => update({ keepAwakeWhileWorking: v })}
         />
-        <div className="flex items-center justify-between gap-4 py-3">
-          <div className="min-w-0 space-y-0.5">
+      </SettingsGroup>
+
+      <SettingsGroup className="mt-6">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <Label className="font-medium">{t("update.check.label")}</Label>
+              <Label className="text-sm font-medium">{t("update.check.label")}</Label>
               {appVersion ? (
                 <span className="font-mono text-xs text-muted-foreground">
                   v{appVersion}
@@ -283,7 +287,7 @@ export function GeneralSection() {
               ) : null}
             </div>
             {checkState !== "idle" ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="mt-0.5 text-pretty text-xs leading-normal text-muted-foreground">
                 {checkState === "checking"
                   ? t("update.check.checking")
                   : checkState === "installing"
@@ -306,6 +310,11 @@ export function GeneralSection() {
                             ? t("update.failed")
                             : ""}
               </p>
+            ) : null}
+            {checkState === "installing" ? (
+              <div className="mt-2 max-w-md">
+                <UpdateProgressBar progress={downloadProgress} />
+              </div>
             ) : null}
           </div>
           {checkState === "ready" ? (
@@ -338,31 +347,23 @@ export function GeneralSection() {
             </Button>
           )}
         </div>
-        {checkState === "installing" ? (
-          <div className="mt-2 max-w-md">
-            <UpdateProgressBar progress={downloadProgress} />
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-4 py-3">
-          <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">{t("diagnostics.label")}</Label>
-            <p className="text-xs text-muted-foreground">
-              {t("diagnostics.description")}
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            disabled={diagState === "busy"}
-            onClick={copyDiagnostics}
-          >
-            {diagState === "copied"
-              ? t("diagnostics.copied")
-              : t("diagnostics.copy")}
-          </Button>
-        </div>
-      </div>
+        <SettingsRow
+          label={t("diagnostics.label")}
+          description={t("diagnostics.description")}
+          control={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={diagState === "busy"}
+              onClick={copyDiagnostics}
+            >
+              {diagState === "copied"
+                ? t("diagnostics.copied")
+                : t("diagnostics.copy")}
+            </Button>
+          }
+        />
+      </SettingsGroup>
     </section>
   );
 }

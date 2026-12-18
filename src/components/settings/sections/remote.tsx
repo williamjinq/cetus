@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { useTranslation } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { SectionHeading, ToggleRow } from "../settings-controls";
+import { SectionHeading, SettingsGroup, ToggleRow } from "../settings-controls";
 import { OtherMacs } from "./remote-macs";
 
 export function RemoteSection() {
@@ -267,7 +267,7 @@ export function RemoteSection() {
           </div>
         ) : null}
       </div>
-      <div className="mt-2">
+      <SettingsGroup className="mt-6">
         <ToggleRow
           id="remote-keep-awake"
           label={t("remote.keepAwake.label")}
@@ -276,8 +276,6 @@ export function RemoteSection() {
           disabled={!remote || busy}
           onCheckedChange={toggleKeepAwake}
         />
-      </div>
-      <div className="mt-2">
         <ToggleRow
           id="remote-lan"
           label={t("remote.lan.label")}
@@ -286,7 +284,7 @@ export function RemoteSection() {
           disabled={!remote || busy}
           onCheckedChange={toggleLan}
         />
-      </div>
+      </SettingsGroup>
       <OtherMacs />
       <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
         {t("remote.security")}

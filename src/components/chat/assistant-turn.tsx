@@ -3,7 +3,6 @@ import { useCallback, useMemo } from "react";
 import type { RenderedMessage } from "@/lib/types";
 import { useMessagesByKeys } from "@/lib/chat-store";
 import { buildAssistantSegments, isCodexAgentCard } from "@/lib/assistant-segments";
-import { useTranslation } from "@/lib/i18n";
 import { AnswerBlock, MessageActions } from "./message-blocks";
 import { messageHoverProps } from "./hover-owner";
 import { ToolUseCard } from "./tool-use-card";
@@ -34,11 +33,11 @@ function answerText(messages: RenderedMessage[]): string {
 }
 
 /** A whole assistant turn — one or more consecutive assistant messages rendered
- *  under a single ASSISTANT header. Tool calls + thinking collapse into
- *  one-line activity summaries; the natural-language answer stays expanded,
+ *  as one left-aligned column (no role header: alignment says who speaks).
+ *  Tool calls + thinking collapse into one-line activity summaries; the
+ *  natural-language answer stays expanded,
  *  and a running turn ends with the working indicator. */
 export function AssistantGroup({ convId, workspaceDir, keys, onFork, active = false, turnStartedAt }: Props) {
-  const { t } = useTranslation("chat");
   const messages = useMessagesByKeys(convId, keys);
   // Recompute segments only when the merged messages actually change (the array
   // ref is stable between unrelated parent re-renders thanks to useShallow).
@@ -59,15 +58,12 @@ export function AssistantGroup({ convId, workspaceDir, keys, onFork, active = fa
 
   // No visible content yet: mid-run this is the gap between the message
   // opening and the first block streaming in — hold the working line instead
-  // of a bare ASSISTANT header. A settled empty turn renders nothing at all.
+  // of an empty turn. A settled empty turn renders nothing at all.
   if (segments.length === 0) {
     if (!active) return null;
     return (
       <div className="flex w-full justify-start py-3">
-        <div className="flex max-w-[88%] flex-col gap-2 items-start">
-          <div className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-            {t("pane.assistant")}
-          </div>
+        <div className="flex max-w-[88%] flex-col gap-2.5 items-start">
           <WorkingIndicator startedAt={turnStartedAt ?? messages[0].createdAt} />
         </div>
       </div>
@@ -82,11 +78,8 @@ export function AssistantGroup({ convId, workspaceDir, keys, onFork, active = fa
         <div
           data-message-hover-target
           {...messageHoverProps}
-          className="flex min-w-0 w-full flex-col gap-2 items-start"
+          className="flex min-w-0 w-full flex-col gap-2.5 items-start"
         >
-          <div className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-            {t("pane.assistant")}
-          </div>
           <div className="flex min-w-0 w-full max-w-full flex-col gap-2">
             {segments.map((seg) =>
               seg.type === "activity" ? (

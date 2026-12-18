@@ -8,7 +8,15 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { FileText, Folder, Globe, Plus, Terminal, X } from "lucide-react";
+import {
+  FileText,
+  Folder,
+  Globe,
+  PanelRight,
+  Plus,
+  Terminal,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import {
@@ -18,12 +26,10 @@ import {
 } from "@/components/browser/browser-view";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import {
-  shortcutDisplay,
-  useKeyboardShortcuts,
-} from "@/lib/keyboard-shortcuts";
+import { shortcutChips, useKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { TerminalPanel } from "./terminal-panel";
 import { FilesPanel } from "./files-panel";
+import { EmptyState } from "./empty-state";
 import type { WorkspaceFileEntry } from "@/lib/types";
 
 export type WorkspaceTabKind = "files" | "terminal" | "browser" | "file";
@@ -276,10 +282,10 @@ export function WorkspacePanel({
                   data-testid={`workspace-tab-${tab.kind}`}
                   data-active={tab.id === active?.id ? "true" : "false"}
                   className={cn(
-                    "group inline-flex h-7 max-w-36 items-center rounded-md text-xs transition-colors",
+                    "group/tab relative inline-flex h-7 max-w-40 items-center rounded-md text-xs transition-colors motion-reduce:transition-none",
                     tab.id === active?.id
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                      ? "bg-foreground/[0.07] text-foreground shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--foreground)_8%,transparent)]"
+                      : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
                   )}
                   title={tab.title}
                 >
@@ -291,9 +297,11 @@ export function WorkspacePanel({
                     <TabIcon kind={tab.kind} />
                     <span className="truncate">{tab.title}</span>
                   </button>
+                  {/* Hover/focus-revealed (always on the active tab); the slot
+                      stays reserved so titles never shift. */}
                   <button
                     type="button"
-                    className="mr-1 grid size-4 shrink-0 place-items-center rounded opacity-60 hover:bg-background hover:opacity-100"
+                    className="mr-1 grid size-4 shrink-0 place-items-center rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover/tab:opacity-100 group-data-[active=true]/tab:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 motion-reduce:transition-none"
                     onClick={(e) => {
                       e.stopPropagation();
                       onClose(tab.id);
@@ -334,25 +342,25 @@ export function WorkspacePanel({
               <Plus className="size-3.5" />
             </Button>
             {newTabMenuOpen && (
-              <div className="absolute top-full left-0 z-50 mt-1 w-36 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 animate-in fade-in-0 zoom-in-95 duration-100">
+              <div className="absolute top-full left-0 z-50 mt-1 w-44 origin-top-left rounded-lg surface-floating p-1 duration-150 ease-out-quart animate-in fade-in-0 zoom-in-97 slide-in-from-top-1">
                 <NewTabMenuItem
                   icon={<Terminal className="size-3.5 text-muted-foreground" />}
                   label={t("workspacePanel.terminal")}
-                  shortcut={shortcutDisplay(shortcuts.toggleTerminal)}
+                  shortcut={shortcuts.toggleTerminal}
                   onSelect={() => createTab("terminal")}
                   data-testid="workspace-new-terminal"
                 />
                 <NewTabMenuItem
                   icon={<Globe className="size-3.5 text-muted-foreground" />}
                   label={t("workspacePanel.browser")}
-                  shortcut={shortcutDisplay(shortcuts.openBrowserTab)}
+                  shortcut={shortcuts.openBrowserTab}
                   onSelect={() => createTab("browser")}
                   data-testid="workspace-new-browser"
                 />
                 <NewTabMenuItem
                   icon={<Folder className="size-3.5 text-muted-foreground" />}
                   label={t("workspacePanel.files")}
-                  shortcut={shortcutDisplay(shortcuts.openFilesTab)}
+                  shortcut={shortcuts.openFilesTab}
                   onSelect={() => createTab("files")}
                   data-testid="workspace-new-files"
                 />
@@ -434,13 +442,22 @@ function NewTabMenuItem({
   return (
     <button
       type="button"
-      className="flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-xs outline-hidden hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
+      className="flex h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-xs outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
       onClick={onSelect}
       {...props}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <Kbd className="h-3.5 px-0.5 text-2xs">{shortcut}</Kbd>
+      <span className="flex shrink-0 items-center gap-0.5">
+        {shortcutChips(shortcut).map((chip, i) => (
+          <Kbd
+            key={i}
+            className="h-4 min-w-4 justify-center rounded-[4px] border-0 bg-foreground/[0.07] px-0.5 text-2xs"
+          >
+            {chip}
+          </Kbd>
+        ))}
+      </span>
     </button>
   );
 }
@@ -459,41 +476,36 @@ function EmptyPanel({
 }) {
   const { t } = useTranslation("chat");
   return (
-    <div className="grid h-full place-items-center px-6 text-center">
-      <div>
-        <div className="mx-auto grid size-12 place-items-center rounded-md border border-border bg-muted/40">
-          <Plus className="size-5 text-muted-foreground" />
-        </div>
-        <div className="mt-4 flex justify-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onNewTab("files")}
-          >
-            <Folder className="size-3.5" />
-            {t("workspacePanel.files")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onNewTab("terminal")}
-          >
-            <Terminal className="size-3.5" />
-            {t("workspacePanel.terminal")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onNewTab("browser")}
-          >
-            <Globe className="size-3.5" />
-            {t("workspacePanel.browser")}
-          </Button>
-        </div>
-      </div>
+    <div className="grid h-full place-items-center overflow-y-auto">
+      <EmptyState icon={<PanelRight />} title={t("workspacePanel.newTab")}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onNewTab("files")}
+        >
+          <Folder className="size-3.5" />
+          {t("workspacePanel.files")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onNewTab("terminal")}
+        >
+          <Terminal className="size-3.5" />
+          {t("workspacePanel.terminal")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onNewTab("browser")}
+        >
+          <Globe className="size-3.5" />
+          {t("workspacePanel.browser")}
+        </Button>
+      </EmptyState>
     </div>
   );
 }

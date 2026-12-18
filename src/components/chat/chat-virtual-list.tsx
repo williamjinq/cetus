@@ -34,6 +34,9 @@ export function ChatVirtualList<T>({
   const seekAllowed = useRef(true);
   const lastTotal = useRef(-1);
   const bottomUpdate = useRef<(() => void) | null>(null);
+  const endSpacerRef = useRef<HTMLDivElement>(null);
+  const onHeightChangeRef = useRef(onHeightChange);
+  useLayoutEffect(() => { onHeightChangeRef.current = onHeightChange; });
   const setRef = useCallback((element: HTMLDivElement | null) => {
     setScroller(element);
     scrollerRef(element);
@@ -105,8 +108,23 @@ export function ChatVirtualList<T>({
     bottomUpdate.current = update;
     update();
     scroller.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
+    const spacer = endSpacerRef.current;
+    let spacerHeight = -1;
+    const observer = new ResizeObserver((entries) => {
+      update();
+      // The end inset follows the overlaid composer dock. When it grows (a
+      // multi-line draft, a new status bar) the content height changes too,
+      // so let the tail controller re-pin while following; a reader who
+      // scrolled up keeps their scrollTop untouched.
+      for (const entry of entries) {
+        if (entry.target !== spacer) continue;
+        const height = entry.contentRect.height;
+        if (spacerHeight >= 0 && height !== spacerHeight) onHeightChangeRef.current();
+        spacerHeight = height;
+      }
+    });
     observer.observe(scroller);
+    if (spacer) observer.observe(spacer);
     return () => {
       bottomUpdate.current = null;
       observer.disconnect();
@@ -117,7 +135,9 @@ export function ChatVirtualList<T>({
   return (
     <div ref={setRef} data-testid="message-list" tabIndex={0} className={className}
       // `contain` still allows trackpad rubber-banding at the scroll boundary.
-      style={{ overflowY: "auto", overscrollBehaviorY: "none", overflowAnchor: "none", position: "relative", outline: "none" }}>
+      // scrollPaddingBottom keeps focus / scrollIntoView targets clear of the
+      // composer dock that floats over the list's bottom edge.
+      style={{ overflowY: "auto", overscrollBehaviorY: "none", overflowAnchor: "none", position: "relative", outline: "none", scrollPaddingBottom: "var(--chat-dock-h, 0px)" }}>
       {/* Height and row tops are owned by directDomUpdates; React must not set them. */}
       <div ref={virtualizer.containerRef} data-chat-list-content style={{ position: "relative", width: "100%" }}>
         {rows.map(row => (
@@ -127,6 +147,12 @@ export function ChatVirtualList<T>({
           </div>
         ))}
       </div>
+      {/* End inset matching the overlaid composer dock, so the last row can
+          scroll fully above the glass. A real DOM box (not virtualizer
+          paddingEnd) so scrollHeight — which both the tail controller and the
+          LAST/end seek read — includes it. Defaults to 0 outside ChatPane. */}
+      <div ref={endSpacerRef} aria-hidden data-chat-list-end-spacer
+        style={{ height: "var(--chat-dock-h, 0px)", flexShrink: 0 }} />
     </div>
   );
 }

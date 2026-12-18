@@ -116,13 +116,15 @@ export function BackgroundTasksBar({ convId }: { convId: string }) {
   }, [empty]);
   if (empty) return null;
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-muted/40 text-xs text-muted-foreground">
+    // Glass base (chat-wallpaper.css): the bar sits in the composer dock,
+    // over the transcript scrolling beneath it.
+    <div className="dock-glass overflow-hidden rounded-xl border border-border/70 text-xs text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title={t(open ? "pane.backgroundAgents.collapse" : "pane.backgroundAgents.expand")}
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-muted/60"
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]"
       >
         <Spinner className="size-3 shrink-0" />
         <span className="shrink-0 font-medium text-foreground">

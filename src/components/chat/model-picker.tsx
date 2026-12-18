@@ -21,6 +21,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useTranslation } from "@/lib/i18n";
+import { composerChevronClass, composerControlClass } from "./composer-utils";
 
 /** Model tiers offered for the built-in DeepSeek runtime. Ids are the persisted
  *  `ds_model` values, passed straight through to the pi RPC `set_model`. */
@@ -141,12 +142,12 @@ export function ModelPicker({ value, onChange, disabled }: Props) {
       <DropdownMenuTrigger asChild disabled={disabled}>
         <button
           type="button"
-          className="inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+          className={`group/control ${composerControlClass}`}
         >
           <span className="min-w-0 max-w-40 truncate">
             {showEffort ? `${modelLabel} · ${t(curEffort.labelKey)}` : modelLabel}
           </span>
-          <ChevronDown className="size-3 shrink-0 opacity-60" />
+          <ChevronDown className={composerChevronClass} />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">

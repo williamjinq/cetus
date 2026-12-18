@@ -1,3 +1,39 @@
+/* ── Foundation cheat sheet ────────────────────────────────────────────────
+   Shared surface + motion primitives. Prefer these over ad-hoc shadow-lg /
+   bg-x/95 backdrop-blur strings so every floating surface reads the same.
+
+   Elevation (tokens --elevation-*, tuned separately for light and dark):
+     shadow-raised   inline cards, chips, the composer well
+     shadow-popover  menus, popovers, selects, find bar, HUDs
+     shadow-dialog   dialogs, sheets, command palette
+     shadow-toast    toasts
+   They compose with ring-* (Tailwind folds both into box-shadow).
+
+   Surfaces:
+     surface-floating   opaque popover surface: bg + 1px inset edge
+                        (--edge-floating) + shadow-popover. Used by every
+                        Radix menu/select/popover primitive in ui/.
+     surface-glass      translucent "frosted" surface: tinted bg
+                        (--glass-tint at --glass-opacity) + glass-backdrop
+                        blur/saturate + hairline edge. Falls back to an opaque
+                        tint without backdrop-filter support or under
+                        prefers-reduced-transparency.
+     glass-backdrop     just the backdrop-filter (override the whole filter
+                        with --glass-filter).
+     glass-strong / glass-faint     opacity modifiers (menus, toasts / HUDs).
+     glass-tint-composer            tint with the composer well color.
+   RULE: backdrop-filter only on a few fixed overlays (composer, find bar,
+   one open menu). Never on per-row or virtualized elements: every blurred
+   layer re-samples what is under it on each scroll frame.
+
+   Motion: ease-out-quart (enter), ease-snappy (shell panels), ease-drawer
+   (sheets) + durations --motion-instant/fast/base/slow (75/120/160/220ms),
+   e.g. duration-(--motion-fast). Popups: zoom-in-97 + slide 1 +
+   ease-out-quart, faster exit. Reduced motion keeps fades, drops movement.
+
+   Misc: scrollbar-slim (thin, appears on hover), scrollbar-none,
+   scrollbar-stable, focus-ring / focus-ring-inset, font-serif-display,
+   animate-skeleton. */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@xterm/xterm/css/xterm.css";
@@ -43,6 +79,15 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  /* Hairline steps around --border: subtle for in-list dividers, strong for
+     edges that must hold up on tinted surfaces. */
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  /* Elevation scale — see the cheat sheet at the top of this file. */
+  --shadow-raised: var(--elevation-raised);
+  --shadow-popover: var(--elevation-popover);
+  --shadow-dialog: var(--elevation-dialog);
+  --shadow-toast: var(--elevation-toast);
   /* Semantic status colors — the only chromatic colors besides the brand accent.
      success = diff-added, info = skill, warning reuses the brand accent (the
      Linear palette has no dedicated warning hue). */
@@ -58,11 +103,12 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  /* Sans + mono follow the OS (no bundled face); serif is self-hosted Old
-     Standard TT (--font-old-standard is set on <html> by next/font, see
-     fonts.ts). */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    sans-serif;
+  /* Sans is self-hosted Inter (Latin) with the OS stack behind it for CJK
+     (PingFang SC) and anything else; serif is self-hosted Old Standard TT;
+     mono follows the OS. --font-inter / --font-old-standard are set on <html>
+     by next/font, see fonts.ts. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "PingFang SC", sans-serif;
   --font-serif: var(--font-old-standard), ui-serif, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Liberation Mono",
     monospace;
@@ -71,10 +117,10 @@
 /* Not `inline`: the utilities must reference `var(--text-*)` so the "UI font
    size" setting can override the ramp on <html> at runtime. */
 @theme {
-  /* Type ramp, in px (Codex desktop's scale, shifted one notch up so the
-     default fits a 16" display at 100%): 2xs 11 for badges/kbd, xs 12 for
-     meta, md 13 for dense chrome and the sidebar, sm 14 for UI text, base 15
-     (and chat, its own token) for chat body.
+  /* Type ramp, in px (Linear's density: 13px UI text): 2xs 11 for
+     badges/kbd, xs 12 for meta, md 12.5 for dense chrome, sm 13 for UI text
+     (sidebar and menus included), base 14 (and chat, its own token) for chat
+     body.
      Line-heights are unitless so the ramp scales cleanly. The "UI font size"
      setting overrides the sizes and the "Line height" setting the
      line-heights on <html> — keep type-scale-prefs.ts TYPE_RAMP /
@@ -83,22 +129,39 @@
   --text-2xs--line-height: 1.4;
   --text-xs: 12px;
   --text-xs--line-height: 1.35;
-  --text-md: 13px;
+  --text-md: 12.5px;
   --text-md--line-height: 1.4;
-  --text-sm: 14px;
+  --text-sm: 13px;
   --text-sm--line-height: 1.43;
-  --text-base: 15px;
+  --text-base: 14px;
   --text-base--line-height: 1.5;
   /* Chat body (messages + composer). Follows text-base — and so the "UI font
      size" setting — until the "Message font size" setting pins it on <html>. */
   --text-chat: var(--text-base);
   --text-chat--line-height: var(--text-base--line-height);
-  --text-lg: 18px;
+  --text-lg: 16px;
   --text-lg--line-height: 1.5;
-  --text-xl: 20px;
+  --text-xl: 18px;
   --text-xl--line-height: 1.4;
-  --text-2xl: 24px;
+  --text-2xl: 22px;
   --text-2xl--line-height: 1.33;
+
+  /* Skeleton breathing: the opacity holds, then ramps in steps(4), so the
+     compositor draws a handful of frames per cycle instead of one per vsync. */
+  --animate-skeleton: skeleton 2.4s infinite;
+  @keyframes skeleton {
+    0%, 42% { opacity: 1; animation-timing-function: steps(4); }
+    50%, 92% { opacity: 0.55; animation-timing-function: steps(4); }
+    100% { opacity: 1; }
+  }
+}
+
+/* Easing curves (ease-out-quart / ease-snappy / ease-drawer utilities).
+   `static` so the vars are always emitted for plain CSS (.panel-motion). */
+@theme static {
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-snappy: cubic-bezier(0.2, 0, 0, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* ── Linear theme ──────────────────────────────────────────────────────────
@@ -171,6 +234,35 @@
   --sidebar-accent-foreground: var(--ink);
   --sidebar-border: color-mix(in oklab, var(--ink) calc(9% * var(--k)), var(--surface));
   --sidebar-ring: var(--brand);
+
+  /* Hairlines + floating edges. --border itself stays the inline divider. */
+  --border-subtle: color-mix(in oklab, var(--ink) calc(6% * var(--k)), var(--surface));
+  --border-strong: color-mix(in oklab, var(--ink) calc(16% * var(--k)), var(--surface));
+  --edge-floating: color-mix(in oklab, var(--ink) calc(10% * var(--k)), transparent);
+  --selection: color-mix(in oklab, var(--brand) 32%, transparent);
+  --focus-ring: color-mix(in oklab, var(--ring) 55%, transparent);
+  --scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+
+  /* Elevation: layered soft shadows (contact + ambient). */
+  --elevation-raised: 0 1px 2px rgb(0 0 0 / 0.05), 0 1px 1px rgb(0 0 0 / 0.03);
+  --elevation-popover: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 8px -2px rgb(0 0 0 / 0.06), 0 12px 28px -8px rgb(0 0 0 / 0.14);
+  --elevation-dialog: 0 2px 6px -1px rgb(0 0 0 / 0.06), 0 24px 56px -16px rgb(0 0 0 / 0.28);
+  --elevation-toast: 0 2px 6px -1px rgb(0 0 0 / 0.07), 0 14px 32px -10px rgb(0 0 0 / 0.22);
+
+  /* Glass (surface-glass). */
+  --glass-tint: var(--background);
+  --glass-opacity: 72%;
+  --glass-blur: 14px;
+  --glass-saturate: 1.5;
+  --glass-edge: color-mix(in oklab, var(--ink) calc(8% * var(--k)), transparent);
+  --glass-highlight: transparent;
+
+  /* Motion durations (pair with ease-out-quart / ease-snappy). */
+  --motion-instant: 75ms;
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-slow: 220ms;
 }
 
 .dark {
@@ -227,6 +319,27 @@
   --sidebar-accent-foreground: var(--ink);
   --sidebar-border: color-mix(in oklab, var(--ink) calc(11% * var(--k)), var(--surface));
   --sidebar-ring: var(--brand);
+
+  --border-subtle: color-mix(in oklab, var(--ink) calc(8% * var(--k)), var(--surface));
+  --border-strong: color-mix(in oklab, var(--ink) calc(20% * var(--k)), var(--surface));
+  --edge-floating: color-mix(in oklab, var(--ink) calc(13% * var(--k)), transparent);
+  --selection: color-mix(in oklab, var(--brand) 40%, transparent);
+  --focus-ring: color-mix(in oklab, var(--ring) 65%, transparent);
+  --scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+
+  /* Dark: shadows barely read on a dark page, so each level also carries a
+     faint top highlight that separates the surface edge. */
+  --elevation-raised: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4);
+  --elevation-popover: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3), 0 16px 40px -12px rgb(0 0 0 / 0.7);
+  --elevation-dialog: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.85);
+  --elevation-toast: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 18px 44px -14px rgb(0 0 0 / 0.75);
+
+  --glass-opacity: 68%;
+  --glass-blur: 20px;
+  --glass-saturate: 1.2;
+  --glass-edge: color-mix(in oklab, var(--ink) 10%, transparent);
+  --glass-highlight: rgb(255 255 255 / 0.05);
 }
 
 @layer base {
@@ -284,11 +397,17 @@
        so WindowServer never recomputes a window-sized blur for it. */
     @apply antialiased text-foreground;
     background-color: transparent;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    /* Inter's Linear-style alternates: cv11 (single-storey a), ss01 (open
+       digits), plus a hair of negative tracking. */
+    font-feature-settings: "rlig" 1, "calt" 1, "cv11" 1, "ss01" 1;
+    letter-spacing: -0.003em;
   }
   html {
     @apply font-sans;
     color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    /* Kerning + ligatures (Inter is self-hosted; mono is the OS face). */
+    text-rendering: optimizeLegibility;
     /* The document never scrolls (every pane scrolls itself), but WKWebView
        still rubber-bands the root on a trackpad swipe over a non-scrolling
        area, dragging the whole UI off the window's background. */
@@ -312,7 +431,7 @@
     stroke-width: 1.5;
   }
   ::selection {
-    background-color: color-mix(in oklab, var(--brand) 32%, transparent);
+    background-color: var(--selection);
     color: var(--foreground);
   }
   /* A selection crossing two block paragraphs also selects the structural
@@ -326,7 +445,7 @@
     background-color: transparent;
   }
   [data-chat-markdown] p > [data-chat-selection-text]::selection {
-    background-color: color-mix(in oklab, var(--brand) 32%, transparent);
+    background-color: var(--selection);
   }
   /* WebKit also fills the "selection gaps" of every fully selected block:
      the strip between its children and its own edges. A message row spans
@@ -351,10 +470,34 @@
     background-color: color-mix(in oklab, var(--brand) 55%, transparent);
     color: var(--foreground);
   }
-  html.theme-repaint [data-chat-composer],
+  /* Titles wrap into balanced lines instead of leaving a one-word orphan.
+     Not applied to chat paragraphs: text-wrap changes measured row heights
+     in the virtualized transcript. */
+  :where(h1, h2, h3, [data-slot$="-title"]) {
+    text-wrap: balance;
+  }
+  /* Digits in shortcut caps and timestamps keep a fixed width so counters
+     and clocks don't jitter as they tick. */
+  :where(kbd, time, [data-numeric]) {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Keyboard focus: the outline (outline-ring/50 above) sits just off the
+     element instead of hugging it. Popup containers take focus
+     programmatically when they open; they never show a ring themselves. */
+  :focus-visible {
+    outline-offset: 2px;
+  }
+  :where([data-slot$="menu-content"], [data-slot$="menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"]):focus-visible {
+    outline: none;
+  }
   html.theme-repaint [data-slot="textarea"],
   html.theme-repaint [data-slot="input"] {
     opacity: 0.9999;
+    transform: translateZ(0);
+  }
+  /* Transform only: opacity < 1 would make the composer a backdrop root and
+     its frosted glass layer would briefly blur nothing. */
+  html.theme-repaint [data-chat-composer] {
     transform: translateZ(0);
   }
   /* Native wake recovery toggles this for two frames to make WebKit submit a
@@ -518,34 +661,132 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   }
 }
 
+/* Slim, unobtrusive scrollbar that replaces the chunky native bar: hidden at
+   rest, a thin token-tinted thumb while the container is hovered.
+   Chromium (Electron) draws ::-webkit-scrollbar only while the standard
+   scrollbar-width / scrollbar-color are `auto`, so it gets the standard
+   properties alone; the pseudo-element pill is the fallback for engines
+   without scrollbar-color (WebKit).
+   scrollbar-color inherits on purpose: a nested scroller without its own
+   scrollbar-slim (a wide markdown table, a diff) reveals its bar together
+   with the parent's on hover instead of staying invisible forever. */
 @utility scrollbar-slim {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  @supports (scrollbar-color: red) {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    &:hover {
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+  }
+  @supports not (scrollbar-color: red) {
+    &::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 9999px;
+      background-color: transparent;
+      background-clip: padding-box;
+      transition: background-color 0.2s ease;
+    }
+    &:hover::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+    }
+    &::-webkit-scrollbar-thumb:hover,
+    &::-webkit-scrollbar-thumb:active {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+  }
+}
 
+@utility scrollbar-none {
+  scrollbar-width: none;
   &::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    display: none;
   }
-  &::-webkit-scrollbar-track {
-    background: transparent;
+}
+
+/* Reserve the gutter so content doesn't shift when a scrollbar appears. */
+@utility scrollbar-stable {
+  scrollbar-gutter: stable;
+}
+
+/* ── Surfaces (see the cheat sheet at the top) ─────────────────────────── */
+@utility glass-backdrop {
+  -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)) saturate(var(--glass-saturate)));
+  backdrop-filter: var(--glass-filter, blur(var(--glass-blur)) saturate(var(--glass-saturate)));
+}
+
+@utility surface-glass {
+  background-color: color-mix(in oklab, var(--glass-tint) var(--glass-opacity), transparent);
+  -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)) saturate(var(--glass-saturate)));
+  backdrop-filter: var(--glass-filter, blur(var(--glass-blur)) saturate(var(--glass-saturate)));
+  /* Edge + highlight ride in Tailwind's inset-shadow slot so shadow-* and
+     ring-* utilities on the same element compose with them instead of
+     replacing the whole box-shadow. */
+  --tw-inset-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-highlight);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow, 0 0 #0000);
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-tint);
   }
-  &::-webkit-scrollbar-thumb {
-    border: 3px solid transparent;
-    border-radius: 9999px;
-    background-color: transparent;
-    background-clip: padding-box;
-    transition: background-color 0.2s ease;
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-tint);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
-  &:hover {
-    scrollbar-color: color-mix(in oklch, currentColor 22%, transparent) transparent;
+}
+
+/* Modifiers: set the knobs surface-glass reads. */
+@utility glass-strong {
+  --glass-opacity: 86%;
+}
+@utility glass-faint {
+  --glass-opacity: 55%;
+}
+@utility glass-tint-composer {
+  --glass-tint: var(--composer);
+}
+
+/* Opaque floating surface shared by every Radix popup in ui/. The edge is an
+   inset shadow (not a border) so it sits inside the rounded corner; both
+   use Tailwind's shadow slots, so a ring-* or shadow-* override composes. */
+@utility surface-floating {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  --tw-inset-shadow: inset 0 0 0 1px var(--edge-floating);
+  --tw-shadow: var(--elevation-popover);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+}
+
+/* Explicit outline focus rings for custom controls (ui/ primitives use the
+   ring-[3px] ring-ring/50 box-shadow ring instead). */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
-  &:hover::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklch, currentColor 22%, transparent);
+}
+@utility focus-ring-inset {
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
-  &::-webkit-scrollbar-thumb:hover,
-  &::-webkit-scrollbar-thumb:active {
-    background-color: color-mix(in oklch, currentColor 40%, transparent);
-  }
+}
+
+/* Brand headline: the serif italic with no synthesized bold/italic. */
+@utility font-serif-display {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-synthesis: none;
+  letter-spacing: -0.01em;
 }
 
 @keyframes shimmer-text {
@@ -567,17 +808,22 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   -webkit-background-clip: text;
   color: transparent;
   animation: shimmer-text 2s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    color: var(--color-muted-foreground);
+  }
 }
 
 /* Shared shell motion: keep the sidebar, dock, and chat column in step. */
 .panel-motion {
   transition-duration: 200ms;
-  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  transition-timing-function: var(--ease-snappy);
 }
 
 .panel-animation {
   animation-duration: 200ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-timing-function: var(--ease-snappy);
 }
 
 .workspace-side-panel {
@@ -601,9 +847,45 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   .panel-animation {
     animation-duration: 0s;
   }
+  /* tw-animate popups (menus, popovers, tooltips, dialogs, sheets): keep the
+     fade, drop the zoom/slide/blur. Its @property vars don't inherit, so they
+     are reset on each animating element itself. */
+  [class*="animate-in"],
+  [class*="animate-out"] {
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-rotate: 0 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-blur: 0 !important;
+    --tw-exit-blur: 0 !important;
+  }
+  .animate-shimmer-text {
+    animation: none;
+    background: none;
+    color: var(--muted-foreground);
+  }
+  .animate-shake {
+    animation: none;
+  }
+  /* Sonner slides and swipes toasts with transforms; fade only. */
+  [data-sonner-toast] {
+    transition: opacity 150ms !important;
+  }
+}
+
+/* Windows High Contrast / forced colors: box-shadow rings vanish, so give
+   keyboard focus a system-colored outline. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
+  }
 }
 
 ::highlight(cetus-quote) {
-  background-color: rgba(160, 140, 255, 0.35);
+  background-color: var(--selection);
   color: inherit;
 }

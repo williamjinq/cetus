@@ -6,10 +6,10 @@ import type { ActivityCounts } from "@/lib/session-activity";
 const ITEMS = [
   {
     k: "input",
-    dot: "bg-[var(--brand)] animate-pulse",
+    dot: "bg-[var(--brand)] motion-safe:animate-pulse",
     key: "threads.status.input",
   },
-  { k: "working", dot: "bg-warning animate-pulse", key: "threads.status.working" },
+  { k: "working", dot: "bg-warning motion-safe:animate-pulse", key: "threads.status.working" },
   { k: "done", dot: "bg-success", key: "threads.status.unread" },
 ] as const;
 

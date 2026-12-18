@@ -8,7 +8,7 @@ import {
   PermissionRow,
   usePermissionStatuses,
 } from "../permission-row";
-import { SectionHeading } from "../settings-controls";
+import { SectionHeading, SettingsGroup } from "../settings-controls";
 
 // =============================================================================
 // Permissions
@@ -28,7 +28,7 @@ export function PermissionsSection({ open }: { open: boolean }) {
         description={t("permissions.description")}
       />
 
-      <div className="mt-6 divide-y divide-border rounded-lg border border-border">
+      <SettingsGroup className="mt-6">
         {APPLICABLE_PERMISSIONS.map((p) => (
           <PermissionRow
             key={p.id}
@@ -37,9 +37,9 @@ export function PermissionsSection({ open }: { open: boolean }) {
             onChanged={onChanged}
           />
         ))}
-      </div>
+      </SettingsGroup>
 
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-3 px-1 text-xs text-muted-foreground">
         {t("permissions.note")}
       </p>
 

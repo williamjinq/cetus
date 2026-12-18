@@ -100,7 +100,7 @@ function QueuedMessageRow({
       : t("pane.emptyMessage"));
 
   return (
-    <div className="group flex items-center gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-2.5 py-1.5 text-xs">
+    <div className="dock-glass group flex items-center gap-2 rounded-xl border border-dashed border-border px-2.5 py-1.5 text-xs">
       <span className="shrink-0 text-2xs font-medium uppercase tracking-wider text-muted-foreground">
         {t("pane.queued")}
       </span>
@@ -141,11 +141,12 @@ function QueuedMessageRow({
   );
 }
 
-/** Live "the agent is working" line: a braille spinner plus the elapsed
- *  time. The only progress cue while a turn runs — the steps themselves stay
+/** Live "the agent is working" line: a braille spinner plus "Working for
+ *  <elapsed>". The only progress cue while a turn runs — the steps themselves stay
  *  folded behind the activity summary above it. The spinner sits in the same
  *  size-3.5 / gap-2.5 slot as the activity row's wrench so the text lines up. */
 export function WorkingIndicator({ startedAt }: { startedAt: number }) {
+  const { t } = useTranslation("chat");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -159,7 +160,9 @@ export function WorkingIndicator({ startedAt }: { startedAt: number }) {
         aria-hidden
         className="flex size-3.5 shrink-0 items-center justify-center font-mono text-[15px] leading-none animate-working-braille"
       />
-      <span className="tabular-nums">{elapsed}</span>
+      {/* The shimmer keeps the line visibly alive between 1s ticks; it is
+          motion-safe only, so reduced motion gets plain muted text. */}
+      <span className="tabular-nums motion-safe:animate-shimmer-text">{t("status.workingFor", { elapsed })}</span>
     </div>
   );
 }
@@ -169,14 +172,10 @@ export function WorkingIndicator({ startedAt }: { startedAt: number }) {
  *  (claude-code / codex) this covers the whole process boot — message_start is
  *  deferred until real content streams. */
 export function ThinkingPlaceholder({ startedAt }: { startedAt?: number }) {
-  const { t } = useTranslation("chat");
   const [mountedAt] = useState(() => Date.now());
   return (
     <div className="flex w-full justify-start py-3">
-      <div className="flex max-w-[88%] flex-col gap-2 items-start">
-        <div className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-          {t("pane.assistant")}
-        </div>
+      <div className="flex max-w-[88%] flex-col gap-2.5 items-start">
         <WorkingIndicator startedAt={startedAt ?? mountedAt} />
       </div>
     </div>

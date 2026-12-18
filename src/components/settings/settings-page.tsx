@@ -7,7 +7,25 @@
 // a scrollable content pane. Opened from the sidebar, the command palette, or
 // ⌘, ; closed with Back or Esc.
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Search, X } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  Bell,
+  Bot,
+  ChevronRight,
+  Command,
+  Keyboard,
+  Monitor,
+  Palette,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Smartphone,
+  SquareSlash,
+  SquareTerminal,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { en as settingsEnglish } from "@/lib/i18n/messages/settings/en";
 import { Button } from "@/components/ui/button";
@@ -48,6 +66,22 @@ type Section = {
   // i18n key (settings namespace), resolved at render. The section id doubles
   // as the key suffix: `nav.<id>`.
   labelKey: string;
+};
+
+// One glyph per rail entry so a dozen labels scan at a glance.
+const SECTION_ICONS: Record<SectionId, LucideIcon> = {
+  general: Settings2,
+  runtimes: SquareTerminal,
+  remote: Smartphone,
+  appearance: Palette,
+  "keyboard-shortcuts": Keyboard,
+  notifications: Bell,
+  permissions: ShieldCheck,
+  models: Bot,
+  "slash-commands": SquareSlash,
+  launcher: Command,
+  screen: Monitor,
+  archived: Archive,
 };
 
 // The rail is grouped into a few labelled clusters so a dozen flat entries
@@ -150,6 +184,7 @@ export const SettingsPage = memo(function SettingsPage({
   const [section, setSection] = useState<SectionId>(readSettingsSection);
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const searchIndex = useMemo(() => new Map(
     SECTION_GROUPS.flatMap((group) => group.sections.map((item) => {
       const prefixes = SEARCH_PREFIXES[item.id] ?? [`${item.id}.`];
@@ -179,6 +214,9 @@ export const SettingsPage = memo(function SettingsPage({
     try {
       window.localStorage.setItem(SETTINGS_SECTION_KEY, section);
     } catch {}
+    // A new section starts at its top; reopening the same section keeps its
+    // scroll (section doesn't change on close/reopen).
+    mainRef.current?.scrollTo({ top: 0 });
   }, [section]);
 
   useEffect(() => {
@@ -231,13 +269,17 @@ export const SettingsPage = memo(function SettingsPage({
           over the top-left); the bar also doubles as a window drag handle. */}
       <header
         data-drag-region
-        className="flex h-12 shrink-0 items-center gap-2 border-b border-border pl-20 pr-3"
+        className="flex h-10 shrink-0 items-center gap-2 border-b border-border pl-20 pr-3"
       >
         <Button variant="ghost" size="sm" onClick={onClose} className="gap-1.5">
           <ArrowLeft className="size-4" />
           {tc("action.back")}
         </Button>
-        <span className="text-sm font-semibold">{t("page.title")}</span>
+        <div className="flex min-w-0 items-center gap-1.5 text-sm">
+          <span className="text-muted-foreground">{t("page.title")}</span>
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground/50" />
+          <span className="truncate font-medium text-foreground">{t(`nav.${section}`)}</span>
+        </div>
       </header>
       <div className="flex min-h-0 flex-1">
         <nav aria-label={t("page.title")} className="flex w-52 shrink-0 flex-col border-r border-border bg-muted/20">
@@ -270,12 +312,13 @@ export const SettingsPage = memo(function SettingsPage({
               <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">{t("search.empty")}</p>
             )}
             {filteredGroups.map((group) => (
-              <div key={group.labelKey} className="mb-3 last:mb-0">
-                <div className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+              <div key={group.labelKey} className="mb-2 last:mb-0">
+                <div className="flex h-7 items-center px-2.5 text-xs font-medium text-muted-foreground/80">
                   {t(group.labelKey)}
                 </div>
                 {group.sections.map((s) => {
                   const active = section === s.id;
+                  const Icon = SECTION_ICONS[s.id];
                   return (
                     <button
                       key={s.id}
@@ -284,13 +327,17 @@ export const SettingsPage = memo(function SettingsPage({
                       type="button"
                       onClick={() => setSection(s.id)}
                       className={cn(
-                        "flex w-full items-center rounded-md px-3 py-1.5 text-sm font-medium transition-colors motion-reduce:transition-none",
+                        "flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-md transition-colors motion-reduce:transition-none",
                         active
-                          ? "bg-accent text-accent-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                          ? "bg-foreground/[0.07] font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
                       )}
                     >
-                      {t(s.labelKey)}
+                      <Icon
+                        aria-hidden="true"
+                        className={cn("size-4 shrink-0", active ? "opacity-100" : "opacity-80")}
+                      />
+                      <span className="truncate">{t(s.labelKey)}</span>
                       {updateBadge && s.id === "general" && (
                         <span
                           aria-hidden="true"
@@ -304,8 +351,8 @@ export const SettingsPage = memo(function SettingsPage({
             ))}
           </div>
         </nav>
-        <main className="scrollbar-slim min-w-0 flex-1 overflow-y-auto bg-muted/10">
-          <div className="mx-auto w-full max-w-3xl px-6 py-8">
+        <main ref={mainRef} className="scrollbar-slim min-w-0 flex-1 overflow-y-auto bg-muted/10">
+          <div className="mx-auto w-full max-w-[44rem] px-8 py-10">
             {section === "general" ? (
               <GeneralSection />
             ) : section === "runtimes" ? (

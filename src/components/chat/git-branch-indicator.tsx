@@ -1,7 +1,18 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { GitBranch } from "lucide-react";
 import { api } from "@/lib/api";
+
+/** Long branch names keep both ends ("feature/…-login-fix"): the prefix says
+ *  what kind of branch it is, the tail which one — an end-truncated label
+ *  loses the part that tells sibling branches apart. */
+function middleTruncate(name: string, max = 22): string {
+  if (name.length <= max) return name;
+  const tail = Math.ceil((max - 1) / 2);
+  const head = max - 1 - tail;
+  return `${name.slice(0, head)}…${name.slice(-tail)}`;
+}
 
 export function GitBranchIndicator({
   conversationId,
@@ -61,8 +72,8 @@ export function GitBranchIndicator({
       title={`${git.branch}\n${git.path}`}
       className="inline-flex min-w-0 items-center gap-1 text-muted-foreground/70"
     >
-      <span aria-hidden="true">/</span>
-      <span className="max-w-28 truncate">{git.branch}</span>
+      <GitBranch aria-hidden="true" className="ml-0.5 size-3 shrink-0 opacity-80" />
+      <span className="max-w-32 truncate">{middleTruncate(git.branch)}</span>
     </span>
   );
 }

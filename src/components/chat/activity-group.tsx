@@ -1,11 +1,11 @@
 "use client";
-import { ChevronDown, ChevronRight, Wrench } from "lucide-react";
+import { Brain, ChevronRight, Layers, SquareTerminal } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { ProcessBlock } from "@/lib/assistant-segments";
 import { useTranslation } from "@/lib/i18n";
 import { useDisclosure } from "@/lib/disclosure";
 import { ToolUseCard, isCommandTool, summarizeArgs } from "./tool-use-card";
 import { ThinkingBlock } from "./thinking-block";
-import { toolActivityStatus } from "@/lib/tool-status";
 
 /** A run of the agent's work (thinking and tool calls; narration stays
  *  outside as visible text) folded into one summary line — "Ran 3 commands and used 2 other
@@ -34,12 +34,10 @@ export function ActivityGroup({
   let commands = 0;
   let tools = 0;
   let thinking = false;
-  let failed = 0;
   let liveLabel = "";
   for (const s of steps) {
     if (s.kind === "thinking") thinking = true;
     if (s.kind !== "tool_use") continue;
-    if (toolActivityStatus(s) === "error") failed++;
     if (isCommandTool(s.name, s.args)) {
       commands++;
       if (s.streaming) liveLabel = t("activity.runningCommand", { command: summarizeArgs(s.args) });
@@ -58,6 +56,9 @@ export function ActivityGroup({
           ? t("activity.used", { tools: plural("activity.tools", tools) })
           : t(thinking ? "activity.thought" : "activity.updates");
 
+  // The icon names what the group mostly did instead of a generic wrench.
+  const Icon = commands ? SquareTerminal : tools ? Layers : thinking ? Brain : Layers;
+
   const timeline = steps.map((s, i) =>
     s.kind === "thinking" ? (
       <ThinkingBlock key={stepIds?.[i] ?? i} id={stepIds?.[i] ?? (id ? `${id}:s${i}` : undefined)} text={s.text} streaming={s.streaming} />
@@ -73,22 +74,29 @@ export function ActivityGroup({
         aria-expanded={open}
         className="group/activity flex max-w-full items-center gap-2.5 py-0.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
-        <Wrench className="size-3.5 shrink-0" />
-        <span className="truncate" title={liveLabel || undefined}>
+        <Icon className="size-3.5 shrink-0" />
+        <span
+          // Only a live step shimmers — one element per transcript. Under
+          // reduced motion it stays plain muted text.
+          className={cn("truncate", liveLabel && "motion-safe:animate-shimmer-text")}
+          title={liveLabel || undefined}
+        >
           {showTurnEnded ? `${t("activity.turnEnded")} · ` : ""}
           {liveLabel || label}
         </span>
-        {failed > 0 && !liveLabel && (
-          // A failed step must not hide behind a neutral summary.
-          <span className="shrink-0 text-destructive">· {t("activity.failed", { count: failed })}</span>
-        )}
-        {open ? (
-          <ChevronDown className="size-3.5 shrink-0" />
-        ) : (
-          <ChevronRight className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover/activity:opacity-100" />
-        )}
+        <ChevronRight
+          className={cn(
+            "size-3.5 shrink-0 transition-[transform,opacity] duration-150 motion-reduce:transition-none",
+            open
+              ? "rotate-90 opacity-100"
+              : "opacity-0 group-hover/activity:opacity-100 group-focus-visible/activity:opacity-100",
+          )}
+        />
       </button>
-      {open && <div className="mt-1 space-y-0.5">{timeline}</div>}
+      {open && (
+        // A rail from the summary's icon ties the steps to their summary line.
+        <div className="ml-[6px] mt-1 space-y-px border-l border-border/60 pl-2.5">{timeline}</div>
+      )}
     </div>
   );
 }

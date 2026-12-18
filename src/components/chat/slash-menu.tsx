@@ -2,7 +2,7 @@
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4
  * genre: modern-minimal · macrostructure: Workbench · designed-as-app */
 import { useEffect, useRef } from "react";
-import { Pencil, Plus, Sparkles, SquareSlash } from "lucide-react";
+import { BookOpen, Pencil, Plus, SquareSlash } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
 
@@ -90,7 +90,9 @@ export function SlashMenu({
   return (
     <div
       ref={listRef}
-      className="absolute bottom-full left-0 right-0 z-20 mb-2 max-h-80 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-lg"
+      // Floating glass panel in the dock's family (chat-wallpaper.css), so it
+      // reads consistently over the blurred transcript behind the composer.
+      className="absolute bottom-full left-0 right-0 z-20 mb-2 max-h-80 w-full overflow-y-auto p-1.5 popover-glass rounded-xl border border-border/70 shadow-popover motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-150"
       role="listbox"
     >
       {items.map((item, idx) => {
@@ -121,7 +123,7 @@ export function SlashMenu({
                       }}
                       title={t("slash.newCommand")}
                       aria-label={t("slash.newCommand")}
-                      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground motion-reduce:transition-none"
+                      className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground motion-reduce:transition-none"
                     >
                       <Plus className="size-3" />
                       {t("slash.newCommand")}
@@ -147,15 +149,18 @@ export function SlashMenu({
                   onHover(idx);
                 }}
                 className={cn(
-                  "flex w-full items-start gap-2 rounded-md px-3 py-1.5 text-left transition-colors motion-reduce:transition-none",
-                  active ? "bg-muted text-foreground" : "hover:bg-muted/60",
+                  "flex w-full items-start gap-2 rounded-lg px-3 py-1.5 text-left transition-colors motion-reduce:transition-none",
+                  // A brand inset bar marks the keyboard row unambiguously.
+                  active
+                    ? "bg-foreground/[0.07] text-foreground shadow-[inset_2px_0_0_var(--brand)]"
+                    : "hover:bg-foreground/[0.04]",
                   editable && "pr-9",
                 )}
               >
                 {item.kind === "skill" ? (
-                  <Sparkles className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
+                  <BookOpen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
-                  <SquareSlash className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
+                  <SquareSlash className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-xs font-medium">
@@ -196,7 +201,7 @@ export function SlashMenu({
                     // re-rounds neighbouring content to the device-pixel grid
                     // and the row's leading icon twitches as hover moves
                     // between rows.
-                    "fade-layer absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-opacity hover:bg-background hover:text-foreground motion-reduce:transition-none",
+                    "fade-layer absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-opacity hover:bg-foreground/[0.06] hover:text-foreground motion-reduce:transition-none",
                     active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
                   )}
                 >

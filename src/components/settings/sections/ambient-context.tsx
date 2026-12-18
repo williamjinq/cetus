@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useTranslation } from "@/lib/i18n";
 import { api, type AmbientSettings } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { SectionHeading, ToggleRow } from "../settings-controls";
+import { SectionHeading, SettingsGroup, ToggleRow } from "../settings-controls";
 
 // =============================================================================
 // Ambient text context (accessibility collector)
@@ -66,7 +66,7 @@ export function AmbientContextSection() {
         description={t("ambient.description")}
       />
 
-      <div className="mt-6 space-y-1">
+      <SettingsGroup className="mt-6">
         <ToggleRow
           id="ambient-enabled"
           label={t("ambient.enable.label")}
@@ -74,17 +74,17 @@ export function AmbientContextSection() {
           checked={settings.enabled}
           onCheckedChange={(v) => update({ enabled: v })}
         />
-      </div>
+      </SettingsGroup>
 
-      <div
+      <SettingsGroup
         className={cn(
-          "mt-4 space-y-5",
+          "mt-3",
           !settings.enabled && "pointer-events-none opacity-50",
         )}
       >
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="ambient-retention" className="font-medium">
+            <Label htmlFor="ambient-retention" className="text-sm font-medium">
               {t("ambient.retention.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -106,8 +106,8 @@ export function AmbientContextSection() {
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="ambient-excluded" className="font-medium">
+        <div className="space-y-1.5 px-4 py-3">
+          <Label htmlFor="ambient-excluded" className="text-sm font-medium">
             {t("ambient.excluded.label")}
           </Label>
           <p className="text-xs text-muted-foreground">
@@ -128,7 +128,7 @@ export function AmbientContextSection() {
           />
         </div>
 
-        <div>
+        <div className="px-4 py-3">
           <Button
             variant="outline"
             size="sm"
@@ -142,7 +142,7 @@ export function AmbientContextSection() {
             {t("ambient.clear")}
           </Button>
         </div>
-      </div>
+      </SettingsGroup>
 
       {count !== null && (
         <p className="mt-6 text-xs text-muted-foreground">

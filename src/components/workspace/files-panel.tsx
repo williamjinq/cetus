@@ -2,12 +2,18 @@
 
 import { useEffect, useCallback, useMemo, useState } from "react";
 import {
-  ChevronDown,
   ChevronRight,
   Copy,
   ExternalLink,
   File,
+  FileCode,
+  FileCog,
+  FileImage,
+  FileJson,
+  FileLock,
   FilePlus,
+  FileTerminal,
+  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -19,8 +25,17 @@ import {
   Search,
   Terminal,
   Trash2,
+  type LucideIcon,
 } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -74,21 +89,6 @@ export function FilesPanel({
   const [searching, setSearching] = useState(false);
   const [isRemote, setIsRemote] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("blur", close);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("blur", close);
-    };
-  }, [contextMenu]);
 
   const loadDirectory = useCallback(
     async (path: string, quiet = false) => {
@@ -368,16 +368,18 @@ export function FilesPanel({
           )}
         </Button>
       </div>
-      <div className="flex h-9 items-center gap-1 border-b border-border px-2">
-        <Search className="size-3.5 shrink-0 text-muted-foreground" />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("workspacePanel.searchFiles")}
-          className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-          aria-label={t("workspacePanel.searchFiles")}
-        />
-        {searching && <Spinner className="size-3 text-muted-foreground" />}
+      <div className="flex items-center gap-1 px-2 py-1.5">
+        <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-background pr-1 pl-2 transition-colors hover:border-foreground/20 focus-within:border-foreground/30 motion-reduce:transition-none dark:bg-foreground/[0.03]">
+          <Search className="size-3.5 shrink-0 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("workspacePanel.searchFiles")}
+            className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/75"
+            aria-label={t("workspacePanel.searchFiles")}
+          />
+          {searching && <Spinner className="size-3 text-muted-foreground" />}
+        </label>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -493,59 +495,130 @@ export function FilesPanel({
           onOpenFile ? "grid-cols-1" : "grid-cols-[minmax(210px,36%)_1fr]",
         )}
       >
-        <div
-          className={cn(
-            "min-h-0 min-w-0 overflow-y-auto py-1",
-            !onOpenFile && "border-r border-border",
-          )}
-          role="tree"
-          tabIndex={0}
-          onKeyDown={onTreeKeyDown}
-        >
-          {!rootState && !searchResults ? (
-            <div className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground">
-              <Spinner className="size-3.5" />
-              {t("workspacePanel.loading")}
-            </div>
-          ) : rootState?.error && !rootState.entries.length ? (
-            <p className="px-3 py-3 text-xs text-destructive">
-              {rootState.error}
-            </p>
-          ) : !visibleRows.length ? (
-            <p className="px-3 py-3 text-xs text-muted-foreground">
-              {query
-                ? t("workspacePanel.noMatches")
-                : t("workspacePanel.noFiles")}
-            </p>
-          ) : (
-            visibleRows.map((row) => (
-              <FileTreeRow
-                key={row.entry.path}
-                row={row}
-                selected={row.entry.path === selectedPath}
-                expanded={expanded.has(row.entry.path)}
-                state={directories[row.entry.path]}
-                onSelect={() => {
-                  setSelectedPath(row.entry.path);
-                  if (!row.entry.isDir) onOpenFile?.(row.entry, isRemote);
-                }}
-                onToggle={() => toggleDirectory(row.entry)}
-                isRemote={isRemote}
-                compact={!!onOpenFile}
-                onContextMenu={(event) => {
+        {/* One context menu for the whole tree: a row's right-click selects
+            it first (the row handler runs before the trigger's), and the menu
+            acts on the selection. Right-clicks on empty space are ignored. */}
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <div
+              className={cn(
+                "min-h-0 min-w-0 overflow-y-auto py-1",
+                !onOpenFile && "border-r border-border",
+              )}
+              role="tree"
+              tabIndex={0}
+              onKeyDown={onTreeKeyDown}
+              onContextMenu={(event) => {
+                if (!(event.target as Element).closest?.('[role="treeitem"]'))
                   event.preventDefault();
-                  setSelectedPath(row.entry.path);
-                  setContextMenu({ x: event.clientX, y: event.clientY });
-                }}
-              />
-            ))
+              }}
+            >
+              {!rootState && !searchResults ? (
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label={t("workspacePanel.loading")}
+                >
+                  {TREE_SKELETON_WIDTHS.map((width, i) => (
+                    <div
+                      key={i}
+                      className="mx-1 flex h-[26px] items-center gap-1.5 px-2"
+                    >
+                      <Skeleton className="size-3 rounded-sm" />
+                      <Skeleton
+                        className="h-2.5 rounded-sm"
+                        style={{ width: `${width}%` }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : rootState?.error && !rootState.entries.length ? (
+                <p className="px-3 py-3 text-xs text-destructive">
+                  {rootState.error}
+                </p>
+              ) : !visibleRows.length ? (
+                <p className="px-3 py-3 text-xs text-muted-foreground">
+                  {query
+                    ? t("workspacePanel.noMatches")
+                    : t("workspacePanel.noFiles")}
+                </p>
+              ) : (
+                visibleRows.map((row) => (
+                  <FileTreeRow
+                    key={row.entry.path}
+                    row={row}
+                    selected={row.entry.path === selectedPath}
+                    expanded={expanded.has(row.entry.path)}
+                    state={directories[row.entry.path]}
+                    onSelect={() => {
+                      setSelectedPath(row.entry.path);
+                      if (!row.entry.isDir) onOpenFile?.(row.entry, isRemote);
+                    }}
+                    onToggle={() => toggleDirectory(row.entry)}
+                    isRemote={isRemote}
+                    compact={!!onOpenFile}
+                    onContextMenu={() => setSelectedPath(row.entry.path)}
+                  />
+                ))
+              )}
+              {(searchResults ? searchTruncated : rootState?.truncated) && (
+                <p className="px-3 py-2 text-2xs text-amber-600 dark:text-amber-400">
+                  {t("workspacePanel.moreFiles")}
+                </p>
+              )}
+            </div>
+          </ContextMenuTrigger>
+          {selected && (
+            <ContextMenuContent className="w-52">
+              {!selected.isDir && (
+                <ContextMenuItem
+                  onSelect={() =>
+                    window.dispatchEvent(
+                      new CustomEvent("cetus-insert-file-paths", {
+                        detail: [selected.path],
+                      }),
+                    )
+                  }
+                >
+                  <Paperclip />
+                  {t("workspacePanel.addToChat")}
+                </ContextMenuItem>
+              )}
+              <ContextMenuItem
+                onSelect={() =>
+                  void navigator.clipboard.writeText(selected.relativePath)
+                }
+              >
+                <Copy />
+                {t("workspacePanel.copyRelativePath")}
+              </ContextMenuItem>
+              {!isRemote && (
+                <ContextMenuItem
+                  onSelect={() => void api.revealInFinder(selected.path)}
+                >
+                  <ExternalLink />
+                  {t("workspacePanel.revealFinder")}
+                </ContextMenuItem>
+              )}
+              {!isRemote && <ContextMenuSeparator />}
+              {!isRemote && (
+                <ContextMenuItem onSelect={() => void renameSelected()}>
+                  <Pencil />
+                  {t("workspacePanel.rename")}
+                </ContextMenuItem>
+              )}
+              {!isRemote && (
+                <ContextMenuItem
+                  variant="destructive"
+                  onSelect={() => void trashSelected()}
+                >
+                  <Trash2 />
+                  {t("workspacePanel.moveTrash")}
+                </ContextMenuItem>
+              )}
+            </ContextMenuContent>
           )}
-          {(searchResults ? searchTruncated : rootState?.truncated) && (
-            <p className="px-3 py-2 text-2xs text-amber-600 dark:text-amber-400">
-              {t("workspacePanel.moreFiles")}
-            </p>
-          )}
-        </div>
+        </ContextMenu>
         {!onOpenFile && (
           <FilePreview
             file={selected?.isDir ? null : selected}
@@ -554,80 +627,52 @@ export function FilesPanel({
           />
         )}
       </div>
-      {contextMenu && selected && (
-        <div
-          role="menu"
-          className="fixed z-100 min-w-44 rounded-md bg-popover p-1 text-xs text-popover-foreground shadow-lg ring-1 ring-foreground/10"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onPointerDown={(event) => event.stopPropagation()}
-        >
-          {!selected.isDir && (
-            <button
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-accent"
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent("cetus-insert-file-paths", {
-                    detail: [selected.path],
-                  }),
-                );
-                setContextMenu(null);
-              }}
-            >
-              <Paperclip className="size-3.5" />
-              {t("workspacePanel.addToChat")}
-            </button>
-          )}
-          <button
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-accent"
-            onClick={() => {
-              void navigator.clipboard.writeText(selected.relativePath);
-              setContextMenu(null);
-            }}
-          >
-            <Copy className="size-3.5" />
-            {t("workspacePanel.copyRelativePath")}
-          </button>
-          {!isRemote && (
-            <button
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-accent"
-              onClick={() => {
-                void api.revealInFinder(selected.path);
-                setContextMenu(null);
-              }}
-            >
-              <ExternalLink className="size-3.5" />
-              {t("workspacePanel.revealFinder")}
-            </button>
-          )}
-          {!isRemote && <div className="my-1 h-px bg-border" />}
-          {!isRemote && (
-            <button
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-accent"
-              onClick={() => {
-                setContextMenu(null);
-                void renameSelected();
-              }}
-            >
-              <Pencil className="size-3.5" />
-              {t("workspacePanel.rename")}
-            </button>
-          )}
-          {!isRemote && (
-            <button
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-destructive hover:bg-destructive/10"
-              onClick={() => {
-                setContextMenu(null);
-                void trashSelected();
-              }}
-            >
-              <Trash2 className="size-3.5" />
-              {t("workspacePanel.moveTrash")}
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
+}
+
+/** Cold-load placeholder rows: varied widths read as a file list. */
+const TREE_SKELETON_WIDTHS = [62, 48, 71, 40, 55, 66, 35, 58];
+
+const FILE_ICON_BY_EXT: Record<string, LucideIcon> = {
+  ts: FileCode, tsx: FileCode, js: FileCode, jsx: FileCode, mjs: FileCode,
+  cjs: FileCode, rs: FileCode, py: FileCode, go: FileCode, swift: FileCode,
+  java: FileCode, kt: FileCode, c: FileCode, h: FileCode, cpp: FileCode,
+  rb: FileCode, css: FileCode, scss: FileCode, html: FileCode, vue: FileCode,
+  svelte: FileCode, sql: FileCode,
+  json: FileJson, jsonc: FileJson,
+  md: FileText, mdx: FileText, txt: FileText, rtf: FileText, pdf: FileText,
+  png: FileImage, jpg: FileImage, jpeg: FileImage, gif: FileImage,
+  webp: FileImage, svg: FileImage, ico: FileImage, icns: FileImage,
+  sh: FileTerminal, zsh: FileTerminal, bash: FileTerminal, fish: FileTerminal,
+  toml: FileCog, yaml: FileCog, yml: FileCog, ini: FileCog, conf: FileCog,
+  lock: FileLock,
+};
+
+function fileIcon(name: string): LucideIcon {
+  const lower = name.toLowerCase();
+  if (lower === ".env" || lower.startsWith(".env.")) return FileLock;
+  if (lower === "dockerfile" || lower.startsWith("dockerfile.")) return FileCog;
+  if (lower === "makefile" || lower === "justfile") return FileTerminal;
+  const dot = lower.lastIndexOf(".");
+  return (dot > 0 && FILE_ICON_BY_EXT[lower.slice(dot + 1)]) || File;
+}
+
+/** Name/badge tint from the git status, on semantic tokens. */
+function gitTone(status: WorkspaceFileEntry["gitStatus"]): string | undefined {
+  switch (status) {
+    case "modified":
+    case "renamed":
+      return "text-warning";
+    case "added":
+    case "untracked":
+      return "text-success";
+    case "deleted":
+    case "conflict":
+      return "text-destructive";
+    default:
+      return undefined;
+  }
 }
 
 function baseName(path: string): string {
@@ -641,6 +686,9 @@ function parentFilesystemPath(path: string): string {
   if (slash <= 0) return path;
   return path.slice(0, slash);
 }
+
+/** Tree indent per level, in px. */
+const INDENT = 16;
 
 function FileTreeRow({
   row,
@@ -661,10 +709,12 @@ function FileTreeRow({
   onToggle: () => void;
   isRemote: boolean;
   compact?: boolean;
-  onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onContextMenu: () => void;
 }) {
   const { t } = useTranslation("chat");
   const { entry, depth } = row;
+  const tone = gitTone(entry.gitStatus);
+  const Icon = entry.isDir ? (expanded ? FolderOpen : Folder) : fileIcon(entry.name);
   return (
     <div>
       <button
@@ -674,10 +724,20 @@ function FileTreeRow({
         aria-expanded={entry.isDir ? expanded : undefined}
         data-selected={selected ? "true" : "false"}
         className={cn(
-          "flex h-7 w-full items-center gap-1.5 pr-2 text-left text-xs hover:bg-muted data-[selected=true]:bg-muted data-[selected=true]:text-foreground",
-          entry.isIgnored && "text-muted-foreground/50",
+          "mx-1 flex h-[26px] w-[calc(100%-0.5rem)] items-center gap-1.5 rounded-[5px] pr-2 text-left text-xs transition-colors hover:bg-foreground/[0.05] data-[selected=true]:bg-foreground/[0.08] data-[selected=true]:text-foreground motion-reduce:transition-none",
+          entry.isIgnored && "text-muted-foreground/50 italic",
         )}
-        style={{ paddingLeft: `${8 + depth * 14}px` }}
+        style={{
+          paddingLeft: `${8 + depth * INDENT}px`,
+          // Indent guides: one hairline per ancestor level, centred under
+          // that level's chevron. Pure background, no extra DOM per row.
+          ...(depth > 0 && {
+            backgroundImage: `repeating-linear-gradient(to right, transparent 0 ${INDENT - 1}px, color-mix(in oklab, var(--foreground) 8%, transparent) ${INDENT - 1}px ${INDENT}px)`,
+            backgroundSize: `${depth * INDENT}px 100%`,
+            backgroundPosition: "1px 0",
+            backgroundRepeat: "no-repeat",
+          }),
+        }}
         onClick={() => {
           onSelect();
           if (entry.isDir) onToggle();
@@ -692,26 +752,19 @@ function FileTreeRow({
           {entry.isDir ? (
             state?.loading ? (
               <Spinner className="size-3" />
-            ) : expanded ? (
-              <ChevronDown className="size-3.5" />
             ) : (
-              <ChevronRight className="size-3.5" />
+              <ChevronRight
+                data-open={expanded}
+                className="size-3 transition-transform duration-150 data-[open=true]:rotate-90 motion-reduce:transition-none"
+              />
             )
           ) : null}
         </span>
-        {entry.isDir ? (
-          expanded ? (
-            <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" />
-          ) : (
-            <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-          )
-        ) : (
-          <File className="size-3.5 shrink-0 text-muted-foreground" />
-        )}
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
         {entry.isSymlink && (
           <Link2 className="-ml-2 mt-2 size-2.5 shrink-0 text-muted-foreground" />
         )}
-        <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+        <span className={cn("min-w-0 flex-1 truncate", tone)}>{entry.name}</span>
         {entry.gitStatus && entry.gitStatus !== "ignored" && (
           <GitStatusBadge status={entry.gitStatus} />
         )}
@@ -724,7 +777,7 @@ function FileTreeRow({
       {expanded && state?.error && (
         <p
           className="py-1 pr-2 text-2xs text-destructive"
-          style={{ paddingLeft: `${36 + (depth + 1) * 14}px` }}
+          style={{ paddingLeft: `${36 + (depth + 1) * INDENT}px` }}
         >
           {state.error}
         </p>
@@ -732,7 +785,7 @@ function FileTreeRow({
       {expanded && state?.truncated && (
         <p
           className="py-1 pr-2 text-2xs text-amber-600 dark:text-amber-400"
-          style={{ paddingLeft: `${36 + (depth + 1) * 14}px` }}
+          style={{ paddingLeft: `${36 + (depth + 1) * INDENT}px` }}
         >
           {t("workspacePanel.firstEntries")}
         </p>
@@ -757,12 +810,8 @@ function GitStatusBadge({
   return (
     <span
       className={cn(
-        "w-3 shrink-0 text-center text-2xs font-semibold",
-        status === "conflict" || status === "deleted"
-          ? "text-red-500"
-          : status === "untracked" || status === "added"
-            ? "text-emerald-500"
-            : "text-amber-500",
+        "w-3 shrink-0 text-center text-[10px] font-semibold tracking-wide",
+        gitTone(status),
       )}
     >
       {labels[status] ?? ""}

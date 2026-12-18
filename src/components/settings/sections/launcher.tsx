@@ -26,7 +26,12 @@ import {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HotkeyRecorder } from "../hotkey-recorder";
-import { SectionHeading, ToggleRow, SegmentRow } from "../settings-controls";
+import {
+  SectionHeading,
+  SegmentRow,
+  SettingsGroup,
+  ToggleRow,
+} from "../settings-controls";
 
 // =============================================================================
 // Launcher
@@ -162,7 +167,7 @@ export function LauncherSection() {
         </p>
       )}
 
-      <div className="mt-6 space-y-1">
+      <SettingsGroup className="mt-6">
         <ToggleRow
           id="quick-enabled"
           label={t("launcher.enable.label")}
@@ -172,18 +177,18 @@ export function LauncherSection() {
           checked={settings.enabled}
           onCheckedChange={(v) => update({ enabled: v })}
         />
-      </div>
+      </SettingsGroup>
 
-      <div
+      <SettingsGroup
         className={cn(
-          "mt-4 space-y-5",
+          "mt-3",
           !settings.enabled && "pointer-events-none opacity-50",
         )}
       >
         {/* Each function owns one collision-free global modifier gesture. */}
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">
+            <Label className="text-sm font-medium">
               {t("launcher.fn.plain.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -212,9 +217,9 @@ export function LauncherSection() {
           </Select>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
           <div className="min-w-0 space-y-0.5">
-            <Label className="font-medium">{t("launcher.fn.shot.label")}</Label>
+            <Label className="text-sm font-medium">{t("launcher.fn.shot.label")}</Label>
             <p className="text-xs text-muted-foreground">
               {t("launcher.fn.shot.description")}
             </p>
@@ -242,9 +247,9 @@ export function LauncherSection() {
         </div>
 
         {isMac && (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
             <div className="min-w-0 space-y-0.5">
-              <Label className="font-medium">
+              <Label className="text-sm font-medium">
                 {t("launcher.summon.label")}
               </Label>
               <p className="text-xs text-muted-foreground">
@@ -271,7 +276,7 @@ export function LauncherSection() {
             { value: "last", label: t("launcher.session.opt.last") },
           ]}
         />
-      </div>
+      </SettingsGroup>
     </section>
   );
 }

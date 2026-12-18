@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Eye, ChevronDown, ChevronRight } from "lucide-react";
+import { Eye, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
 
@@ -14,24 +14,30 @@ export function VisionCard({ text, details }: Props) {
   const [open, setOpen] = useState(false);
   const meta = isVisionDetails(details) ? details : { count: 1, model: "vision" };
   return (
-    <div className="rounded-md border border-border/60 bg-muted/40">
+    <div className="w-full rounded-lg border border-border/60 bg-muted/50 dark:border-foreground/[0.06] dark:bg-foreground/[0.04]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left"
+        aria-expanded={open}
+        className="group/vision flex min-h-8 w-full items-center gap-2 rounded-lg px-3 py-1 text-left text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        <Eye className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="font-mono text-xs font-medium">vision_describe</span>
-        <span className="ml-auto text-xs text-muted-foreground">
+        <Eye className="size-3.5 shrink-0 text-muted-foreground/80" />
+        <span className="shrink-0 text-muted-foreground group-hover/vision:text-foreground/80">{t("vision.title")}</span>
+        <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground/80">
           {t(meta.count === 1 ? "vision.image" : "vision.image_plural", { count: meta.count })} · {meta.model}
         </span>
+        <ChevronRight
+          className={cn(
+            "size-3 shrink-0 text-muted-foreground/70 transition-transform duration-150 motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
       </button>
       {open && (
         <div
           className={cn(
-            "border-t border-border/40 px-3 py-2 text-xs leading-relaxed text-foreground/90",
-            "max-h-72 overflow-auto whitespace-pre-wrap",
+            "border-t border-border/40 px-3 py-2 text-[13px] leading-relaxed text-foreground/90",
+            "scrollbar-slim max-h-72 overflow-auto whitespace-pre-wrap break-words",
           )}
         >
           {text}

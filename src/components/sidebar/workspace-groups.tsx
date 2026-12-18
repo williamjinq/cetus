@@ -1,8 +1,9 @@
 "use client";
 
-import type { ActivityCounts } from "@/lib/session-activity";
+import { countActivity, type ActivityCounts } from "@/lib/session-activity";
 import { ActivityBadges } from "@/components/threads/activity-badges";
 import {
+  useMemo,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
@@ -17,6 +18,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Pin,
+  PlusCircle,
   Smile,
   SquarePen,
   X,
@@ -39,6 +41,12 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useTranslation } from "@/lib/i18n";
 import {
   visibleGroupItems,
@@ -46,7 +54,7 @@ import {
 } from "@/lib/collapsed-workspaces";
 import type { Conversation } from "@/lib/types";
 import { PINNED_GROUP_DIR } from "./workspace-grouping";
-import { ConversationRow } from "./conversation-row";
+import { ConversationRow, SIDEBAR_ROW_STATE_CLASS } from "./conversation-row";
 import { toast } from "sonner";
 import { locateFolder, useMissingFolders } from "@/lib/folder-health";
 import {
@@ -64,15 +72,114 @@ function onLocateFolder(dir: string) {
 // `:has(:focus-visible)` rather than `:focus-within` on purpose: when a menu is
 // dismissed by mouse, Radix returns focus to the trigger, and `:focus-within`
 // would leave the whole row stuck in its hover state until you clicked away.
+// Same `--row-hover` tone as the chat rows (see SIDEBAR_ROW_STATE_CLASS); a
+// folder header is never "selected", so it has no raised card state.
 const ROW_ACCENT_CLASS =
-  "group-hover/project-row:bg-sidebar-accent group-hover/project-row:text-sidebar-accent-foreground " +
-  "group-has-[[data-state=open]]/project-row:bg-sidebar-accent group-has-[[data-state=open]]/project-row:text-sidebar-accent-foreground " +
-  "group-has-[:focus-visible]/project-row:bg-sidebar-accent group-has-[:focus-visible]/project-row:text-sidebar-accent-foreground";
+  "group-hover/project-row:bg-[var(--row-hover)] group-hover/project-row:text-sidebar-foreground " +
+  "group-has-[[data-state=open]]/project-row:bg-[var(--row-hover)] group-has-[[data-state=open]]/project-row:text-sidebar-foreground " +
+  "group-has-[:focus-visible]/project-row:bg-[var(--row-hover)] group-has-[:focus-visible]/project-row:text-sidebar-foreground";
 
+// Real 24px targets with their own hover fill, matching the Kanban / Threads
+// filter rows' ⋯ (WorkspaceFilterMenu), so they read as buttons.
 const ROW_ACTION_CLASS =
-  "fade-layer flex size-4 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-hidden transition-opacity " +
-  "hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-sidebar-ring " +
+  "fade-layer flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-hidden transition-[opacity,background-color] " +
+  "hover:bg-sidebar-foreground/10 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[1.5px] focus-visible:ring-inset focus-visible:ring-sidebar-ring/70 " +
+  "data-[state=open]:bg-sidebar-foreground/10 data-[state=open]:text-foreground " +
   "group-hover/project-row:opacity-100 group-has-[[data-state=open]]/project-row:opacity-100 group-has-[:focus-visible]/project-row:opacity-100";
+
+// While a header's actions show, anything parked in their spot steps aside.
+const YIELD_TO_ROW_ACTIONS =
+  "group-hover/project-row:invisible group-has-[[data-state=open]]/project-row:invisible group-has-[:focus-visible]/project-row:invisible";
+
+/** What a folded section hides: its running / waiting / unread chats as
+ *  activity dots, or just how many chats are inside when it's quiet. Sits in
+ *  the header's action slot and yields to the actions on hover. */
+function FoldedSummary({
+  items,
+  streamingIds,
+  unreadCompletedIds,
+  inputIds,
+  yieldToActions = true,
+  className,
+}: {
+  items: Conversation[];
+  streamingIds: Set<string>;
+  unreadCompletedIds: Set<string>;
+  inputIds: Set<string>;
+  /** False for headers without hover actions (Pinned): nothing to yield to. */
+  yieldToActions?: boolean;
+  className?: string;
+}) {
+  // Counted over the group's own rows (not per workspaceDir), so pinned chats
+  // that moved up to the Pinned section aren't double-counted here.
+  const activity = useMemo(
+    () =>
+      countActivity(items, streamingIds, unreadCompletedIds, inputIds).get(
+        null,
+      ),
+    [items, streamingIds, unreadCompletedIds, inputIds],
+  );
+  if (items.length === 0) return null;
+  return (
+    <span
+      className={cn(
+        "pointer-events-none absolute right-3 top-1/2 flex -translate-y-1/2 items-center",
+        yieldToActions && YIELD_TO_ROW_ACTIONS,
+        className,
+      )}
+    >
+      {activity ? (
+        <ActivityBadges counts={activity} className="text-muted-foreground" />
+      ) : (
+        <span className="text-2xs tabular-nums text-muted-foreground/70">
+          {items.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** "Show more (n)" / "Show less" under a long group, indented with the rows. */
+function ShowMoreRow({
+  expanded,
+  hiddenCount,
+  onToggle,
+}: {
+  expanded: boolean;
+  hiddenCount: number;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation("sidebar");
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className={cn(
+          "h-7 pl-[30px] text-xs text-muted-foreground hover:text-foreground",
+          SIDEBAR_ROW_STATE_CLASS,
+        )}
+      >
+        <span>
+          {expanded
+            ? t("chats.showLess")
+            : t("chats.showMore", { count: hiddenCount })}
+        </span>
+        <ChevronDown
+          className={cn(
+            "!size-3 opacity-60 transition-transform duration-150 motion-reduce:transition-none",
+            expanded && "rotate-180",
+          )}
+        />
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+// Expanding a section eases its rows in (collapse stays instant: the rows
+// unmount, so folded groups cost nothing).
+const REVEAL_CLASS =
+  "animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-out motion-reduce:animate-none";
 
 /** A 12px header glyph in a 16px box, so labels line up with the folder
  *  avatars beside them. */
@@ -96,13 +203,15 @@ function HeaderGlyph({
 }
 
 /** A section header's fold cue, trailing the name like the phone app's:
- *  always shown while folded (rows are hidden), on hover otherwise. */
+ *  always shown while folded (rows are hidden), on hover otherwise. Always
+ *  mounted so folding rotates it rather than swapping it in. */
 function FoldChevron({ collapsed }: { collapsed: boolean }) {
   return (
     <ChevronRight
       className={cn(
-        "ml-1 !size-3 shrink-0 opacity-60",
-        !collapsed && "hidden rotate-90 group-hover/project-row:block",
+        "fade-layer ml-1 !size-3 shrink-0 opacity-60 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none",
+        !collapsed &&
+          "rotate-90 opacity-0 group-hover/project-row:opacity-60 group-has-[:focus-visible]/project-row:opacity-60",
       )}
     />
   );
@@ -182,6 +291,7 @@ export function PinnedGroupView({
   activeId,
   streamingIds,
   unreadCompletedIds,
+  inputIds,
   archiveShortcut,
   onSelect,
   onArchive,
@@ -196,6 +306,7 @@ export function PinnedGroupView({
   activeId: string | null;
   streamingIds: Set<string>;
   unreadCompletedIds: Set<string>;
+  inputIds: Set<string>;
   archiveShortcut: string;
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
@@ -225,15 +336,25 @@ export function PinnedGroupView({
           <span className="truncate">{t("section.pinned")}</span>
           <FoldChevron collapsed={collapsed} />
         </SidebarGroupLabel>
+        {collapsed && (
+          <FoldedSummary
+            items={items}
+            streamingIds={streamingIds}
+            unreadCompletedIds={unreadCompletedIds}
+            inputIds={inputIds}
+            yieldToActions={false}
+          />
+        )}
       </div>
       {!collapsed && (
-        <SidebarMenu>
+        <SidebarMenu className={REVEAL_CLASS}>
           {visibleGroupItems(items, expanded).map((c) => (
             <ConversationRow
               key={c.id}
               conversation={c}
               active={c.id === activeId}
               streaming={streamingIds.has(c.id)}
+              needsInput={inputIds.has(c.id)}
               unreadCompleted={unreadCompletedIds.has(c.id)}
               onSelect={onSelect}
               onArchive={onArchive}
@@ -244,25 +365,11 @@ export function PinnedGroupView({
             />
           ))}
           {items.length > WORKSPACE_VISIBLE_LIMIT && (
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                onClick={() => onToggleExpanded(PINNED_GROUP_DIR)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                {expanded ? (
-                  <ChevronDown className="rotate-180" />
-                ) : (
-                  <ChevronDown />
-                )}
-                <span>
-                  {expanded
-                    ? t("chats.showLess")
-                    : t("chats.showMore", {
-                        count: items.length - WORKSPACE_VISIBLE_LIMIT,
-                      })}
-                </span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
+            <ShowMoreRow
+              expanded={expanded}
+              hiddenCount={items.length - WORKSPACE_VISIBLE_LIMIT}
+              onToggle={() => onToggleExpanded(PINNED_GROUP_DIR)}
+            />
           )}
         </SidebarMenu>
       )}
@@ -289,7 +396,13 @@ interface WorkspaceGroupViewProps {
   activeId: string | null;
   streamingIds: Set<string>;
   unreadCompletedIds: Set<string>;
+  inputIds: Set<string>;
   archiveShortcut: string;
+  /** No chats anywhere yet: the (empty) Chat section shows a getting-started
+   *  card instead of the compact "No chats" line. */
+  firstRun?: boolean;
+  /** New-chat shortcut label, shown in the first-run card. */
+  newChatShortcut?: string;
   onNew: (workspaceDir?: string) => void;
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
@@ -316,7 +429,10 @@ export function WorkspaceGroupView({
   activeId,
   streamingIds,
   unreadCompletedIds,
+  inputIds,
   archiveShortcut,
+  firstRun,
+  newChatShortcut,
   onNew,
   onSelect,
   onArchive,
@@ -348,7 +464,9 @@ export function WorkspaceGroupView({
             }
           }}
           className={cn(
-            "cursor-pointer pr-16 select-none",
+            // Room for the hover actions (two 24px buttons; three with Locate).
+            "cursor-pointer select-none",
+            missing ? "pr-[84px]" : "pr-16",
             ROW_ACCENT_CLASS,
             handleProps && "touch-none active:cursor-grabbing",
           )}
@@ -378,31 +496,48 @@ export function WorkspaceGroupView({
           </span>
           <FoldChevron collapsed={collapsed} />
         </SidebarGroupLabel>
-        <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-2">
+        {collapsed && (
+          <FoldedSummary
+            items={group.items}
+            streamingIds={streamingIds}
+            unreadCompletedIds={unreadCompletedIds}
+            inputIds={inputIds}
+            // A missing folder keeps its Locate button pinned in this spot.
+            className={missing ? "hidden" : undefined}
+          />
+        )}
+        <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
           {missing && (
             <button
               type="button"
               onClick={() => onLocateFolder(group.dir)}
               className={cn(ROW_ACTION_CLASS, "opacity-100 text-destructive")}
             >
-              <FolderSearch className="size-3" />
+              <FolderSearch className="size-3.5" />
               <span className="sr-only">{t("action.locate")}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => onNew(group.dir)}
-            className={ROW_ACTION_CLASS}
-          >
-            <SquarePen className="size-3" />
-            <span className="sr-only">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onNew(group.dir)}
+                className={ROW_ACTION_CLASS}
+              >
+                <SquarePen className="size-3.5" />
+                <span className="sr-only">
+                  {t("action.newChatIn", { workspace: label })}
+                </span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
               {t("action.newChatIn", { workspace: label })}
-            </span>
-          </button>
+            </TooltipContent>
+          </Tooltip>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={ROW_ACTION_CLASS}>
-                <MoreHorizontal className="size-3" />
+                <MoreHorizontal className="size-3.5" />
                 <span className="sr-only">{t("action.more")}</span>
               </button>
             </DropdownMenuTrigger>
@@ -426,12 +561,37 @@ export function WorkspaceGroupView({
         </div>
       </div>
       {!collapsed && (
-        <SidebarMenu>
+        <SidebarMenu className={REVEAL_CLASS}>
           {group.items.length === 0 ? (
             <SidebarMenuItem>
-              <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                {t("chats.empty.group")}
-              </div>
+              {isDefault && !remote && firstRun ? (
+                // First run (or everything archived): a real call to action
+                // instead of a bare grey line.
+                <div className="mx-0.5 mt-0.5 flex flex-col items-start gap-2.5 rounded-lg border border-dashed border-sidebar-border px-3 py-3 text-xs leading-relaxed text-muted-foreground">
+                  <p>
+                    {t("chats.empty.prefix")}{" "}
+                    {newChatShortcut && (
+                      <Kbd className="mx-0.5 h-[18px] px-1.5">
+                        {newChatShortcut}
+                      </Kbd>
+                    )}{" "}
+                    {t("chats.empty.suffix")}
+                  </p>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    onClick={() => onNew(group.dir)}
+                  >
+                    <PlusCircle />
+                    {t("new.chat")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="py-1.5 pl-[30px] text-xs text-muted-foreground/80">
+                  {t("chats.empty.group")}
+                </div>
+              )}
             </SidebarMenuItem>
           ) : (
             <>
@@ -441,6 +601,7 @@ export function WorkspaceGroupView({
                   conversation={c}
                   active={c.id === activeId}
                   streaming={streamingIds.has(c.id)}
+                  needsInput={inputIds.has(c.id)}
                   unreadCompleted={unreadCompletedIds.has(c.id)}
                   onSelect={onSelect}
                   onArchive={onArchive}
@@ -450,25 +611,11 @@ export function WorkspaceGroupView({
                 />
               ))}
               {group.items.length > WORKSPACE_VISIBLE_LIMIT && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    onClick={() => onToggleExpanded(group.dir)}
-                    className="text-muted-foreground hover:text-foreground"
-                  >
-                    {expanded ? (
-                      <ChevronDown className="rotate-180" />
-                    ) : (
-                      <ChevronDown />
-                    )}
-                    <span>
-                      {expanded
-                        ? t("chats.showLess")
-                        : t("chats.showMore", {
-                            count: group.items.length - WORKSPACE_VISIBLE_LIMIT,
-                          })}
-                    </span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                <ShowMoreRow
+                  expanded={expanded}
+                  hiddenCount={group.items.length - WORKSPACE_VISIBLE_LIMIT}
+                  onToggle={() => onToggleExpanded(group.dir)}
+                />
               )}
             </>
           )}
@@ -547,6 +694,7 @@ export function WorkspaceFilterButton({
       onClick={onSelect}
       isActive={active}
       className={cn(
+        SIDEBAR_ROW_STATE_CLASS,
         // Same 12px glyph as the folder headers in the Chats list.
         "[&>svg]:!size-3",
         // The badges and ⌘ hint sit at the far right like the chat rows'
@@ -576,9 +724,7 @@ export function WorkspaceFilterButton({
           counts={activity}
           className={cn(
             "ml-auto",
-            active
-              ? "text-sidebar-accent-foreground/80"
-              : "text-muted-foreground",
+            "text-muted-foreground",
             yieldToMenu,
           )}
         />
@@ -674,7 +820,7 @@ export function SortableWorkspaceFilterRow({
  *  dnd-kit's DragOverlay, so it tracks the pointer at 60fps). */
 export function WorkspaceDragGhost({ dir, label }: { dir: string; label: string }) {
   return (
-    <div className="flex h-8 cursor-grabbing items-center rounded-md bg-sidebar px-2 text-xs font-medium text-sidebar-accent-foreground shadow-lg ring-1 ring-sidebar-border">
+    <div className="flex h-7.5 cursor-grabbing items-center rounded-md bg-sidebar px-2 text-xs font-medium text-sidebar-accent-foreground shadow-lg ring-1 ring-sidebar-border">
       <FolderAvatar dir={dir} name={label} className="mr-1.5" />
       <span className="truncate">{label}</span>
     </div>

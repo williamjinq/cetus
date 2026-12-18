@@ -192,3 +192,20 @@ export function fileToBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+/** Shared look for the composer toolbar's controls (attach, workspace,
+ *  runtime, model / effort, ambient): quiet pills that tint with the
+ *  foreground on hover and while their menu is open, so they read correctly
+ *  on the frosted dock (an opaque `bg-muted` patch would not), with a real
+ *  keyboard focus ring. Pickers append their own width/icon tweaks. */
+export const composerControlClass =
+  "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground outline-none transition-colors motion-reduce:transition-none hover:bg-foreground/[0.06] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0";
+
+/** Picker chevron: small, quiet, flips while the menu is open. */
+export const composerChevronClass =
+  "size-3 shrink-0 opacity-60 transition-transform duration-150 motion-reduce:transition-none group-data-[state=open]/control:rotate-180";
+
+/** Extra classes for a shadcn `SelectTrigger` used as a composer control:
+ *  strips its input chrome and shrinks / flips its built-in chevron. */
+export const composerSelectTriggerClass =
+  "border-0 bg-transparent shadow-none data-[size=sm]:h-7 [&>svg:last-child]:size-3 [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[state=open]:[&>svg:last-child]:rotate-180 motion-reduce:[&>svg:last-child]:transition-none";

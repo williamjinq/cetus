@@ -3,7 +3,8 @@
 // out of message-bubble.tsx so both a single bubble (user / custom) and a
 // grouped assistant turn (assistant-turn.tsx) render text, attachments, and the
 // hover toolbar identically.
-import { isValidElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isValidElement, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import hljs from "highlight.js/lib/common";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -37,34 +38,65 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { HLJS_THEME_CLASS } from "@/lib/highlight";
 import { useTranslation } from "@/lib/i18n";
 import { ThreadToolCard, threadCardInfo } from "@/components/threads/thread-cards";
 
 const PROSE_CLASS = cn(
   // prose-sm pins the container to 14px; the `!` lets the app's chat-body
   // token (text-chat, the "Message font size") win. Everything prose sizes in
-  // em follows it.
-  "prose prose-sm dark:prose-invert max-w-none text-chat!",
+  // em follows it. text-chat's line-height resolves through --tw-leading, so
+  // the leading utility still sets the reading rhythm under the `!`.
+  "prose prose-sm dark:prose-invert max-w-none text-chat! leading-[1.65]",
   // The prose box itself must never become the horizontal scroller: doing so
   // puts a bar under an otherwise ordinary reply whenever any one descendant
   // is slightly too wide. Wide content gets its own scroller below instead.
   "min-w-0 max-w-full overflow-x-hidden break-words",
   "[&_pre]:scrollbar-slim [&_pre]:max-w-full [&_pre]:overflow-x-auto",
   "[&_.katex-display]:scrollbar-slim [&_.katex-display]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden",
-  // Tighten default prose spacing so chat bubbles don't blow up.
-  "prose-p:my-2 prose-pre:my-2 prose-ul:my-2 prose-ol:my-2 prose-headings:my-3",
+  // Block rhythm: a little more air than typography's prose-sm between
+  // paragraphs/lists so long answers don't read as one slab, tighter list items.
+  "prose-p:my-[0.7em] prose-ul:my-[0.7em] prose-ol:my-[0.7em] prose-pre:my-[0.8em]",
+  "prose-li:my-[0.25em] [&_li>p]:my-[0.25em]",
+  // Headings: chat-sized, not document-sized. prose-sm's h1 is 2.14em, which
+  // renders a `# Title` louder than the page headline.
+  "prose-headings:font-semibold prose-headings:leading-[1.3] prose-headings:tracking-[-0.01em] prose-headings:mt-[1.4em] prose-headings:mb-[0.5em]",
+  "prose-h1:text-[1.25em] prose-h2:text-[1.125em] prose-h3:text-[1em] prose-h4:text-[0.9375em] prose-h5:text-[0.9375em] prose-h6:text-[0.875em] prose-h6:text-muted-foreground",
   // The prose-p/heading utilities above override the plugin's built-in
   // first/last-child margin trimming, leaving stray outer margins that stack
   // on the parent's gap (e.g. extra space under the folded activity line).
   // Re-trim so the bubble's spacing is owned by the layout gap alone.
   "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-  "prose-code:rounded prose-code:bg-secondary prose-code:px-1 prose-code:py-0.5 prose-code:text-[0.85em] prose-code:before:content-none prose-code:after:content-none",
+  // Inline code: a quiet chip at normal weight (typography bolds every
+  // `identifier`). Scoped to :not(pre) so fenced code keeps its own frame.
+  "prose-code:font-normal prose-code:before:content-none prose-code:after:content-none",
+  "[&_:not(pre)>code]:rounded-[0.3em] [&_:not(pre)>code]:border [&_:not(pre)>code]:border-foreground/[0.07] [&_:not(pre)>code]:bg-foreground/[0.06] [&_:not(pre)>code]:px-[0.35em] [&_:not(pre)>code]:py-[0.1em] [&_:not(pre)>code]:text-[0.86em] [&_:not(pre)>code]:[box-decoration-break:clone]",
+  "[&_pre_code]:border-0 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a_code]:text-inherit",
+  // Only the diagram's source view still uses a prose <pre>; fenced code
+  // renders its own not-prose frame (CopyablePreInner).
   "prose-pre:bg-secondary prose-pre:text-foreground",
-  // Tables: prose-sm shrinks th/td to ~12px and prose-code drops another 15%.
-  // Keep cell text at the bubble's base size and stop nested code from shrinking further.
-  "prose-th:text-chat prose-th:py-2 prose-td:text-chat prose-td:py-2",
+  // Blockquotes: a plain rail, no injected curly quotes or italics.
+  "prose-blockquote:my-[0.8em] prose-blockquote:not-italic prose-blockquote:font-normal prose-blockquote:border-l-2 prose-blockquote:border-foreground/20 prose-blockquote:pl-3.5 prose-blockquote:text-muted-foreground",
+  "[&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none",
+  // Links stay foreground-colored; the brand purple lives in the underline.
+  "prose-a:font-normal prose-a:underline prose-a:decoration-1 prose-a:underline-offset-[0.22em] prose-a:decoration-[color:color-mix(in_oklab,var(--brand)_45%,transparent)] prose-a:transition-colors prose-a:hover:decoration-[color:var(--brand)]",
+  // Tables: one step under body size, quiet headers, row separators only and
+  // flush outer columns. ScrollableTable owns horizontal overflow.
+  "[&_table]:text-[0.93em] prose-th:text-[1em] prose-td:text-[1em] prose-th:font-medium prose-th:text-muted-foreground prose-th:py-2 prose-td:py-2 prose-td:align-top",
+  "[&_:is(th,td)]:min-w-[4.5rem] [&_:is(th,td):first-child]:pl-0 [&_:is(th,td):last-child]:pr-0 prose-tr:border-border/50",
   "[&_td_code]:text-[0.95em] [&_th_code]:text-[0.95em]",
 );
+
+/** Streaming caret: hung off the last text node of the reply as a pseudo
+ *  element so it sits inline at the end of the final line instead of dropping
+ *  below the block-level markdown root. The split prefix/tail fragments render
+ *  as siblings, so `:last-child` is always the true tail. Pulse is gated on
+ *  motion-safe. */
+const CARET_CLASS = cn(
+  "[&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:content-[''] [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:ml-0.5 [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:inline-block [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:h-[1em] [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:w-[0.45em] [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:translate-y-[0.15em] [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:rounded-[1px] [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:bg-current [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:opacity-70 [&>:is(p,h1,h2,h3,h4,h5,h6):last-child]:motion-safe:after:animate-pulse",
+  "[&>:is(ul,ol):last-child>li:last-child]:after:content-[''] [&>:is(ul,ol):last-child>li:last-child]:after:ml-0.5 [&>:is(ul,ol):last-child>li:last-child]:after:inline-block [&>:is(ul,ol):last-child>li:last-child]:after:h-[1em] [&>:is(ul,ol):last-child>li:last-child]:after:w-[0.45em] [&>:is(ul,ol):last-child>li:last-child]:after:translate-y-[0.15em] [&>:is(ul,ol):last-child>li:last-child]:after:rounded-[1px] [&>:is(ul,ol):last-child>li:last-child]:after:bg-current [&>:is(ul,ol):last-child>li:last-child]:after:opacity-70 [&>:is(ul,ol):last-child>li:last-child]:motion-safe:after:animate-pulse",
+);
+const STREAMING_PROSE_CLASS = cn(PROSE_CLASS, CARET_CLASS);
 
 /** Fenced code blocks get their own copy action. Keep this renderer local to
  * assistant chat markdown: other shared Markdown surfaces have denser layouts
@@ -85,7 +117,11 @@ function CopyablePre({
       />
     );
   }
-  return <CopyablePreInner {...props}>{children}</CopyablePreInner>;
+  return (
+    <CopyablePreInner {...props} language={fence?.language ?? null} source={fence?.source ?? null}>
+      {children}
+    </CopyablePreInner>
+  );
 }
 
 /** Language tag and raw text of a fenced block, read off the <code> child
@@ -101,11 +137,60 @@ function fenceOf(children: ReactNode): { language: string | null; source: string
   return { language: language?.toLowerCase() ?? null, source: source.replace(/\n$/, "") };
 }
 
+// Settled fenced code is highlighted once per (language, source) and cached:
+// virtualized rows remount as they scroll back into view, and a settled reply
+// re-renders as one tree when streaming ends — neither should re-run hljs.
+const HIGHLIGHT_CACHE_LIMIT = 200;
+// Beyond this, highlighting costs more than it gives; show plain text.
+const HIGHLIGHT_MAX_CHARS = 40_000;
+// Also bounded by total cached source size: 200 near-limit blocks would
+// otherwise pin tens of MB of keys + HTML for the session.
+const HIGHLIGHT_CACHE_MAX_CHARS = 1_500_000;
+const highlightCache = new Map<string, string | null>();
+let highlightCacheChars = 0;
+
+// Fence tags hljs's common bundle doesn't alias on its own.
+const FENCE_ALIASES: Record<string, string> = { tsx: "typescript", jsx: "javascript", zsh: "bash", console: "bash", jsonc: "json", vue: "xml", svelte: "xml" };
+
+function highlightFence(source: string, fenceLanguage: string): string | null {
+  const language = FENCE_ALIASES[fenceLanguage] ?? fenceLanguage;
+  const key = `${language}\u0000${source}`;
+  const hit = highlightCache.get(key);
+  if (hit !== undefined) {
+    // Refresh recency (Map keeps insertion order).
+    highlightCache.delete(key);
+    highlightCache.set(key, hit);
+    return hit;
+  }
+  let html: string | null = null;
+  // Only languages hljs knows: no highlightAuto for fences, which guesses
+  // wrong colors on prose-like blocks and costs a full multi-grammar pass.
+  if (source.length <= HIGHLIGHT_MAX_CHARS && hljs.getLanguage(language)) {
+    try {
+      html = hljs.highlight(source, { language, ignoreIllegals: true }).value;
+    } catch {
+      html = null;
+    }
+  }
+  highlightCache.set(key, html);
+  highlightCacheChars += key.length + (html?.length ?? 0);
+  while (highlightCache.size > HIGHLIGHT_CACHE_LIMIT || (highlightCacheChars > HIGHLIGHT_CACHE_MAX_CHARS && highlightCache.size > 1)) {
+    const oldest = highlightCache.keys().next().value;
+    if (oldest === undefined) break;
+    highlightCacheChars -= oldest.length + (highlightCache.get(oldest)?.length ?? 0);
+    highlightCache.delete(oldest);
+  }
+  return html;
+}
+
 function CopyablePreInner({
   children,
+  language,
+  source,
   ...props
-}: React.ComponentProps<"pre">) {
+}: React.ComponentProps<"pre"> & { language: string | null; source: string | null }) {
   const { t } = useTranslation("common");
+  const streaming = useContext(MarkdownStreamingContext);
   const preRef = useRef<HTMLPreElement>(null);
   const resetTimerRef = useRef<number | null>(null);
   const [copied, setCopied] = useState(false);
@@ -115,6 +200,13 @@ function CopyablePreInner({
       if (resetTimerRef.current != null) window.clearTimeout(resetTimerRef.current);
     },
     [],
+  );
+
+  // The streaming tail stays plain text (re-highlighting a growing block per
+  // tick is wasted work); it colors in once the reply settles.
+  const highlighted = useMemo(
+    () => (!streaming && language && source != null ? highlightFence(source, language) : null),
+    [streaming, language, source],
   );
 
   const copy = useCallback(async () => {
@@ -133,29 +225,52 @@ function CopyablePreInner({
   }, []);
 
   const label = copied ? t("action.copied") : t("action.copy");
+  const copyButton = (
+    <button
+      type="button"
+      onClick={copy}
+      title={label}
+      aria-label={label}
+      className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        // Header-less blocks: float over the code and only show on hover, so
+        // the button never sits on top of a long first line at rest.
+        !language &&
+          "fade-layer absolute right-1.5 top-1.5 bg-background/90 opacity-0 transition-[opacity,color,background-color] group-hover/code:opacity-100 focus-visible:opacity-100",
+      )}
+    >
+      {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+    </button>
+  );
   return (
-    <div className="group/code relative my-2 min-w-0 max-w-full">
-      <pre ref={preRef} {...props} className={cn("!my-0 pr-16", props.className)}>
-        {children}
-      </pre>
-      <button
-        type="button"
-        onClick={copy}
-        title={label}
-        aria-label={label}
-        // h-6 at a 1.5 inset keeps the button clear of the rounded corners of a
-        // one-line block (36px tall, its shortest form) — h-7 at top-2 ended
-        // exactly flush with the bottom border and bled over the radius.
-        // Opaque background rather than translucent + backdrop-blur: the blur
-        // promoted a compositing layer over a scrollable <pre> for no visual
-        // gain, and solid keeps the label readable over scrolled code.
-        // Fully opaque: a translucent button let the code underneath show
-        // through the label, which read as a rendering glitch on long lines.
-        className="not-prose absolute right-1.5 top-1.5 flex h-6 items-center gap-1 rounded-md border border-border/60 bg-background px-1.5 text-xs text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <div
+      data-language={language ?? undefined}
+      className="group/code not-prose relative my-[0.8em] min-w-0 max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/50 dark:border-foreground/[0.06] dark:bg-foreground/[0.04]"
+    >
+      {language && (
+        <div className="flex h-8 select-none items-center justify-between gap-2 pl-3 pr-1 font-mono text-2xs text-muted-foreground">
+          {/* Label drawn from an attribute (no text node), so ⌘F and text
+              selection never pick up the language name. */}
+          <span aria-hidden data-lang={language} className="min-w-0 truncate before:content-[attr(data-lang)]" />
+          {copyButton}
+        </div>
+      )}
+      <pre
+        ref={preRef}
+        {...props}
+        className={cn(
+          "m-0 overflow-x-auto bg-transparent px-3.5 font-mono text-[0.85em] leading-relaxed text-foreground",
+          language ? "pb-3 pt-0.5" : "py-3",
+          props.className,
+        )}
       >
-        {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-        <span>{label}</span>
-      </button>
+        {highlighted != null ? (
+          <code className={cn(HLJS_THEME_CLASS)} dangerouslySetInnerHTML={{ __html: highlighted }} />
+        ) : (
+          children
+        )}
+      </pre>
+      {!language && copyButton}
     </div>
   );
 }
@@ -275,7 +390,11 @@ const AssistantMarkdown = memo(function AssistantMarkdown({
     return streaming ? healStreamingInline(stripDanglingCodexCitation(rest)) : rest;
   }, [text, cut, streaming]);
   return (
-    <div data-chat-markdown className={PROSE_CLASS}>
+    <div
+      data-chat-markdown
+      data-streaming={streaming ? "" : undefined}
+      className={streaming ? STREAMING_PROSE_CLASS : PROSE_CLASS}
+    >
       {cut > 0 ? (
         <>
           <RawMarkdown text={text.slice(0, cut)} />
@@ -362,9 +481,6 @@ export function TextBlock({
         </div>
       ) : (
         <AssistantMarkdown text={throttled} streaming={streaming} />
-      )}
-      {streaming && (
-        <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-current align-middle opacity-70" />
       )}
     </div>
   );
@@ -513,6 +629,14 @@ export function MessageActions({
 }) {
   const { t } = useTranslation("chat");
   const [copied, setCopied] = useState(false);
+  const resetTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (resetTimerRef.current != null) window.clearTimeout(resetTimerRef.current);
+    },
+    [],
+  );
 
   const copy = useCallback(async () => {
     const text = getText();
@@ -520,30 +644,33 @@ export function MessageActions({
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      if (resetTimerRef.current != null) window.clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
     } catch (e) {
       console.error("copy failed", e);
     }
   }, [getText]);
 
+  const copyLabel = copied ? t("bubble.copied") : t("bubble.copy");
   return (
     <div
       data-message-actions
       className={cn(
-        "flex items-center gap-1 transition-opacity",
-        isUser ? "justify-end" : "justify-start",
+        "flex items-center gap-0.5 transition-opacity",
+        // Assistant: pull the first icon's hit area out so the glyph itself
+        // lines up with the text edge above.
+        isUser ? "justify-end" : "-ml-1 justify-start",
       )}
     >
-      <MessageTimestamp ts={createdAt} />
       {hasText && (
         <button
           type="button"
           onClick={copy}
-          title={copied ? t("bubble.copied") : t("bubble.copy")}
-          className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          title={copyLabel}
+          aria-label={copyLabel}
+          className={ACTION_BUTTON_CLASS}
         >
-          {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-          {copied ? t("bubble.copied") : t("bubble.copy")}
+          {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
         </button>
       )}
       {onFork && (
@@ -551,15 +678,19 @@ export function MessageActions({
           type="button"
           onClick={onFork}
           title={t("bubble.fork")}
-          className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          aria-label={t("bubble.fork")}
+          className={ACTION_BUTTON_CLASS}
         >
-          <GitFork className="size-3" />
-          {t("bubble.fork")}
+          <GitFork className="size-3.5" />
         </button>
       )}
+      <MessageTimestamp ts={createdAt} />
     </div>
   );
 }
+
+const ACTION_BUTTON_CLASS =
+  "flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** Shows clock time inline and the full date in the browser tooltip. Keep this
  *  node ref-free: virtualized histories detach many timestamps in one commit,
@@ -569,7 +700,7 @@ function MessageTimestamp({ ts }: { ts: number }) {
   return (
     <span
       title={formatFullDateTime(ts)}
-      className="cursor-default px-1 text-xs tabular-nums text-muted-foreground/70 transition-colors hover:text-foreground"
+      className="cursor-default pl-1 pr-1 text-xs tabular-nums text-muted-foreground/70 transition-colors hover:text-foreground"
     >
       {formatTimeHM(ts)}
     </span>

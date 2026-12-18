@@ -84,17 +84,17 @@ export function SlashCommandDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[90vw] max-w-lg gap-0 p-0 sm:max-w-lg"
+        className="w-[90vw] max-w-lg gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-lg"
       >
-        <div className="border-b border-border px-5 py-3">
+        <div className="px-5 pt-4 pb-1">
           <DialogTitle className="text-sm font-medium">
             {command ? t("slashCmd.editor.editTitle") : t("slashCmd.editor.newTitle")}
           </DialogTitle>
         </div>
 
-        <div className="space-y-2 p-4">
-          <div className="flex items-center gap-1.5 rounded-md border border-border bg-background pl-2.5">
-            <span className="text-sm text-muted-foreground">/</span>
+        <div className="space-y-2 px-5 pt-3 pb-5">
+          <div className="flex h-9 items-center gap-1.5 rounded-md border border-input bg-background pl-2.5 transition-colors focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/20 motion-reduce:transition-none">
+            <span className="font-mono text-sm text-muted-foreground/70">/</span>
             <Input
               placeholder={t("slashCmd.editor.namePlaceholder")}
               value={name}
@@ -125,7 +125,7 @@ export function SlashCommandDialog({
           {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-foreground/[0.07] bg-foreground/[0.025] px-4 py-2.5">
           <Button
             size="sm"
             variant="ghost"

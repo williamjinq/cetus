@@ -134,7 +134,7 @@ export function KeyboardShortcutsSection() {
         </Button>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-lg border border-border bg-background">
+      <div className="mt-4 overflow-hidden rounded-xl border border-border/60 bg-card/40 dark:bg-foreground/[0.02]">
         <div className="grid grid-cols-[minmax(0,1fr)_18rem] border-b border-border bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground">
           <span>{t("keyboard.column.command")}</span>
           <span>{t("keyboard.column.keybinding")}</span>

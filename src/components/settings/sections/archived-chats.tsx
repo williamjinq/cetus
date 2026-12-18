@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import {
   ToggleRow,
   SectionHeading,
+  SettingsGroup,
   SettingsRowsSkeleton,
 } from "../settings-controls";
 
@@ -54,7 +55,7 @@ function AutoArchiveSettingsBlock() {
   }
 
   return (
-    <div className="mt-6 rounded-lg border border-border p-4">
+    <SettingsGroup className="mt-6">
       <ToggleRow
         id="auto-archive-enabled"
         label={t("autoArchive.enable.label")}
@@ -65,12 +66,12 @@ function AutoArchiveSettingsBlock() {
 
       <div
         className={cn(
-          "mt-4 flex items-center justify-between gap-4",
+          "flex min-h-14 items-center justify-between gap-6 px-4 py-3",
           !settings.enabled && "pointer-events-none opacity-50",
         )}
       >
         <div className="min-w-0 space-y-0.5">
-          <Label htmlFor="auto-archive-value" className="font-medium">
+          <Label htmlFor="auto-archive-value" className="text-sm font-medium">
             {t("autoArchive.threshold.label")}
           </Label>
           <p className="text-xs text-muted-foreground">
@@ -105,7 +106,7 @@ function AutoArchiveSettingsBlock() {
         </div>
       </div>
 
-      <div className="mt-4 border-t border-border pt-4">
+      <div className="divide-y divide-border/50">
         <ToggleRow
           id="auto-delete-enabled"
           label={t("autoDelete.enable.label")}
@@ -116,12 +117,12 @@ function AutoArchiveSettingsBlock() {
 
         <div
           className={cn(
-            "mt-4 flex items-center justify-between gap-4",
+            "flex min-h-14 items-center justify-between gap-6 px-4 py-3",
             !settings.deleteEnabled && "pointer-events-none opacity-50",
           )}
         >
           <div className="min-w-0 space-y-0.5">
-            <Label htmlFor="auto-delete-value" className="font-medium">
+            <Label htmlFor="auto-delete-value" className="text-sm font-medium">
               {t("autoDelete.threshold.label")}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -158,7 +159,7 @@ function AutoArchiveSettingsBlock() {
           </div>
         </div>
       </div>
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -331,13 +332,13 @@ export function ArchivedChatsSection({
 
       {chats === null && <SettingsRowsSkeleton />}
       {count > 0 && (
-        <div className="mt-4 divide-y divide-border rounded-lg border border-border">
+        <SettingsGroup className="mt-3">
           {chats!.map((c) => {
             const rowBusy = busy === c.id || deletingAll;
             return (
               <div
                 key={c.id}
-                className="flex items-center justify-between gap-3 px-3 py-2.5"
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
               >
                 <div className="min-w-0 space-y-0.5">
                   <p className="truncate text-sm font-medium">
@@ -376,7 +377,7 @@ export function ArchivedChatsSection({
               </div>
             );
           })}
-        </div>
+        </SettingsGroup>
       )}
 
       {error && <div className="mt-4 text-xs text-destructive">{error}</div>}

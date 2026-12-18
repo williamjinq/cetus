@@ -81,7 +81,7 @@ export function ChatSwitcher({
                     .join(" · ")}
                 </span>
               </span>
-              <span className="flex min-w-7 shrink-0 items-center justify-end font-mono text-xs tabular-nums text-muted-foreground/70">
+              <span className="flex min-w-7 shrink-0 items-center justify-end text-xs tabular-nums text-muted-foreground/70">
                 {activityIds.has(id) ? (
                   <>
                     <Spinner className="size-3" />
@@ -91,7 +91,9 @@ export function ChatSwitcher({
                   </>
                 ) : unreadCompletedIds.has(id) ? (
                   <span className="block size-2 rounded-full bg-primary">
-                    <span className="sr-only">Unread</span>
+                    <span className="sr-only">
+                      {t("conversation.unread")}
+                    </span>
                   </span>
                 ) : (
                   formatRelativeTime(c.updatedAt, now)

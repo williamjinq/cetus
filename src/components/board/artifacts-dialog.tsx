@@ -1,5 +1,6 @@
 "use client";
 import { Inbox } from "lucide-react";
+import { EmptyState } from "@/components/workspace/empty-state";
 import { useShallow } from "zustand/react/shallow";
 import {
   Dialog,
@@ -71,9 +72,7 @@ export function ArtifactsDialog({ convId, title, open, onOpenChange }: Props) {
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
           {artifacts.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">
-              {t("artifacts.empty")}
-            </p>
+            <EmptyState icon={<Inbox />} description={t("artifacts.empty")} />
           ) : (
             <ArtifactNavProvider convId={convId}>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">

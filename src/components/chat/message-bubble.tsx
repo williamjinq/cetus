@@ -1,4 +1,5 @@
 "use client";
+import { useMemo } from "react";
 import {
   StartedThreadCard,
   ThreadReportCard,
@@ -18,6 +19,7 @@ import {
   type ContinuationNoticeKind,
 } from "@/lib/continuation-prompts";
 import { cn } from "@/lib/utils";
+import { useDisclosure } from "@/lib/disclosure";
 import { splitLeadingQuote } from "@/lib/user-quote";
 import { useTranslation } from "@/lib/i18n";
 import { SessionCard } from "@/components/threads/session-card";
@@ -49,7 +51,14 @@ export function MessageBubble({
   const subscribed = useMessage(convId, messageKey ?? "");
   const message = directMessage ?? subscribed;
   if (!message) return null;
-  return <MessageBubbleView message={message} onFork={onFork} onQuoteClick={onQuoteClick} />;
+  return (
+    <MessageBubbleView
+      message={message}
+      foldId={convId && messageKey ? `${convId}:user:${messageKey}` : undefined}
+      onFork={onFork}
+      onQuoteClick={onQuoteClick}
+    />
+  );
 }
 
 /** Concatenate a message's text blocks (markdown source) for the clipboard. */
@@ -63,10 +72,13 @@ function messageText(message: RenderedMessage): string {
 
 function MessageBubbleView({
   message,
+  foldId,
   onFork,
   onQuoteClick,
 }: {
   message: RenderedMessage;
+  /** Stable disclosure id for a long prompt's fold (survives virtualization). */
+  foldId?: string;
   onFork?: () => void;
   onQuoteClick?: (quote: string) => void;
 }) {
@@ -156,7 +168,7 @@ function MessageBubbleView({
 
   return (
     <div
-      className={cn("flex w-full gap-3 py-3", isUser ? "justify-end" : "justify-start")}
+      className={cn("flex w-full gap-3 py-2.5", isUser ? "justify-end" : "justify-start")}
       data-testid={`message-${message.role}`}
     >
       <div
@@ -167,11 +179,6 @@ function MessageBubbleView({
           isUser ? "items-end" : "items-start",
         )}
       >
-        {!isUser && (
-          <div className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-            {t("pane.assistant")}
-          </div>
-        )}
         {quoteSplit && (
           <button
             type="button"
@@ -188,18 +195,16 @@ function MessageBubbleView({
             </span>
           </button>
         )}
-        {blocks.length > 0 && (
-          <div
-            className={cn(
-              "flex min-w-0 w-fit max-w-full flex-col gap-2",
-              isUser && "rounded-3xl bg-foreground/[0.09] px-4 py-2 dark:bg-foreground/10",
-            )}
-          >
-            {blocks.map((b, i) => (
-              <AnswerBlock key={i} block={b} isUser={isUser} />
-            ))}
-          </div>
-        )}
+        {blocks.length > 0 &&
+          (isUser ? (
+            <UserBubble blocks={blocks} foldId={foldId} />
+          ) : (
+            <div className="flex min-w-0 w-fit max-w-full flex-col gap-2">
+              {blocks.map((b, i) => (
+                <AnswerBlock key={i} block={b} isUser={false} />
+              ))}
+            </div>
+          ))}
         <MessageActions
           getText={() => messageText(message)}
           hasText={message.blocks.some((b) => b.kind === "text" && b.text.trim().length > 0)}
@@ -209,6 +214,60 @@ function MessageBubbleView({
         />
       </div>
     </div>
+  );
+}
+
+// A prompt past either bound folds behind "Show more" so a long paste does not
+// push the reply off screen. A text heuristic, not a measurement: no layout
+// read per row in the virtualized list.
+const FOLD_LINES = 14;
+const FOLD_CHARS = 1400;
+
+function shouldFold(blocks: RenderedBlock[]): boolean {
+  let chars = 0;
+  let lines = 0;
+  for (const b of blocks) {
+    if (b.kind !== "text") continue;
+    chars += b.text.length;
+    if (chars > FOLD_CHARS) return true;
+    for (let i = b.text.indexOf("\n"); i !== -1; i = b.text.indexOf("\n", i + 1)) {
+      if (++lines >= FOLD_LINES) return true;
+    }
+    lines++;
+  }
+  return false;
+}
+
+/** The user's prompt bubble. Long prompts fold to a fixed height with a fade;
+ *  the toggle state is keyed so it survives the row unmounting. */
+function UserBubble({ blocks, foldId }: { blocks: RenderedBlock[]; foldId?: string }) {
+  const { t } = useTranslation("chat");
+  const [expanded, toggle] = useDisclosure(foldId);
+  const foldable = useMemo(() => shouldFold(blocks), [blocks]);
+  const folded = foldable && !expanded;
+  return (
+    <>
+      <div
+        className={cn(
+          "flex min-w-0 w-fit max-w-full flex-col gap-2 rounded-xl bg-foreground/[0.06] px-3.5 py-2 ring-1 ring-inset ring-foreground/[0.04] dark:bg-foreground/[0.09] dark:ring-foreground/[0.06]",
+          folded && "max-h-[20rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]",
+        )}
+      >
+        {blocks.map((b, i) => (
+          <AnswerBlock key={i} block={b} isUser />
+        ))}
+      </div>
+      {foldable && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={expanded}
+          className="-mt-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {expanded ? t("bubble.showLess") : t("bubble.showMore")}
+        </button>
+      )}
+    </>
   );
 }
 

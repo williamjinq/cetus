@@ -41,6 +41,11 @@ import {
 import { catalogTuning } from "@/lib/catalog-tuning";
 export { catalogTuning } from "@/lib/catalog-tuning";
 import { cn } from "@/lib/utils";
+import {
+  composerChevronClass,
+  composerControlClass,
+  composerSelectTriggerClass,
+} from "./composer-utils";
 import { Kbd } from "@/components/ui/kbd";
 import { useTranslation } from "@/lib/i18n";
 import {
@@ -571,13 +576,10 @@ export function CliTuningMenu({
       <DropdownMenuTrigger asChild disabled={disabled}>
         <button
           type="button"
-          className={cn(
-            "inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50",
-            className,
-          )}
+          className={cn("group/control", composerControlClass, className)}
         >
           <span className="min-w-0 truncate">{label}</span>
-          <ChevronDown className="size-3 shrink-0 opacity-60" />
+          <ChevronDown className={composerChevronClass} />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
@@ -920,9 +922,9 @@ export function BackendPicker({
           // Neutral label like the other composer chips; only the glyph keeps
           // the runtime's color as an identity cue.
           style={runtimeThemeStyle(shown)}
-          className="h-7 min-w-0 gap-1.5 border-0 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted hover:text-foreground focus-visible:ring-0 data-[size=sm]:h-7"
+          className={cn(composerControlClass, composerSelectTriggerClass)}
         >
-          <TriggerIcon className="size-3 text-[var(--runtime-color)]" />
+          <TriggerIcon className="size-3.5 text-[var(--runtime-color)]" />
           <span className="truncate">{current.label}</span>
         </SelectTrigger>
         <SelectContent align="start" className="min-w-60">

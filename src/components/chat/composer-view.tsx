@@ -43,13 +43,23 @@ import {
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { BackendId, ModelChoice } from "@/lib/types";
-import { LONG_PASTE_CHARS } from "./composer-utils";
+import { LONG_PASTE_CHARS, composerControlClass } from "./composer-utils";
 import { GitBranchIndicator } from "./git-branch-indicator";
 import {
   ComposerAttachment,
   ImageAttachment,
   ComposerRuntimeSelection,
 } from "./composer";
+
+/** Round primary action (send / stop / run) nested in the frame's corner.
+ *  Inherits the Button key-cap lip (ui/button.tsx): it sinks as the lip
+ *  collapses on press. Kept small (28px) for Linear-style density. */
+const PRIMARY_DISC =
+  "size-7 shrink-0 rounded-full transition-[background-color,color,opacity,box-shadow,transform] duration-150";
+/** Disabled send reads as a flat grey disc (no lip), not a faded brand
+ *  button that still looks clickable. */
+const SEND_DISC =
+  "disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none";
 
 export function renderComposer({
   rootRef,
@@ -249,18 +259,31 @@ export function renderComposer({
       data-file-drop-target
       data-backend={backend}
       className={cn(
-        "relative rounded-2xl border border-border",
-        // Soft, wide, low-opacity shadow (large blur, ~6% alpha) for a premium
-        // subtle lift rather than a hard drop shadow. Constant across focus.
-        // Matches the layered-shadow convention used by artifact cards.
-        "shadow-[0_4px_24px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)]",
-        isDragging && "ring-2 ring-primary ring-offset-2",
+        "relative rounded-2xl border",
+        "transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none",
+        // The frame stays neutral for every runtime (the picker's icon is
+        // the identity cue).
+        variant === "hero"
+          ? // Soft, wide, low-opacity shadow (large blur, ~6% alpha) for a
+            // premium subtle lift rather than a hard drop shadow. Matches the
+            // layered-shadow convention used by artifact cards.
+            "border-border bg-(--composer) p-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.04)]"
+          : // Docked: frosted glass over the scrolling transcript
+            // (chat-wallpaper.css). A top highlight plus a soft, low shadow
+            // keep the edge legible over any text passing beneath.
+            "composer-glass border-border p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_1px_2px_rgba(0,0,0,0.04),0_10px_30px_-14px_rgba(0,0,0,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_14px_32px_-18px_rgba(0,0,0,0.75)]",
+        // Focus: the border steps toward the brand and a faint halo rings the
+        // frame — calm enough to leave on while typing. Ring composes with
+        // the elevation shadow instead of replacing it.
+        !bashMode &&
+          !isDragging &&
+          "focus-within:border-[color-mix(in_oklab,var(--brand)_32%,var(--border))] focus-within:ring-[3px] focus-within:ring-[color-mix(in_oklab,var(--brand)_10%,transparent)]",
+        // Inset (no offset band): an offset ring paints a background-coloured
+        // gap that reads as a seam on the glass.
+        isDragging && "ring-2 ring-inset ring-primary/60",
         // Bash mode: tint the frame so it's unmistakably "running a command",
         // not "messaging the agent".
         bashMode && "border-primary/60 ring-1 ring-primary/40",
-        // The frame stays neutral for every runtime (the picker's icon is
-        // the identity cue).
-        variant === "hero" ? "bg-(--composer) p-2" : "bg-(--composer) p-1.5",
       )}
     >
       {isDragging && (
@@ -353,7 +376,7 @@ export function renderComposer({
             // Flush with the card's top edge (cancel the container padding) so
             // the quote reads as its own section above the input, ChatGPT-style.
             "mb-1 flex items-center gap-2 rounded-t-[15px] border-b border-border/50 bg-muted/30 px-3 pb-2 pt-2.5",
-            variant === "hero" ? "-mx-2 -mt-2" : "-mx-1.5 -mt-1.5",
+            "-mx-1.5 -mt-1.5",
           )}
         >
           <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" />
@@ -372,26 +395,29 @@ export function renderComposer({
       )}
 
       {attachments.length > 0 && (
-        <div className="flex flex-wrap gap-2 px-1.5 pb-1.5 pt-1">
+        // One scrollable row (not wrapping) so adding files never grows the
+        // dock by whole rows; top/right padding leaves room for the remove badges
+        // (the overflow clip would otherwise shave the last one's ring).
+        <div className="scrollbar-slim flex snap-x gap-2 overflow-x-auto pb-1.5 pl-1.5 pr-2 pt-2">
           {attachments.map((a, i) => (
-            <div key={i} className="group relative">
+            <div key={i} className="group/tile relative shrink-0 snap-start">
               {a.type === "image" ? (
                 <button
                   type="button"
                   onClick={() => setPreviewImage(a)}
                   title={t("bubble.expandImage")}
-                  className="fade-layer block cursor-zoom-in rounded-md transition-opacity hover:opacity-90"
+                  className="fade-layer block cursor-zoom-in rounded-xl outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   <img
                     src={a.previewUrl}
                     alt={a.name}
-                    className="size-14 rounded-md border border-border object-cover"
+                    className="size-16 rounded-xl border border-border/70 object-cover shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
                   />
                 </button>
               ) : (
                 <div
                   title={a.name}
-                  className="flex h-14 max-w-44 items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5"
+                  className="flex h-16 max-w-48 items-center gap-2 rounded-xl border border-border/70 bg-foreground/[0.04] px-3"
                 >
                   <FileIcon className="size-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0">
@@ -405,10 +431,12 @@ export function renderComposer({
               <button
                 type="button"
                 onClick={() => removeAttachment(i)}
-                className="fade-layer absolute -right-1.5 -top-1.5 rounded-full bg-foreground text-background opacity-0 transition-opacity group-hover:opacity-100"
+                // Revealed on hover and for keyboard users (focus within the
+                // tile); the ring cuts it out of the tile edge on any surface.
+                className="fade-layer absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none ring-2 ring-(--composer) transition-opacity group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
                 aria-label={t("composer.removeAttachment", { name: a.name })}
               >
-                <X className="size-3.5 p-0.5" />
+                <X className="size-3" />
               </button>
             </div>
           ))}
@@ -452,7 +480,7 @@ export function renderComposer({
           // both layers wrap alike.
           className={cn(
             "min-h-14 text-chat leading-normal",
-            variant === "hero" ? "px-3 py-3" : "px-2.5 py-2",
+            variant === "hero" ? "px-2.5 py-2.5" : "px-2.5 py-2",
           )}
         />
         <Textarea
@@ -734,7 +762,7 @@ export function renderComposer({
           autoCapitalize="off"
           disabled={disabled}
           className={cn(
-            "relative min-h-14 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent",
+            "relative min-h-14 resize-none border-0 bg-transparent shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0 dark:bg-transparent",
             // md:text-chat overrides the shared Textarea's md:text-sm, so the
             // draft is set at the "Message font size" like the messages.
             "text-chat md:text-chat",
@@ -743,7 +771,7 @@ export function renderComposer({
             // bottom, so extra leading makes it overshoot the text on every
             // line after the first.
             "leading-normal",
-            variant === "hero" ? "px-3 py-3" : "px-2.5 py-2",
+            variant === "hero" ? "px-2.5 py-2.5" : "px-2.5 py-2",
             suggestion && "pr-14",
           )}
         />
@@ -752,7 +780,7 @@ export function renderComposer({
             aria-hidden
             className={cn(
               "pointer-events-none absolute right-2.5",
-              variant === "hero" ? "top-3.5" : "top-2.5",
+              variant === "hero" ? "top-3" : "top-2.5",
             )}
           >
             Tab
@@ -762,10 +790,11 @@ export function renderComposer({
       {attachError && (
         <div className="px-2 pb-1 text-xs text-destructive">{attachError}</div>
       )}
-      <div className="flex items-center justify-between gap-2 px-1 pb-1 pt-0.5">
+      <div className="flex min-h-8 items-center justify-between gap-2 pb-0.5 pl-1 pr-0.5 pt-0.5">
         {/* min-w-0 lets the picker cluster shrink (each trigger truncates) so
-            the send button never overflows the frame in a narrow chat pane. */}
-        <div className="flex min-w-0 items-center gap-1">
+            the send button never overflows the frame in a narrow chat pane.
+            Tight gaps: the hover pills nearly touch, like one control rail. */}
+        <div className="flex min-w-0 items-center gap-0.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -776,16 +805,16 @@ export function renderComposer({
               e.target.value = "";
             }}
           />
-          <Button
+          <button
             type="button"
-            size="icon-sm"
-            variant="ghost"
             onClick={() => fileInputRef.current?.click()}
             disabled={disabled}
             title={t("composer.attachFile")}
+            aria-label={t("composer.attachFile")}
+            className={cn(composerControlClass, "w-7 justify-center px-0")}
           >
-            <Paperclip className="size-3 text-muted-foreground" />
-          </Button>
+            <Paperclip className="size-3.5" />
+          </button>
           <WorkspacePicker
             workspaceDir={workspaceDir}
             defaultWorkspace={defaultWorkspace}
@@ -832,24 +861,23 @@ export function renderComposer({
             />
           )}
           {ambientAvailable && (
-            <Button
+            <button
               type="button"
-              size="icon-sm"
-              variant="ghost"
               onClick={toggleAmbient}
               disabled={disabled}
               title={t(
                 ambientOn ? "composer.ambientOn" : "composer.ambientOff",
               )}
               aria-pressed={ambientOn}
+              className={cn(
+                composerControlClass,
+                "w-7 justify-center px-0 aria-pressed:bg-primary/10",
+              )}
             >
               <Radar
-                className={cn(
-                  "size-3",
-                  ambientOn ? "text-primary" : "text-muted-foreground",
-                )}
+                className={cn("size-3.5", ambientOn && "text-primary")}
               />
-            </Button>
+            </button>
           )}
         </div>
         {bashMode ? (
@@ -858,36 +886,43 @@ export function renderComposer({
           <Button
             type="button"
             size="icon-sm"
-            className="shrink-0"
+            className={cn(PRIMARY_DISC, SEND_DISC)}
             onClick={submit}
             disabled={disabled || !bashCommand}
             title={t("composer.runBash")}
+            aria-label={t("composer.runBash")}
           >
-            <Terminal className="h-4 w-4" />
+            <Terminal className="size-3.5" />
           </Button>
         ) : streaming ? (
+          // Stop: a calm filled disc with a solid square glyph rather than an
+          // alarm-red button — stopping a run is routine, not destructive.
           <Button
             type="button"
             size="icon-sm"
-            variant="destructive"
-            className="shrink-0"
+            className={cn(
+              PRIMARY_DISC,
+              "bg-foreground text-background hover:bg-foreground/85 shadow-[inset_0_-3px_0_color-mix(in_oklab,var(--background)_22%,transparent)] active:not-aria-[haspopup]:shadow-[inset_0_-1px_0_color-mix(in_oklab,var(--background)_22%,transparent)]",
+            )}
             onClick={onAbort}
             title={t("composer.abort")}
+            aria-label={t("composer.abort")}
           >
-            <Square className="h-3.5 w-3.5" />
+            <Square className="size-3 fill-current" />
           </Button>
         ) : (
           <Button
             type="button"
             size="icon-sm"
-            className="shrink-0"
+            className={cn(PRIMARY_DISC, SEND_DISC)}
             onClick={submit}
             disabled={
               disabled || (!text.trim() && !quote && attachments.length === 0)
             }
             title={t("composer.send")}
+            aria-label={t("composer.send")}
           >
-            <ArrowUp className="h-4 w-4" />
+            <ArrowUp className="size-4" />
           </Button>
         )}
       </div>

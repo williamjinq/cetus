@@ -31,6 +31,7 @@ import { useTranslation } from "@/lib/i18n";
 import { workspaceName } from "@/lib/paths";
 import { BACKENDS } from "@/components/chat/backend-picker";
 import type { Automation } from "@/lib/types";
+import { EmptyState } from "@/components/workspace/empty-state";
 
 interface Props {
   automations: Automation[];
@@ -123,21 +124,19 @@ export function AutomationsView({
         </div>
 
         {automations.length === 0 ? (
-          <button
-            type="button"
-            onClick={onNew}
-            className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border/70 px-6 py-16 text-center transition-colors hover:border-border hover:bg-muted/30"
-          >
-            <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <Clock className="size-5" />
-            </span>
-            <span className="text-sm font-medium text-foreground">
-              {t("empty.title")}
-            </span>
-            <span className="max-w-sm text-xs text-muted-foreground">
-              {t("empty.description")}
-            </span>
-          </button>
+          <div className="rounded-xl border border-dashed border-border/70">
+            <EmptyState
+              icon={<Clock />}
+              title={t("empty.title")}
+              description={t("empty.description")}
+              className="py-14"
+            >
+              <Button size="sm" variant="outline" onClick={onNew} className="gap-1.5">
+                <Plus className="size-4" />
+                {t("view.new")}
+              </Button>
+            </EmptyState>
+          </div>
         ) : (
           <div className="grid min-w-0 gap-3 md:grid-cols-2">
             {sortedAutomations.map((a) => (

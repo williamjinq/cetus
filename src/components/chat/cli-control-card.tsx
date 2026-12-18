@@ -44,7 +44,10 @@ import type {
   ExtensionUIResponseBody,
 } from "@/lib/types";
 
-const STANDALONE_CHROME = "rounded-xl border bg-card p-3 shadow-sm";
+// Opaque on purpose even though it sits in the frosted composer dock: it asks
+// for a decision, so it must read crisply over whatever scrolls beneath.
+const STANDALONE_CHROME =
+  "rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_10px_30px_-14px_rgba(0,0,0,0.18)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer";
 // Inside a Threads feed card the request sits within the card's own border, so
 // it gets a tinted panel instead of a second card.
 const INLINE_CHROME =

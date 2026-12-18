@@ -1,6 +1,21 @@
 "use client";
 import { memo, useMemo } from "react";
-import { ChevronDown, ChevronRight, Wrench, AlertCircle, CheckCircle2, CircleSlash, Bot, Check, FileDiff, FileText } from "lucide-react";
+import {
+  AlertCircle,
+  Bot,
+  Check,
+  ChevronRight,
+  CircleSlash,
+  FileDiff,
+  FilePen,
+  FileText,
+  Globe,
+  ListTodo,
+  Search,
+  SquareTerminal,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { isCodexAgentCard } from "@/lib/assistant-segments";
 import { toolActivityStatus } from "@/lib/tool-status";
 import { invoke } from "@/lib/host/core";
@@ -238,9 +253,14 @@ function diffLines(oldText: string, newText: string): DiffLine[] {
   return out;
 }
 
-/** GitHub-style red/green line colors for a unified diff. */
-const DIFF_ADD_CLASS = "bg-[#dafbe1]/40 text-[#116329] dark:bg-[#033a16]/40 dark:text-[#aff5b4]";
-const DIFF_DEL_CLASS = "bg-[#ffebe9]/40 text-[#82071e] dark:bg-[#490202]/40 dark:text-[#ffdcd7]";
+/** Diff line tints from the theme's semantic tokens, with a 2px gutter rail so
+ *  the change reads even where the tint is faint. */
+const DIFF_ADD_CLASS = "bg-success/10 text-foreground shadow-[inset_2px_0_0_var(--color-success)]";
+const DIFF_DEL_CLASS = "bg-destructive/10 text-foreground/80 shadow-[inset_2px_0_0_var(--color-destructive)]";
+
+/** Shared surface for every expanded tool body (args, command, output, diff). */
+const SURFACE_CLASS =
+  "scrollbar-slim max-h-64 overflow-auto rounded-md border border-border/50 bg-muted/40 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed";
 
 function countDiff(diffs: DiffLine[][]): { adds: number; dels: number } {
   let adds = 0;
@@ -269,31 +289,31 @@ function EditDiffView({
   stat: { adds: number; dels: number };
 }) {
   return (
-    <div className="overflow-hidden rounded bg-background/60">
+    <div className="overflow-hidden rounded-md border border-border/50 bg-muted/40 font-mono text-[11.5px]">
       {path && (
-        <div className="flex items-center gap-1.5 border-b border-border/40 bg-muted/40 px-2 py-1 font-mono text-2xs text-muted-foreground">
-          <FileDiff className="h-3 w-3 shrink-0" />
+        <div className="flex items-center gap-1.5 border-b border-border/40 px-2.5 py-1 text-2xs text-muted-foreground">
+          <FileDiff className="size-3 shrink-0" />
           <span className="min-w-0 truncate" title={path}>
             {path}
           </span>
-          <span className="ml-auto shrink-0 text-success">+{stat.adds}</span>
-          <span className="shrink-0 text-destructive">-{stat.dels}</span>
+          <span className="ml-auto shrink-0 tabular-nums text-success">+{stat.adds}</span>
+          <span className="shrink-0 tabular-nums text-destructive">−{stat.dels}</span>
         </div>
       )}
-      <div className="max-h-64 overflow-auto">
+      <div className="scrollbar-slim max-h-64 overflow-auto">
         {diffs.map((d, i) => (
           <div key={i}>
             {edits.length > 1 && (
-              <div className="border-y border-border/30 bg-muted/30 px-2 py-0.5 font-mono text-2xs text-muted-foreground">
+              <div className="border-y border-border/30 px-2.5 py-0.5 text-2xs text-muted-foreground">
                 {i + 1} / {edits.length}
               </div>
             )}
-            <pre className="px-2 py-1 font-mono text-xs leading-relaxed">
+            <pre className="py-1 leading-relaxed">
               {d.map((line, j) => (
                 <div
                   key={j}
                   className={cn(
-                    "flex whitespace-pre-wrap break-words",
+                    "flex whitespace-pre-wrap break-words pr-2.5",
                     line.type === "add"
                       ? DIFF_ADD_CLASS
                       : line.type === "del"
@@ -301,8 +321,8 @@ function EditDiffView({
                         : "text-muted-foreground",
                   )}
                 >
-                  <span className="w-4 shrink-0 select-none text-center">
-                    {line.type === "add" ? "+" : line.type === "del" ? "-" : ""}
+                  <span className="w-5 shrink-0 select-none text-center text-muted-foreground">
+                    {line.type === "add" ? "+" : line.type === "del" ? "\u2212" : ""}
                   </span>
                   <span className="min-w-0">{line.text || " "}</span>
                 </div>
@@ -414,6 +434,44 @@ function flattenResultContent(content: PiContentBlock[] | undefined): string {
     .join("\n");
 }
 
+/** What a tool call did, for the row's humanized verb + icon. */
+type ToolKind = "run" | "read" | "edit" | "write" | "search" | "fetch" | "todo" | "agent" | "other";
+
+const TOOL_ICONS: Record<ToolKind, LucideIcon> = {
+  run: SquareTerminal,
+  read: FileText,
+  edit: FilePen,
+  write: FilePen,
+  search: Search,
+  fetch: Globe,
+  todo: ListTodo,
+  agent: Bot,
+  other: Wrench,
+};
+
+function toolKind(name: string, isCommand: boolean, isEdit: boolean, isSubagent: boolean): ToolKind {
+  if (isSubagent) return "agent";
+  if (isCommand) return "run";
+  if (isEdit) return "edit";
+  const n = name.trim().toLowerCase();
+  if (n === "read" || n === "read_file" || n === "view") return "read";
+  if (n === "edit" || n === "multiedit" || n === "multi_edit" || n === "str_replace" || n === "apply_patch") return "edit";
+  if (n === "write" || n === "write_file") return "write";
+  if (n === "grep" || n === "glob" || n === "find" || n === "search" || n === "ls" || n === "web_search" || n === "websearch")
+    return "search";
+  if (n === "web_fetch" || n === "webfetch" || n === "fetch") return "fetch";
+  if (n.startsWith("todo") || n === "update_plan") return "todo";
+  if (n === "task" || n === "agent" || n === "subagent") return "agent";
+  return "other";
+}
+
+/** Last path segment, for a compact file target (full path goes in the title). */
+function basename(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const i = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return i >= 0 ? trimmed.slice(i + 1) || trimmed : trimmed;
+}
+
 /** One compact step in the activity timeline: a single hover-able line that
  *  expands to show args + result. Borderless on purpose — it lives inside the
  *  activity group's bordered panel. Memoized on `block`: a settled tool keeps
@@ -492,55 +550,94 @@ export const ToolUseCard = memo(function ToolUseCard({ id, block }: { id?: strin
         agent: subagent.description.startsWith("/root/") && agentName ? agentName : subagent.type,
       })
     : null;
-  const preview = subagent
-    ? [subagent.type, subagent.description].filter(Boolean).join(" — ")
-    : editInfo !== null && editStat !== null
-      ? `${editInfo.path ?? "edit"} · +${editStat.adds} -${editStat.dels}`
-      : cmd !== null
-        ? (cmdDescription ?? `$ ${commandHeadline(cmd)}`)
-        : summarizeArgs(block.args);
+  const kind = toolKind(block.name, cmd !== null, editInfo !== null, !!subagent);
+  const KindIcon = TOOL_ICONS[kind];
+  const verb =
+    kind === "run" ? t("tool.verb.run")
+    : kind === "read" ? t("tool.verb.read")
+    : kind === "edit" ? t("tool.verb.edit")
+    : kind === "write" ? t("tool.verb.write")
+    : kind === "search" ? t("tool.verb.search")
+    : kind === "fetch" ? t("tool.verb.fetch")
+    : kind === "todo" ? t("tool.verb.todo")
+    : block.name;
+  // The thing the verb acted on: a file basename (full path in the tooltip),
+  // the command (or the runner's own description of it), else the most useful
+  // arg flattened to one line.
+  const targetPath = editInfo?.path ?? filePath;
+  const target: { text: string; title: string; mono: boolean } | null = subagent
+    ? { text: [subagent.type, subagent.description].filter(Boolean).join(" — "), title: subagent.description, mono: false }
+    : cmd !== null
+      ? cmdDescription
+        ? { text: cmdDescription, title: cmd, mono: false }
+        : { text: commandHeadline(cmd), title: cmd, mono: true }
+      : targetPath && (kind === "read" || kind === "edit" || kind === "write")
+        ? { text: basename(targetPath), title: targetPath, mono: false }
+        : kind === "todo"
+          ? null
+          : (() => {
+              const text = summarizeArgs(block.args);
+              return text ? { text, title: text, mono: false } : null;
+            })();
   // Subagent steps: keep the list glanceable while running — last few steps
   // inline, the full history behind the expander.
   const steps = subagent?.steps ?? [];
   const visibleSteps = open ? steps : steps.slice(-5);
   const hiddenSteps = steps.length - visibleSteps.length;
+  const showArgs = block.args != null && !isFileTool;
 
   return (
-    <div data-tool-call-id={block.id} className="rounded">
+    <div data-tool-call-id={block.id} data-tool-name={block.name}>
       <button
+        type="button"
         onClick={toggle}
-        className="flex w-full items-center gap-2 rounded px-2 py-1 text-left transition-colors hover:bg-muted/60"
+        aria-expanded={open}
+        className="group/tool flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-6 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {open ? (
-          <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
+        <KindIcon className={cn("size-3.5 shrink-0", isError ? "text-destructive" : "text-muted-foreground/80")} />
+        {agentLabel ? (
+          <span className="min-w-0 truncate text-muted-foreground group-hover/tool:text-foreground/80">{agentLabel}</span>
+        ) : block.name ? (
+          <>
+            <span className="shrink-0 text-muted-foreground group-hover/tool:text-foreground/80">{verb}</span>
+            {target && (
+              <span
+                className={cn("min-w-0 truncate text-foreground/85", target.mono && "font-mono text-[0.92em]")}
+                title={target.title}
+              >
+                {target.text}
+              </span>
+            )}
+          </>
         ) : (
-          <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+          <span className="italic text-muted-foreground">{t("tool.calling")}</span>
         )}
-        {subagent ? (
-          <Bot className="h-3 w-3 shrink-0 text-muted-foreground" />
-        ) : (
-          <Wrench className="h-3 w-3 shrink-0 text-muted-foreground" />
+        {editStat !== null && !subagent && (
+          <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums">
+            <span className="text-success">+{editStat.adds}</span>
+            <span className="text-destructive">−{editStat.dels}</span>
+          </span>
         )}
-        <span className="shrink-0 font-mono text-xs font-medium">
-          {agentLabel || block.name || <span className="italic text-muted-foreground">{t("tool.calling")}</span>}
-        </span>
-        {preview && !agentLabel && (
-          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{preview}</span>
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
           {isError ? (
-            <AlertCircle className="h-3 w-3 text-warning" />
+            <AlertCircle className="size-3.5 text-destructive" />
           ) : isRunning ? (
             <Spinner className="size-3" />
           ) : isIncomplete ? (
-            <CircleSlash className="h-3 w-3 text-muted-foreground" />
-          ) : (
-            <CheckCircle2 className="h-3 w-3 text-success" />
-          )}
+            <CircleSlash className="size-3.5 text-muted-foreground/80" />
+          ) : null}
+          <ChevronRight
+            className={cn(
+              "size-3 text-muted-foreground/70 transition-[transform,opacity] duration-150 motion-reduce:transition-none",
+              open
+                ? "rotate-90 opacity-100"
+                : "opacity-0 group-hover/tool:opacity-100 group-focus-visible/tool:opacity-100",
+            )}
+          />
         </span>
       </button>
       {steps.length > 0 && (open || !delegated) && (
-        <div className="ml-[3.25rem] space-y-0.5 pb-1 pr-2">
+        <div className="ml-[1.875rem] space-y-0.5 pb-1 pr-2">
           {hiddenSteps > 0 && (
             <div className="text-2xs text-muted-foreground/70">
               {t("tool.earlierSteps", { count: hiddenSteps })}
@@ -561,35 +658,30 @@ export const ToolUseCard = memo(function ToolUseCard({ id, block }: { id?: strin
           ))}
         </div>
       )}
-      {open && (
-        <div className="space-y-2 px-2 pb-2 pt-1">
+      {open && (showArgs || block.result) && (
+        // A rail under the row's icon ties the detail to its summary line.
+        <div className="ml-[0.875rem] space-y-1.5 border-l border-border/50 pb-1.5 pl-[0.9375rem] pr-1 pt-0.5">
           {/* File tools (read/write) skip the raw JSON args entirely — the
               path and paging/size args surface as a header on the result. */}
-          {block.args != null && !isFileTool && (
-            <section>
-              <div className="mb-1 text-2xs uppercase tracking-wide text-muted-foreground">
-                {editInfo !== null ? t("tool.diff") : cmd !== null ? t("tool.command") : t("tool.args")}
-              </div>
-              {editInfo !== null && editDiffs !== null && editStat !== null ? (
-                <EditDiffView path={editInfo.path} edits={editInfo.edits} diffs={editDiffs} stat={editStat} />
-              ) : cmd !== null ? (
-                <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-background/60 px-2 py-1.5 font-mono text-xs leading-relaxed">
-                  <span className="select-none text-muted-foreground">$ </span>
-                  {cmd}
-                </pre>
-              ) : (
-                <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-background/60 px-2 py-1.5 font-mono text-xs">
-                  {stringifyArgs(block.args)}
-                </pre>
-              )}
-            </section>
-          )}
+          {showArgs &&
+            (editInfo !== null && editDiffs !== null && editStat !== null ? (
+              <EditDiffView path={editInfo.path} edits={editInfo.edits} diffs={editDiffs} stat={editStat} />
+            ) : cmd !== null ? (
+              <pre className={cn(SURFACE_CLASS, "max-h-48 whitespace-pre-wrap break-words")}>
+                <span className="select-none text-muted-foreground">$ </span>
+                {cmd}
+              </pre>
+            ) : (
+              <pre className={cn(SURFACE_CLASS, "max-h-48 whitespace-pre-wrap break-words")}>{stringifyArgs(block.args)}</pre>
+            ))}
           {block.result && (
-            <section>
-              <div className="mb-1 text-2xs uppercase tracking-wide text-muted-foreground">{t("tool.result")}</div>
+            <section className="space-y-1">
+              {cmd !== null && showArgs && (
+                <div className="text-2xs text-muted-foreground">{t("tool.output")}</div>
+              )}
               {filePath !== null && (
-                <div className="mb-1 flex items-center gap-1.5 rounded bg-background/60 px-2 py-1 font-mono text-2xs text-muted-foreground">
-                  <FileText className="h-3 w-3 shrink-0" />
+                <div className="flex items-center gap-1.5 px-0.5 font-mono text-2xs text-muted-foreground">
+                  <FileText className="size-3 shrink-0" />
                   <span className="min-w-0 truncate" title={filePath}>
                     {filePath}
                   </span>
@@ -599,26 +691,22 @@ export const ToolUseCard = memo(function ToolUseCard({ id, block }: { id?: strin
                 </div>
               )}
               {highlighted !== null ? (
-                <pre
-                  className={cn(
-                    "max-h-72 overflow-auto rounded bg-background/60 px-2 py-1.5 font-mono text-xs leading-relaxed",
-                    HLJS_THEME_CLASS,
-                  )}
-                >
+                <pre className={cn(SURFACE_CLASS, "max-h-72", HLJS_THEME_CLASS)}>
                   <code dangerouslySetInnerHTML={{ __html: highlighted }} />
                 </pre>
               ) : (
                 <pre
                   className={cn(
-                    "max-h-72 overflow-auto whitespace-pre-wrap rounded bg-background/60 px-2 py-1.5 font-mono text-xs",
-                    isError && "text-warning dark:text-warning",
+                    SURFACE_CLASS,
+                    "max-h-72 whitespace-pre-wrap break-words",
+                    isError && "text-destructive",
                   )}
                 >
                   <AnsiText>{bodyText}</AnsiText>
                 </pre>
               )}
               {outputInfo?.truncated && (
-                <div className="mt-1 flex items-center justify-between gap-2 text-2xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
                   <span>{t("tool.outputTruncated", { size: formatBytes(outputInfo.totalBytes) })}</span>
                   {outputInfo.path && (
                     <button

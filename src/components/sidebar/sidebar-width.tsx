@@ -89,8 +89,10 @@ export function SidebarResizeHandle({
       onDoubleClick={onReset}
       className="group/resize absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none select-none"
     >
-      {/* 1px line straddling the edge; brightens on hover/drag for affordance. */}
-      <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-colors group-hover/resize:bg-sidebar-border group-active/resize:bg-sidebar-border" />
+      {/* Thin line straddling the edge; lights up in the brand tint after a
+          short hover delay (so passing over the seam doesn't flash it) and at
+          once while dragging. */}
+      <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-transparent transition-colors delay-150 group-hover/resize:bg-[var(--brand)]/50 group-active/resize:bg-[var(--brand)]/70 group-active/resize:delay-0 motion-reduce:transition-none" />
     </div>
   );
 }

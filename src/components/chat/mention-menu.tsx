@@ -132,7 +132,10 @@ export function MentionMenu({
         onMouseMove={() => onHover(idx)}
         className={cn(
           "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
-          active ? "bg-accent" : "hover:bg-accent/50",
+          // A brand inset bar marks the keyboard row unambiguously.
+          active
+            ? "bg-foreground/[0.07] shadow-[inset_2px_0_0_var(--brand)]"
+            : "hover:bg-foreground/[0.04]",
           item.archived && "opacity-70",
         )}
       >
@@ -162,10 +165,11 @@ export function MentionMenu({
 
   return (
     <div
-      className="absolute bottom-full left-0 right-0 z-20 mb-2 flex h-80 flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-lg"
+      // Floating glass panel in the dock's family (chat-wallpaper.css).
+      className="absolute bottom-full left-0 right-0 z-20 mb-2 flex h-80 flex-col overflow-hidden popover-glass rounded-xl border border-border/70 shadow-popover motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-150"
       role="listbox"
     >
-      <div className="flex shrink-0 items-center gap-0.5 border-b border-border px-1.5 pt-1">
+      <div className="flex shrink-0 items-center gap-0.5 border-b border-border/70 px-1.5 pt-1">
         {MENTION_TABS.map((k) => {
           const on = k === tab;
           return (

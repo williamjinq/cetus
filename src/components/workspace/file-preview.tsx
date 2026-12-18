@@ -4,12 +4,14 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Code,
   ExternalLink,
+  FileSearch,
   FileText,
   ImageIcon,
   Table,
   Video,
 } from "lucide-react";
 import { TextFileEditor } from "./text-file-editor";
+import { EmptyState } from "./empty-state";
 import { isSpreadsheetExt, SpreadsheetPreview } from "./spreadsheet-preview";
 import {
   DocxPreview,
@@ -89,15 +91,18 @@ export function FilePreview({
 
   if (!file) {
     return (
-      <div className="grid h-full place-items-center px-6 text-center text-xs text-muted-foreground">
-        Select a file to preview
+      <div className="grid h-full place-items-center overflow-y-auto">
+        <EmptyState
+          icon={<FileSearch />}
+          description="Select a file to preview"
+        />
       </div>
     );
   }
 
   return (
     <section className="grid h-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
         <FilePreviewIcon kind={kind} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-medium" title={file.path}>

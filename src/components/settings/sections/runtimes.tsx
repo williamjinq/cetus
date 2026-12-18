@@ -63,7 +63,12 @@ import {
   runtimeSlotDisplay,
 } from "@/lib/runtime-settings";
 import { useKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
-import { SectionHeading, SettingsList, ToggleRow } from "../settings-controls";
+import {
+  SectionHeading,
+  SettingsGroup,
+  SettingsList,
+  ToggleRow,
+} from "../settings-controls";
 
 // =============================================================================
 // Runtimes
@@ -391,7 +396,7 @@ export function RuntimesSection() {
         <p className="mt-1 text-xs text-muted-foreground">
           {t("runtimes.behavior.description")}
         </p>
-        <div className="mt-2">
+        <SettingsGroup className="mt-3">
           <ToggleRow
             id="cli-agents-bypass"
             label={t("general.cliAgents.label")}
@@ -413,7 +418,7 @@ export function RuntimesSection() {
             checked={settings.promptSuggestions}
             onCheckedChange={(value) => update({ promptSuggestions: value })}
           />
-        </div>
+        </SettingsGroup>
       </div>
     </section>
   );

@@ -1022,7 +1022,9 @@ function TurnNavigator({
   return (
     <div
       ref={railRef}
-      className="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-12 sm:block"
+      // Ends at the composer dock's top edge so the ticks center on the
+      // readable part of the viewport, not the area under the glass.
+      className="pointer-events-none absolute bottom-[var(--chat-dock-h,0px)] left-0 top-0 z-20 hidden w-12 sm:block"
     >
       {count >= 2 && measured && (
         <div
@@ -1153,7 +1155,9 @@ function ScrollToBottomButton({
       aria-label={t("pane.scrollToBottom")}
       title={t("pane.scrollToBottom")}
       onClick={scrollToBottom}
-      className={`fade-layer absolute bottom-4 right-[max(1rem,calc((100%-56rem)/2))] z-30 flex size-9 items-center justify-center rounded-full border border-border bg-popover text-foreground shadow-[0_4px_14px_rgba(0,0,0,0.12),0_1px_2px_rgba(0,0,0,0.08)] transition-all panel-motion hover:bg-muted ${
+      // Floats just above the overlaid composer dock (z-30 > the dock's z-20),
+      // in the same glass as the composer.
+      className={`popover-glass fade-layer absolute bottom-[calc(var(--chat-dock-h,0px)+0.75rem)] right-[max(1rem,calc((100%-56rem)/2))] z-30 flex size-9 items-center justify-center rounded-full border border-border/70 text-foreground shadow-popover transition-all panel-motion hover:bg-muted/85 ${
         opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""
       } ${
         show

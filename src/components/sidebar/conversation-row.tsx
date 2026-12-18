@@ -103,6 +103,30 @@ const minuteClock = (() => {
   };
 })();
 
+/** One hover tone and one selected tone for every row-like surface in the
+ *  sidebar (chat rows, Kanban / Threads filter rows, folder headers). The
+ *  colors are the `--row-hover` / `--row-active` vars set on the sidebar root
+ *  (app-sidebar.tsx): hover is a faint ink wash, selected is a raised card in
+ *  light mode and a firmer wash in dark mode, so the open chat never looks
+ *  like the one merely under the pointer. Merges over SidebarMenuButton's
+ *  accent defaults via tailwind-merge. */
+export const SIDEBAR_ROW_STATE_CLASS =
+  "hover:bg-[var(--row-hover)] active:bg-[var(--row-hover)] " +
+  "data-active:bg-[var(--row-active)] data-active:hover:bg-[var(--row-active)] " +
+  "data-active:shadow-[0_0_0_0.5px_var(--sidebar-border),0_1px_2px_rgb(0_0_0/0.05)] dark:data-active:shadow-none";
+
+/** Long titles fade out instead of ending in a hard "…"; while the row's
+ *  hover actions show, the fade widens so the tail dissolves under the ⋯ /
+ *  archive cluster without a color-matched scrim (which could only ever match
+ *  one of the hover / selected backgrounds). Short titles never reach the
+ *  fade zone. */
+const TITLE_FADE_CLASS =
+  "min-w-0 flex-1 overflow-hidden whitespace-nowrap " +
+  "[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] " +
+  "group-hover/menu-item:[mask-image:linear-gradient(to_right,black_calc(100%-44px),transparent_calc(100%-8px))] " +
+  "group-has-[[data-state=open]]/menu-item:[mask-image:linear-gradient(to_right,black_calc(100%-44px),transparent_calc(100%-8px))] " +
+  "group-has-[:focus-visible]/menu-item:[mask-image:linear-gradient(to_right,black_calc(100%-44px),transparent_calc(100%-8px))]";
+
 function useMinuteNow(): number {
   return useSyncExternalStore(
     minuteClock.subscribe,
@@ -245,6 +269,7 @@ export const ConversationRow = memo(function ConversationRow({
   conversation,
   active,
   streaming,
+  needsInput = false,
   unreadCompleted,
   onSelect,
   onArchive,
@@ -256,6 +281,9 @@ export const ConversationRow = memo(function ConversationRow({
   conversation: Conversation;
   active: boolean;
   streaming: boolean;
+  /** Blocked on a permission prompt or question: outranks "working", since
+   *  the chat can't move until the user answers. */
+  needsInput?: boolean;
   unreadCompleted: boolean;
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
@@ -375,22 +403,28 @@ export const ConversationRow = memo(function ConversationRow({
             // row button, so moving onto it closes this details tooltip and
             // opens the archive action's own tooltip without nesting triggers.
             className={cn(
-              // Clear only the absolutely positioned relative-time / unread
-              // indicator (right-2 + w-7). The hover action cluster (⋯ +
-              // archive) is wider than that, but it sits on a gradient scrim
-              // (below) that fades the title tail out underneath it, so the
-              // title gets the full row width while not hovered and the ⋯
-              // never reads as part of the title text.
-              "relative pr-10",
+              // Titles start past the folder header's 16px glyph + gap, so a
+              // row reads as nested under its folder name. Clear only the
+              // absolutely positioned relative-time / unread indicator
+              // (right-2 + w-7); the wider hover cluster (⋯ + archive) sits
+              // over the title's masked tail (TITLE_FADE_CLASS). Written with
+              // the primitive's own `group-has-…:pr-8` variant so
+              // tailwind-merge replaces it instead of the two fighting.
+              "relative pl-[30px] group-has-data-[sidebar=menu-action]/menu-item:pr-9",
+              SIDEBAR_ROW_STATE_CLASS,
+              // Hovering the row's own action buttons leaves the button's
+              // :hover, so mirror the hover tone off the whole item.
               !active &&
-                "group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground",
+                "group-hover/menu-item:bg-[var(--row-hover)] group-hover/menu-item:text-sidebar-accent-foreground",
             )}
           >
-            {!inPinnedGroup && pinned && (
-              <Pin className="size-3.5 shrink-0 text-muted-foreground" />
-            )}
-            {conversation.sourceAutomationId && (
-              <Clock className="size-3.5 shrink-0 text-muted-foreground" />
+            {/* Leading markers live in the indent gutter, so titles in a group
+                share one left edge whether or not a marker is present. */}
+            {((!inPinnedGroup && pinned) ||
+              conversation.sourceAutomationId) && (
+              <span className="absolute left-2 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center text-muted-foreground/70 [&>svg]:!size-3">
+                {conversation.sourceAutomationId ? <Clock /> : <Pin />}
+              </span>
             )}
             {editing ? (
               <input
@@ -416,11 +450,13 @@ export const ConversationRow = memo(function ConversationRow({
                 onBlur={(e) => finishRename(e.currentTarget.value)}
               />
             ) : (
-              <span className="min-w-0 flex-1 truncate">{title}</span>
+              <span className={TITLE_FADE_CLASS}>{title}</span>
             )}
             <span
               className={cn(
-                "fade-layer absolute inset-y-0 right-2 flex min-w-7 shrink-0 items-center justify-center font-mono text-xs tracking-tight tabular-nums text-muted-foreground/70 transition-opacity",
+                // Right-aligned so "5m" and "12h" share one edge; status marks
+                // sit in a fixed 14px box on that same edge.
+                "fade-layer absolute inset-y-0 right-2 flex min-w-7 shrink-0 items-center justify-end text-2xs tabular-nums text-muted-foreground/75 transition-opacity",
                 // A held-modifier hint stays put under the pointer: it's the
                 // thing being looked for, not chrome to clear for the actions.
                 !slotHint &&
@@ -432,16 +468,27 @@ export const ConversationRow = memo(function ConversationRow({
                 <Kbd className="h-[18px] border-border bg-background px-1.5 text-foreground/80 shadow-xs">
                   {slotHint}
                 </Kbd>
+              ) : needsInput ? (
+                <span className="flex size-3.5 items-center justify-center">
+                  <span className="relative flex size-2">
+                    <span className="absolute inset-0 rounded-full bg-[var(--brand)] opacity-60 motion-safe:animate-ping [animation-duration:1.6s]" />
+                    <span className="relative size-2 rounded-full bg-[var(--brand)]" />
+                  </span>
+                  <span className="sr-only">
+                    {t("conversation.needsInput")}
+                  </span>
+                </span>
               ) : streaming ? (
-                <>
+                <span className="flex size-3.5 items-center justify-center">
                   <Spinner className="size-3" />
                   <span className="sr-only">
                     {t("conversation.inProgress")}
                   </span>
-                </>
+                </span>
               ) : unreadCompleted ? (
-                <span className="block size-2 rounded-full bg-primary">
-                  <span className="sr-only">Unread</span>
+                <span className="flex size-3.5 items-center justify-center">
+                  <span className="block size-2 rounded-full bg-primary ring-2 ring-primary/15" />
+                  <span className="sr-only">{t("conversation.unread")}</span>
                 </span>
               ) : (
                 relativeTime
@@ -486,11 +533,18 @@ export const ConversationRow = memo(function ConversationRow({
               >
                 {runtimeLabel(backend)}
               </span>
-              {streaming && (
-                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-background/70">
-                  <span className="size-1.5 animate-pulse rounded-full bg-current" />
-                  {t("conversation.inProgress")}
+              {needsInput ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-background">
+                  <span className="size-1.5 rounded-full bg-[var(--brand)] motion-safe:animate-pulse" />
+                  {t("conversation.needsInput")}
                 </span>
+              ) : (
+                streaming && (
+                  <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-background/70">
+                    <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" />
+                    {t("conversation.inProgress")}
+                  </span>
+                )
               )}
             </div>
             <div className="flex min-w-0 items-center gap-1.5">
@@ -534,19 +588,6 @@ export const ConversationRow = memo(function ConversationRow({
           </div>
         </TooltipContent>
       </Tooltip>
-      {/* Scrim under the hover actions: same accent as the hovered/active row
-          bg, fading leftwards, so a long title disappears into it instead of
-          butting up against the ⋯. Sits between the row button and the action
-          buttons in DOM order so it paints above the title but below the
-          actions. Visibility mirrors the actions' showOnHover conditions
-          (plus dropdown-open, which keeps the actions pinned visible). Keyed
-          off `:has(:focus-visible)`, not `:focus-within`, for the same reason
-          as ROW_ACCENT_CLASS: dismissing the ⋯ menu by mouse returns focus to
-          the trigger, and focus-within would leave this scrim stuck on. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 w-24 rounded-r-md bg-linear-to-l from-sidebar-accent from-55% to-transparent transition-opacity group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 group-has-[[data-state=open]]/menu-item:opacity-100 md:opacity-0"
-      />
       {/* Hover actions, right-aligned over the time slot: [⋯ menu][archive].
           Both are absolutely-positioned siblings of the row button (see the
           archive comment above), spaced flush by the !right offsets. */}
