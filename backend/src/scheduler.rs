@@ -183,6 +183,13 @@ async fn run_and_record(
         }
     }
 
+    // An Owner's schedule: the owner builds the run (prompt from its home,
+    // limits, inbox hand-off) and fires it; we only record the outcome here.
+    if let Some(owner_id) = auto.owner_id.clone() {
+        drop(guard);
+        return fire_owner_schedule(ctx, auto, &owner_id, manual).await;
+    }
+
     // CLI backends (claude-code / codex) fire through the shared CLI-turn
     // dispatcher instead of a pi: mint a plain row (no process, no session
     // file), then dispatch the prompt — history persistence, worktree
@@ -191,7 +198,7 @@ async fn run_and_record(
         return fire_cli(ctx, auto, guard).await;
     }
 
-    let created = create_conversation(ctx, auto).await;
+    let created = spawn_pi_conversation(ctx, &RunSpec::from_automation(auto)).await;
     let ran_at = now_ms();
     match created {
         Ok((conv, pi)) => {
@@ -286,32 +293,14 @@ async fn fire_cli(
     auto: &Automation,
     guard: InFlightGuard,
 ) -> Result<Conversation, String> {
-    let workspace = if auto.workspace_dir.trim().is_empty() {
-        std::fs::create_dir_all(&ctx.default_workspace).map_err(|e| e.to_string())?;
-        ctx.default_workspace.clone()
-    } else {
-        crate::folders::ensure_workspace(&ctx.handle, &auto.workspace_dir)?
-    };
-    let now = now_ms();
-    let conv = Conversation {
-        id: Uuid::new_v4().to_string(),
-        title: run_title(&auto.name),
-        session_file: String::new(),
-        workspace_dir: workspace.to_string_lossy().to_string(),
-        model: auto.model.clone(),
-        created_at: now,
-        updated_at: now,
-        archived_at: None,
-        unread_at: None,
-        source_automation_id: Some(auto.id.clone()),
-        parallel_group_id: None,
-        solution_index: None,
-        review_state: "none".to_string(),
-        backend: auto.backend.clone(),
-        cli_model: auto.cli_model.clone(),
-        cli_effort: auto.cli_effort.clone(),
-        run_state: "idle".to_string(),
-        pinned_at: None,
+    let conv = match cli_conversation_row(ctx, &RunSpec::from_automation(auto)) {
+        Ok(c) => c,
+        Err(e) => {
+            let _ =
+                ctx.store
+                    .record_automation_outcome(&auto.id, now_ms(), None, "error", Some(&e));
+            return Err(e);
+        }
     };
     let dispatched = (|| -> Result<(), String> {
         ctx.store.insert(&conv).map_err(|e| e.to_string())?;
@@ -368,24 +357,91 @@ pub async fn run_now(ctx: &SchedulerCtx, id: &str) -> Result<Conversation, Strin
     run_and_record(ctx, &auto, true, guard).await
 }
 
+/// What a fired run needs to mint its conversation. Built from an automation
+/// or, for owner runs, from the owner's config.
+pub struct RunSpec {
+    pub title: String,
+    /// Empty → the default chat workspace.
+    pub workspace_dir: String,
+    pub model: crate::model::ModelChoice,
+    pub backend: String,
+    pub cli_model: String,
+    pub cli_effort: String,
+    pub source_automation_id: Option<String>,
+}
+
+impl RunSpec {
+    fn from_automation(auto: &Automation) -> Self {
+        Self {
+            title: run_title(&auto.name),
+            workspace_dir: auto.workspace_dir.clone(),
+            model: auto.model.clone(),
+            backend: auto.backend.clone(),
+            cli_model: auto.cli_model.clone(),
+            cli_effort: auto.cli_effort.clone(),
+            source_automation_id: Some(auto.id.clone()),
+        }
+    }
+
+    fn is_cli(&self) -> bool {
+        cetus_bridge::cli_agent::CliBackend::from_id(&self.backend).is_some()
+    }
+}
+
+fn resolve_workspace(ctx: &SchedulerCtx, dir: &str) -> Result<PathBuf, String> {
+    if dir.trim().is_empty() {
+        std::fs::create_dir_all(&ctx.default_workspace).map_err(|e| e.to_string())?;
+        Ok(ctx.default_workspace.clone())
+    } else {
+        crate::folders::ensure_workspace(&ctx.handle, dir)
+    }
+}
+
+/// The row for a CLI-backend run (no process, empty session_file — the first
+/// turn mints the resume token). Not yet inserted.
+fn cli_conversation_row(ctx: &SchedulerCtx, spec: &RunSpec) -> Result<Conversation, String> {
+    let workspace = resolve_workspace(ctx, &spec.workspace_dir)?;
+    let now = now_ms();
+    Ok(Conversation {
+        id: Uuid::new_v4().to_string(),
+        title: spec.title.clone(),
+        session_file: String::new(),
+        workspace_dir: workspace.to_string_lossy().to_string(),
+        model: spec.model.clone(),
+        created_at: now,
+        updated_at: now,
+        archived_at: None,
+        unread_at: None,
+        source_automation_id: spec.source_automation_id.clone(),
+        parallel_group_id: None,
+        solution_index: None,
+        review_state: "none".to_string(),
+        backend: spec.backend.clone(),
+        cli_model: spec.cli_model.clone(),
+        cli_effort: spec.cli_effort.clone(),
+        run_state: "idle".to_string(),
+        pinned_at: None,
+    })
+}
+
 /// Mint a conversation: spawn its pi, open a session, register the pi in the
 /// shared pool, and insert the row. Returns the row and its pi so the caller can
 /// dispatch the prompt separately (off the critical path). Mirrors
 /// `commands::new_conversation`, minus auto-titling — the run is titled after the
 /// automation so its board card is recognizable.
-async fn create_conversation(
+async fn spawn_pi_conversation(
     ctx: &SchedulerCtx,
-    auto: &Automation,
+    spec: &RunSpec,
 ) -> Result<(Conversation, Arc<PiRpc>), String> {
-    let workspace = if auto.workspace_dir.trim().is_empty() {
-        std::fs::create_dir_all(&ctx.default_workspace).map_err(|e| e.to_string())?;
-        ctx.default_workspace.clone()
-    } else {
-        crate::folders::ensure_workspace(&ctx.handle, &auto.workspace_dir)?
-    };
+    let workspace = resolve_workspace(ctx, &spec.workspace_dir)?;
 
     let id = Uuid::new_v4().to_string();
-    let env = secrets::load_env();
+    let mut env = secrets::load_env();
+    if cetus_bridge::remote::parse_remote_workspace(&workspace.to_string_lossy()).is_none() {
+        use host::Manager as _;
+        let state = ctx.handle.state::<crate::AppState>();
+        env.extend(crate::control::agent_env(&state.app_data_dir, &id));
+    }
     let runtime_config = crate::prompts::cetus_runtime_config(None);
     let event_sink = Arc::new(crate::host_bridge::HostEventSink::new(ctx.handle.clone()));
     let task_spawner = Arc::new(crate::host_bridge::HostTaskSpawner);
@@ -406,15 +462,15 @@ async fn create_conversation(
     let now = now_ms();
     let conv = Conversation {
         id: id.clone(),
-        title: run_title(&auto.name),
+        title: spec.title.clone(),
         session_file,
         workspace_dir: workspace.to_string_lossy().to_string(),
-        model: auto.model.clone(),
+        model: spec.model.clone(),
         created_at: now,
         updated_at: now,
         archived_at: None,
         unread_at: None,
-        source_automation_id: Some(auto.id.clone()),
+        source_automation_id: spec.source_automation_id.clone(),
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".to_string(),
@@ -434,6 +490,116 @@ async fn create_conversation(
         return Err(e.to_string());
     }
     Ok((conv, pi))
+}
+
+/// Launch a run with no automation bookkeeping: mint the conversation on the
+/// spec's runtime and start sending `prompt`. Returns once the row exists; the
+/// prompt streams in the background. Used by owner runs.
+pub async fn launch(
+    ctx: &SchedulerCtx,
+    spec: &RunSpec,
+    prompt: &str,
+) -> Result<Conversation, String> {
+    if spec.is_cli() {
+        let conv = cli_conversation_row(ctx, spec)?;
+        ctx.store.insert(&conv).map_err(|e| e.to_string())?;
+        crate::cli_backend::dispatch_turn(&ctx.handle, &conv, prompt, Vec::new())?;
+        return Ok(conv);
+    }
+    let (conv, pi) = spawn_pi_conversation(ctx, spec).await?;
+    let store = ctx.store.clone();
+    let conv_id = conv.id.clone();
+    let model = conv.model.clone();
+    let prompt = prompt.to_string();
+    host::async_runtime::spawn(async move {
+        let sent = async {
+            crate::model_bridge::apply_choice(&pi, &store, &model)
+                .await
+                .map_err(|e| e.to_string())?;
+            pi.send_prompt(&prompt, Vec::new())
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok::<(), String>(())
+        }
+        .await;
+        match sent {
+            Ok(()) => {
+                store.touch(&conv_id, now_ms()).ok();
+            }
+            Err(e) => tracing::warn!("run {conv_id} prompt dispatch failed: {e}"),
+        }
+    });
+    Ok(conv)
+}
+
+/// Fire one of an owner's schedules and record the outcome on the automation.
+/// A one-shot follow-up that collides with another run is pushed back rather
+/// than dropped.
+async fn fire_owner_schedule(
+    ctx: &SchedulerCtx,
+    auto: &Automation,
+    owner_id: &str,
+    manual: bool,
+) -> Result<Conversation, String> {
+    let kind = if auto.run_kind.is_empty() {
+        "work"
+    } else {
+        auto.run_kind.as_str()
+    };
+    let workspace = (!auto.workspace_dir.trim().is_empty()).then(|| auto.workspace_dir.clone());
+    let fired = crate::owner_api::start_run(
+        ctx,
+        owner_id,
+        crate::owner_api::RunRequest {
+            kind: kind.to_string(),
+            note: auto.prompt.clone(),
+            message: String::new(),
+            automation_id: Some(auto.id.clone()),
+            workspace_dir: workspace,
+            enforce_limits: !manual,
+        },
+    )
+    .await;
+    let ran_at = now_ms();
+    let result = match fired {
+        Ok(crate::owner_api::Fired::Started(conv)) => {
+            let _ =
+                ctx.store
+                    .record_automation_outcome(&auto.id, ran_at, Some(&conv.id), "ok", None);
+            Ok(*conv)
+        }
+        Ok(crate::owner_api::Fired::Skipped { reason, retry_at }) => {
+            if let (false, Some(at)) = (auto.schedule.is_recurring(), retry_at) {
+                let _ = ctx
+                    .store
+                    .set_automation_enabled(&auto.id, true, Some(at), ran_at);
+            }
+            let _ = ctx.store.record_automation_outcome(
+                &auto.id,
+                ran_at,
+                None,
+                "skipped",
+                Some(&reason),
+            );
+            Err(reason)
+        }
+        Err(e) => {
+            tracing::warn!("owner schedule {} failed to fire: {e}", auto.id);
+            let _ = ctx
+                .store
+                .record_automation_outcome(&auto.id, ran_at, None, "error", Some(&e));
+            Err(e)
+        }
+    };
+    if let Ok(Some(updated)) = ctx.store.get_automation(&auto.id) {
+        emit(
+            ctx,
+            AppEvent::AutomationUpdated {
+                automation: Box::new(updated),
+            },
+        );
+    }
+    result
 }
 
 fn run_title(name: &str) -> String {

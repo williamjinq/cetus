@@ -115,6 +115,28 @@ fn clip(s: &str, max: usize) -> String {
 /// The notice for one `app-event` payload, if it is worth a push.
 /// `title` resolves a conversation id to its title.
 fn notice(payload: &Value, title: impl Fn(&str) -> String) -> Option<Notice> {
+    // An Owner asked for something (approval, question, blocker, charter).
+    // Tapping opens the run that asked.
+    if payload.get("type").and_then(Value::as_str) == Some("owner_inbox_added") {
+        let item = payload.get("item")?;
+        let conv = item.get("conversationId").and_then(Value::as_str)?;
+        let owner = payload
+            .get("ownerName")
+            .and_then(Value::as_str)
+            .unwrap_or("Owner");
+        let what = item.get("title").and_then(Value::as_str).unwrap_or("");
+        return Some(Notice {
+            kind: Kind::Question,
+            title: owner.to_string(),
+            body: if what.is_empty() {
+                "Needs your input.".to_string()
+            } else {
+                what.to_string()
+            },
+            conversation_id: conv.to_string(),
+            request_id: None,
+        });
+    }
     if payload.get("type").and_then(Value::as_str) != Some("pi_event") {
         return None;
     }
@@ -223,7 +245,8 @@ fn relay_http(relay_ws: &str) -> String {
 pub fn on_app_event(app: &AppHandle, payload: &Value) {
     // Fast path: most events are token deltas.
     let ty = payload.pointer("/event/type").and_then(Value::as_str);
-    if !matches!(ty, Some("cli_control_request" | "agent_end")) {
+    let owner_ask = payload.get("type").and_then(Value::as_str) == Some("owner_inbox_added");
+    if !owner_ask && !matches!(ty, Some("cli_control_request" | "agent_end")) {
         return;
     }
     let state = app.state::<AppState>();

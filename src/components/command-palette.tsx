@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type UIEvent } from "react";
 import {
   Archive,
   BrainCircuit,
@@ -13,7 +13,9 @@ import {
   MessagesSquare,
   Monitor,
   Plus,
+  SearchX,
   Settings,
+  Target,
 } from "lucide-react";
 import {
   Command,
@@ -31,10 +33,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
+import { Spinner } from "@/components/ui/spinner";
 import { useTranslation } from "@/lib/i18n";
 import { workspaceName as shortenWorkspace } from "@/lib/paths";
 import { loadCachedMessages, useChatStore } from "@/lib/chat-store";
-import { shortcutDisplay, useKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { shortcutChips, useKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import {
   buildSnippet,
   extractConversationText,
@@ -110,6 +113,36 @@ function Highlight({ text, ranges }: { text: string; ranges: MatchRange[] }) {
   return <>{nodes}</>;
 }
 
+// Keyboard cursor: flat --accent is ~6% ink on the popover and nearly
+// invisible in light mode, so the selected row gets a stronger fill plus an
+// inset hairline (and its icon steps up to full ink).
+const ITEM =
+  "rounded-lg px-2.5 py-2 data-[selected=true]:bg-foreground/[0.07] data-[selected=true]:text-foreground data-[selected=true]:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--foreground)_10%,transparent)] dark:data-[selected=true]:bg-foreground/[0.10] data-[selected=true]:[&_svg]:text-foreground";
+
+// One keycap style for row hints and the footer legend.
+const KEYCAP =
+  "h-5 min-w-5 justify-center rounded-[5px] border-0 bg-foreground/[0.07] px-1 text-[11px] text-muted-foreground";
+
+/** A shortcut rendered as one keycap per key (⌘ ⇧ N), right-aligned. */
+function ShortcutKeys({ accelerator }: { accelerator: string }) {
+  const chips = shortcutChips(accelerator);
+  if (!chips.length) return null;
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-0.5">
+      {chips.map((c, i) => (
+        <Kbd key={i} className={KEYCAP}>
+          {c}
+        </Kbd>
+      ))}
+    </span>
+  );
+}
+
+/** Leading icon cell for two-line rows: centred on the first text line. */
+function RowIcon({ children }: { children: React.ReactNode }) {
+  return <span className="flex h-5 shrink-0 items-center">{children}</span>;
+}
+
 /** Every token must be a substring of the haystack (AND semantics). */
 function commandMatches(haystack: string, tokens: string[]): boolean {
   if (!tokens.length) return true;
@@ -154,6 +187,13 @@ export function CommandPalette({
   const [archivedHits, setArchivedHits] = useState<ConversationSearchHit[]>([]);
   // Screen-context (OCR) hits for the current query — searched on demand.
   const [screenHits, setScreenHits] = useState<Screenshot[]>([]);
+  // Fade the list's top edge once it has scrolled, so rows slide under the
+  // input instead of being cut by a hard line.
+  const [scrolled, setScrolled] = useState(false);
+  const onListScroll = (e: UIEvent<HTMLDivElement>) => {
+    const next = e.currentTarget.scrollTop > 0;
+    if (next !== scrolled) setScrolled(next);
+  };
 
   // Build the content index on open. The palette is lazy-mounted (page.tsx
   // renders it only while open), so this runs once per invocation. Prefer the
@@ -231,12 +271,13 @@ export function CommandPalette({
 
   const actions = useMemo(
     () => [
-      { id: "new", label: t("action.newTask.label"), keywords: t("action.newTask.keywords"), shortcut: shortcutDisplay(shortcuts.newChat), icon: Plus, run: onNewTask },
+      { id: "new", label: t("action.newTask.label"), keywords: t("action.newTask.keywords"), shortcut: shortcuts.newChat, icon: Plus, run: onNewTask },
       { id: "chats", label: t("action.switchChats.label"), keywords: t("action.switchChats.keywords"), icon: MessageSquare, run: () => onViewChange("chat") },
       { id: "board", label: t("action.switchBoard.label"), keywords: t("action.switchBoard.keywords"), icon: LayoutGrid, run: () => onViewChange("board") },
       { id: "threads", label: t("action.switchThreads.label"), keywords: t("action.switchThreads.keywords"), icon: MessagesSquare, run: () => onViewChange("threads") },
-      { id: "automations", label: t("action.switchAutomations.label"), keywords: t("action.switchAutomations.keywords"), shortcut: shortcutDisplay(shortcuts.openAutomations), icon: Clock, run: () => onViewChange("automations") },
-      { id: "settings", label: t("action.openSettings.label"), keywords: t("action.openSettings.keywords"), shortcut: shortcutDisplay(shortcuts.openSettings), icon: Settings, run: onOpenSettings },
+      { id: "automations", label: t("action.switchAutomations.label"), keywords: t("action.switchAutomations.keywords"), shortcut: shortcuts.openAutomations, icon: Clock, run: () => onViewChange("automations") },
+      { id: "owners", label: t("action.switchOwners.label"), keywords: t("action.switchOwners.keywords"), shortcut: "", icon: Target, run: () => onViewChange("owners") },
+      { id: "settings", label: t("action.openSettings.label"), keywords: t("action.openSettings.keywords"), shortcut: shortcuts.openSettings, icon: Settings, run: onOpenSettings },
       { id: "screen-history", label: t("action.screenHistory.label"), keywords: t("action.screenHistory.keywords"), shortcut: "", icon: Monitor, run: () => onOpenScreenHistory() },
     ],
     [t, shortcuts, onNewTask, onOpenSettings, onOpenScreenHistory, onViewChange],
@@ -324,42 +365,66 @@ export function CommandPalette({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Frosted surface: one backdrop-filter on a single fixed overlay is
+          cheap and keeps the content behind faintly legible. Opaque when blur
+          is unsupported or the user prefers reduced transparency. */}
       <DialogContent
         showCloseButton={false}
-        className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 shadow-2xl sm:max-w-[40rem]"
+        className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-2xl bg-popover/80 p-0 glass-backdrop supports-[not(backdrop-filter:blur(1px))]:bg-popover sm:max-w-[40rem] [@media(prefers-reduced-transparency:reduce)]:bg-popover"
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{t("srTitle")}</DialogTitle>
           <DialogDescription>{t("srDescription")}</DialogDescription>
         </DialogHeader>
 
-        <Command shouldFilter={false} loop>
+        <Command shouldFilter={false} loop className="rounded-none bg-transparent">
           <CommandInput
             value={query}
             onValueChange={setQuery}
             placeholder={t("searchPlaceholder")}
           />
-          <CommandList>
+          {/* Height follows cmdk's measured --cmdk-list-height so filtering
+              glides instead of snapping; padding lives on the sizer so the
+              measurement includes it. */}
+          <CommandList
+            onScroll={onListScroll}
+            data-scrolled={scrolled || undefined}
+            className="h-[min(var(--cmdk-list-height),60vh,26rem)] max-h-none p-0 transition-[height] duration-150 ease-out [scrollbar-gutter:stable] motion-reduce:transition-none data-[scrolled]:[mask-image:linear-gradient(to_bottom,transparent,black_12px)] [&_[cmdk-list-sizer]]:flow-root [&_[cmdk-list-sizer]]:p-2"
+          >
             {total === 0 ? (
-              <div className="px-3 py-12 text-center text-sm text-muted-foreground">
-                {q && indexing ? (
-                  t("searching")
-                ) : q ? (
-                  t("noResultsFor", { query: q })
-                ) : (
-                  t("noResults")
-                )}
-              </div>
+              q && indexing ? (
+                <div
+                  role="status"
+                  className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"
+                >
+                  <Spinner className="size-3.5" />
+                  {t("searching")}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-2 py-12 text-center">
+                  <SearchX className="size-5 text-muted-foreground/60" aria-hidden />
+                  <p className="text-sm text-muted-foreground">
+                    {q ? t("noResultsFor", { query: q }) : t("noResults")}
+                  </p>
+                </div>
+              )
             ) : (
               <>
                 {convResults.length > 0 && (
                   <CommandGroup
                     heading={
-                      q
-                        ? indexing
-                          ? t("group.conversationsIndexing")
-                          : t("group.conversationsCount", { count: convResults.length })
-                        : t("group.recent")
+                      q ? (
+                        indexing ? (
+                          <span className="flex items-center gap-1.5">
+                            <Spinner className="size-3" />
+                            {t("group.conversationsIndexing")}
+                          </span>
+                        ) : (
+                          t("group.conversationsCount", { count: convResults.length })
+                        )
+                      ) : (
+                        t("group.recent")
+                      )
                     }
                   >
                     {convResults.map(({ conv, titleRanges, snippet }) => (
@@ -367,9 +432,11 @@ export function CommandPalette({
                         key={conv.id}
                         value={`conv-${conv.id}`}
                         onSelect={() => onSelectConversation(conv.id)}
-                        className="items-start"
+                        className={`${ITEM} items-start`}
                       >
-                        <MessageSquare className="mt-0.5 size-4" />
+                        <RowIcon>
+                          <MessageSquare className="size-4" />
+                        </RowIcon>
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <div className="flex items-center gap-2">
                             <span className="min-w-0 flex-1 truncate font-medium">
@@ -381,7 +448,7 @@ export function CommandPalette({
                                 aria-hidden
                               />
                             )}
-                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70">
+                            <span className="min-w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground/70">
                               {formatRelativeTime(conv.updatedAt)}
                             </span>
                           </div>
@@ -409,15 +476,17 @@ export function CommandPalette({
                         key={`archived-${conv.id}`}
                         value={`archived-${conv.id}`}
                         onSelect={() => onSelectArchivedConversation(conv)}
-                        className="items-start"
+                        className={`${ITEM} items-start`}
                       >
-                        <Archive className="mt-0.5 size-4 opacity-70" />
+                        <RowIcon>
+                          <Archive className="size-4 opacity-70" />
+                        </RowIcon>
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <div className="flex items-center gap-2">
                             <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">
                               <Highlight text={conv.title || t("untitled")} ranges={titleRanges} />
                             </span>
-                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70">
+                            <span className="min-w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground/70">
                               {formatRelativeTime(conv.archivedAt ?? conv.updatedAt)}
                             </span>
                           </div>
@@ -447,10 +516,15 @@ export function CommandPalette({
                 {shownActions.length > 0 && (
                   <CommandGroup heading={t("group.actions")}>
                     {shownActions.map((a) => (
-                      <CommandItem key={a.id} value={`action-${a.id}`} onSelect={a.run}>
+                      <CommandItem
+                        key={a.id}
+                        value={`action-${a.id}`}
+                        onSelect={a.run}
+                        className={ITEM}
+                      >
                         <a.icon className="size-4" />
                         <span className="flex-1 truncate">{a.label}</span>
-                        {a.shortcut && <Kbd>{a.shortcut}</Kbd>}
+                        {a.shortcut && <ShortcutKeys accelerator={a.shortcut} />}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -465,10 +539,13 @@ export function CommandPalette({
                           key={level}
                           value={`reason-${level}`}
                           onSelect={() => onModelChange({ ...modelChoice, reasoning: level })}
+                          className={ITEM}
                         >
                           <Icon className="size-4" />
-                          <span className="truncate">{t(labelKey)}</span>
-                          <span className="truncate text-xs text-muted-foreground/70">{t(hintKey)}</span>
+                          <span className="shrink-0 truncate">{t(labelKey)}</span>
+                          <span className="max-w-[45%] truncate text-xs text-muted-foreground/70">
+                            {t(hintKey)}
+                          </span>
                           {current && <Check className="ml-auto size-3.5 opacity-70" />}
                         </CommandItem>
                       );
@@ -492,7 +569,7 @@ export function CommandPalette({
                           key={`screen-${s.id}`}
                           value={`screen-${s.id}`}
                           onSelect={() => onOpenScreenHistory(q, s)}
-                          className="items-start"
+                          className={`${ITEM} items-start`}
                         >
                           {s.thumbPath || s.filePath ? (
                             <img
@@ -511,7 +588,7 @@ export function CommandPalette({
                               <span className="min-w-0 flex-1 truncate font-medium">
                                 {s.appName || t("screenFallback")}
                               </span>
-                              <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70">
+                              <span className="min-w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground/70">
                                 {formatRelativeTime(s.ts)}
                               </span>
                             </div>
@@ -529,22 +606,22 @@ export function CommandPalette({
             )}
           </CommandList>
 
-          <div className="flex items-center justify-between border-t border-border/60 px-3 py-2 text-xs text-muted-foreground">
-            <span className="text-xs font-semibold text-foreground/80">cetus</span>
+          <div className="flex items-center justify-between border-t border-foreground/[0.07] bg-foreground/[0.025] px-4 py-2.5 text-xs text-muted-foreground">
+            <span className="font-serif-display text-[13px] text-foreground/70">cetus</span>
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1">
-                <Kbd>↑</Kbd>
-                <Kbd>↓</Kbd>
+                <Kbd className={KEYCAP}>↑</Kbd>
+                <Kbd className={KEYCAP}>↓</Kbd>
                 <span className="ml-0.5">{t("footer.navigate")}</span>
               </span>
               <span className="flex items-center gap-1">
-                <Kbd>
-                  <CornerDownLeft className="size-2.5" />
+                <Kbd className={KEYCAP}>
+                  <CornerDownLeft className="size-3" />
                 </Kbd>
                 <span className="ml-0.5">{t("footer.open")}</span>
               </span>
               <span className="flex items-center gap-1">
-                <Kbd>esc</Kbd>
+                <Kbd className={KEYCAP}>esc</Kbd>
                 <span className="ml-0.5">{t("footer.close")}</span>
               </span>
             </div>

@@ -51,6 +51,15 @@ pub struct Automation {
     /// Reasoning-effort override for CLI backends; empty → the CLI's default.
     #[serde(default)]
     pub cli_effort: String,
+    /// Set when this automation is one of an Owner's schedules (see
+    /// `owner.rs`). Firing then builds the owner's run prompt instead of
+    /// sending `prompt` verbatim (`prompt` becomes the slot's task note).
+    #[serde(default)]
+    pub owner_id: Option<String>,
+    /// Owner run kind for owner schedules ("work" | "review" | "followup");
+    /// empty for plain automations.
+    #[serde(default)]
+    pub run_kind: String,
 }
 
 /// How often an automation fires. Tagged union shared verbatim with the
@@ -175,6 +184,12 @@ pub struct AutomationInput {
     pub cli_model: String,
     #[serde(default)]
     pub cli_effort: String,
+    /// Owner tag. Only `owner_api` sets it; a plain update (dialog, `cetus
+    /// cron edit`) that omits it keeps the stored value.
+    #[serde(default)]
+    pub owner_id: Option<String>,
+    #[serde(default)]
+    pub run_kind: Option<String>,
 }
 
 fn default_true() -> bool {

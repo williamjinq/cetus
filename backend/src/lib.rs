@@ -45,6 +45,8 @@ mod model;
 mod model_bridge;
 mod notify;
 mod ocr;
+mod owner;
+mod owner_api;
 #[cfg(target_os = "macos")]
 mod panel;
 mod prompts;
@@ -344,6 +346,26 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         commands::delete_automation,
         commands::set_automation_enabled,
         commands::run_automation_now,
+        commands::list_owners,
+        commands::get_owner,
+        commands::create_owner,
+        commands::update_owner,
+        commands::delete_owner,
+        commands::set_owner_paused,
+        commands::link_owner_workspace,
+        commands::unlink_owner_workspace,
+        commands::run_owner_now,
+        commands::message_owner,
+        commands::list_owner_runs,
+        commands::owner_metrics,
+        commands::list_owner_schedules,
+        commands::add_owner_schedule,
+        commands::edit_owner_schedule,
+        commands::remove_owner_schedule,
+        commands::list_owner_inbox,
+        commands::resolve_owner_inbox,
+        commands::read_owner_file,
+        commands::write_owner_file,
         commands::get_capture_settings,
         commands::set_capture_settings,
         commands::capture_stats,
@@ -599,6 +621,8 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     // and edit automations through the running app instead of poking
     // the sqlite file. See `control.rs`.
     control::install_cli_shim(&app.state::<AppState>().app_data_dir);
+    // The Owner manual every owner run reads first (see owner.rs).
+    owner::install_manual(&app.state::<AppState>().app_data_dir);
     control::start(app.handle().clone());
 
     // DEV-ONLY external eval bridge (M4). Compiled out of release; the

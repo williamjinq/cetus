@@ -435,3 +435,204 @@ fn usage_daily_accumulates_and_rolls_up_today_and_week() {
     assert_eq!(rollup.top_models[0].model, "gpt-4.1");
     let _ = std::fs::remove_file(path);
 }
+
+fn sample_owner(id: &str, home: &str) -> crate::owner::Owner {
+    crate::owner::Owner {
+        id: id.into(),
+        name: "SEO Growth".into(),
+        goal: "Grow organic clicks".into(),
+        home_dir: home.into(),
+        status: "onboarding".into(),
+        autonomy: "ask".into(),
+        max_runs_per_day: 6,
+        model: Default::default(),
+        backend: "pi".into(),
+        cli_model: String::new(),
+        cli_effort: String::new(),
+        created_at: 1,
+        updated_at: 1,
+        activated_at: None,
+        last_run_at: None,
+        last_conversation_id: None,
+        run_count: 0,
+        stall_count: 0,
+        last_report: None,
+    }
+}
+
+#[test]
+fn owners_round_trip_runs_inbox_and_scoping() {
+    use crate::owner::{OwnerInboxItem, OwnerReport, OwnerRun, OwnerWorkspace};
+    let (store, path) = temp_store();
+    store
+        .insert_owner(&sample_owner("own_a", "/tmp/owner-a/"))
+        .unwrap();
+    store
+        .insert_owner(&sample_owner("own_b", "/tmp/owner-b"))
+        .unwrap();
+
+    // Home lookup tolerates a trailing slash either side.
+    assert!(store.is_owner_home("/tmp/owner-a"));
+    assert!(store.is_owner_home("/tmp/owner-b/"));
+    assert!(!store.is_owner_home("/tmp"));
+
+    // Workspaces upsert by (owner, dir).
+    let w = OwnerWorkspace {
+        dir: "/repo/site".into(),
+        role: "main".into(),
+    };
+    store.upsert_owner_workspace("own_a", &w, 1).unwrap();
+    store
+        .upsert_owner_workspace(
+            "own_a",
+            &OwnerWorkspace {
+                role: "main site".into(),
+                ..w.clone()
+            },
+            2,
+        )
+        .unwrap();
+    let ws = store.list_owner_workspaces("own_a").unwrap();
+    assert_eq!(ws.len(), 1);
+    assert_eq!(ws[0].role, "main site");
+
+    // A run maps its conversation to its owner — the basis of CLI scoping.
+    store
+        .insert_owner_run(&OwnerRun {
+            conversation_id: "conv-1".into(),
+            owner_id: "own_a".into(),
+            kind: "work".into(),
+            automation_id: None,
+            started_at: 100,
+            report: None,
+            title: None,
+        })
+        .unwrap();
+    assert_eq!(
+        crate::owner_api::resolve_caller(&store, "conv-1", None).unwrap(),
+        "own_a"
+    );
+    assert!(crate::owner_api::resolve_caller(&store, "conv-1", Some("own_b")).is_err());
+    assert_eq!(
+        crate::owner_api::resolve_caller(&store, "", Some("own_b")).unwrap(),
+        "own_b"
+    );
+    assert!(crate::owner_api::resolve_caller(&store, "", None).is_err());
+    assert_eq!(store.count_owner_runs_since("own_a", 50).unwrap(), 1);
+    assert_eq!(store.count_owner_runs_since("own_a", 150).unwrap(), 0);
+
+    // Inbox: open → resolved → delivered exactly once.
+    let item = OwnerInboxItem {
+        id: "inb_1".into(),
+        owner_id: "own_a".into(),
+        kind: "approval".into(),
+        title: "Merge PR".into(),
+        body: String::new(),
+        payload: Some(json!({"x": 1})),
+        status: "open".into(),
+        response: None,
+        conversation_id: Some("conv-1".into()),
+        created_at: 10,
+        resolved_at: None,
+        delivered_at: None,
+    };
+    store.insert_owner_inbox(&item).unwrap();
+    assert_eq!(store.count_open_owner_inbox("own_a").unwrap(), 1);
+    assert!(store.undelivered_owner_inbox("own_a").unwrap().is_empty());
+    assert_eq!(
+        store
+            .resolve_owner_inbox("inb_1", "approved", Some("go"), 20)
+            .unwrap(),
+        1
+    );
+    // Resolving twice is a no-op.
+    assert_eq!(
+        store
+            .resolve_owner_inbox("inb_1", "rejected", None, 21)
+            .unwrap(),
+        0
+    );
+    let pending = store.undelivered_owner_inbox("own_a").unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].response.as_deref(), Some("go"));
+    assert_eq!(pending[0].payload, Some(json!({"x": 1})));
+    store
+        .mark_owner_inbox_delivered(&["inb_1".to_string()], 30)
+        .unwrap();
+    assert!(store.undelivered_owner_inbox("own_a").unwrap().is_empty());
+
+    // Reports drive the stall counter.
+    let mut r = OwnerReport {
+        summary: "nothing moved".into(),
+        progressed: false,
+        ..Default::default()
+    };
+    store.set_owner_report("own_a", &r, 40).unwrap();
+    store.set_owner_report("own_a", &r, 41).unwrap();
+    assert_eq!(store.get_owner("own_a").unwrap().unwrap().stall_count, 2);
+    r.progressed = true;
+    store.set_owner_report("own_a", &r, 42).unwrap();
+    store.set_owner_run_report("conv-1", &r).unwrap();
+    let o = store.get_owner("own_a").unwrap().unwrap();
+    assert_eq!(o.stall_count, 0);
+    assert_eq!(o.last_report.unwrap().summary, "nothing moved");
+    assert!(store.list_owner_runs("own_a", 10).unwrap()[0]
+        .report
+        .is_some());
+
+    // Status: activated_at is set once and kept.
+    store
+        .set_owner_status("own_a", "active", Some(50), 50)
+        .unwrap();
+    store
+        .set_owner_status("own_a", "paused", Some(60), 60)
+        .unwrap();
+    let o = store.get_owner("own_a").unwrap().unwrap();
+    assert_eq!(o.status, "paused");
+    assert_eq!(o.activated_at, Some(50));
+
+    // Owner tag on automations round-trips and filters.
+    let mut a = crate::automation::Automation {
+        id: "auto-1".into(),
+        name: "Daily work".into(),
+        prompt: "note".into(),
+        workspace_dir: "/tmp/owner-a".into(),
+        model: Default::default(),
+        schedule: crate::automation::AutomationSchedule::Daily {
+            time: "09:00".into(),
+            weekdays: vec![],
+        },
+        enabled: true,
+        created_at: 1,
+        updated_at: 1,
+        next_run_at: Some(5),
+        last_run_at: None,
+        last_conversation_id: None,
+        last_status: None,
+        last_error: None,
+        run_count: 0,
+        backend: "pi".into(),
+        cli_model: String::new(),
+        cli_effort: String::new(),
+        owner_id: Some("own_a".into()),
+        run_kind: "work".into(),
+    };
+    store.insert_automation(&a).unwrap();
+    a.id = "auto-2".into();
+    a.owner_id = None;
+    a.run_kind = String::new();
+    store.insert_automation(&a).unwrap();
+    let mine = store.list_owner_automations("own_a").unwrap();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0].run_kind, "work");
+    assert_eq!(
+        store.get_automation("auto-2").unwrap().unwrap().owner_id,
+        None
+    );
+
+    store.delete_owner("own_a").unwrap();
+    assert!(store.get_owner("own_a").unwrap().is_none());
+    assert!(store.list_owner_workspaces("own_a").unwrap().is_empty());
+    assert!(store.list_owner_runs("own_a", 10).unwrap().is_empty());
+    std::fs::remove_file(path).ok();
+}

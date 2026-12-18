@@ -9,6 +9,7 @@ mod ambient;
 mod automations;
 mod conversations;
 mod messages;
+mod owners;
 mod screenshots;
 mod search;
 #[cfg(test)]
@@ -478,6 +479,11 @@ impl Store {
         // Why a frame was kept ("commit" / "switch" / "typing" / "interval").
         // Additive — pre-event-driven frames stay NULL.
         ensure_column(&conn, "screenshots", "trigger", "TEXT")?;
+        // Owners (see owner.rs): their own tables, plus the tag that marks an
+        // automation as one of an owner's schedules. Additive.
+        conn.execute_batch(owners::OWNERS_SQL)?;
+        ensure_column(&conn, "automations", "owner_id", "TEXT")?;
+        ensure_column(&conn, "automations", "run_kind", "TEXT NOT NULL DEFAULT ''")?;
         conn.execute(&format!("PRAGMA user_version = {SCHEMA_VERSION}"), [])?;
         // Open the dedicated read connection after the schema exists. Same file,
         // same WAL pragmas; it never writes, so it can read concurrently with the
@@ -556,7 +562,8 @@ fn row_to_ax_context(r: &rusqlite::Row<'_>) -> rusqlite::Result<AxContextEntry> 
 
 const AUTOMATION_COLS: &str = "id, name, prompt, workspace_dir, ds_model, reasoning, \
     schedule_json, enabled, created_at, updated_at, next_run_at, last_run_at, \
-    last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort";
+    last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort, \
+    owner_id, run_kind";
 
 fn row_to_automation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
     let model_str: String = r.get(4)?;
@@ -589,6 +596,8 @@ fn row_to_automation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
         backend: r.get(16)?,
         cli_model: r.get(17)?,
         cli_effort: r.get(18)?,
+        owner_id: r.get(19)?,
+        run_kind: r.get(20)?,
     })
 }
 

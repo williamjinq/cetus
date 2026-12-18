@@ -49,11 +49,26 @@ if (!(await up())) {
   }
 }
 
+// Launched from an agent running inside Cetus, the shell carries that app's
+// session env. CETUS_SOCK in particular is honored as a socket override, so
+// inheriting it would make this dev instance bind the release app's control
+// socket. Drop the per-session variables so the dev app uses its own.
+const env = { ...process.env, CETUS_DEV_URL: devUrl };
+for (const key of [
+  "CETUS_SOCK",
+  "CETUS_CONVERSATION_ID",
+  "CETUS_ARTIFACTS_DIR",
+  "CETUS_COORDINATOR",
+  "CETUS_COORDINATOR_INSTRUCTIONS",
+]) {
+  delete env[key];
+}
+
 const electron = path.join(root, "node_modules", ".bin", "electron");
 const app = spawn(electron, ["."], {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, CETUS_DEV_URL: devUrl },
+  env,
 });
 app.on("exit", (code) => {
   next?.kill("SIGTERM");

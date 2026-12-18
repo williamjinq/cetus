@@ -31,10 +31,14 @@ pub enum AppEvent {
     /// A conversation was permanently deleted out-of-band (e.g. by the
     /// auto-delete sweep over archived chats). The frontend drops it from
     /// every list it holds.
-    ConversationDeleted { id: String },
+    ConversationDeleted {
+        id: String,
+    },
     /// A chat was read elsewhere (on the phone). The frontend clears its
     /// in-memory unread dot.
-    ConversationRead { id: String },
+    ConversationRead {
+        id: String,
+    },
     /// An automation's state advanced (scheduled next-run computed, enabled
     /// toggled, run recorded). The frontend merges `automation` into its list.
     AutomationUpdated {
@@ -42,12 +46,40 @@ pub enum AppEvent {
     },
     /// An automation was deleted out-of-band (e.g. via the control socket).
     /// The frontend drops it from its list.
-    AutomationDeleted { id: String },
+    AutomationDeleted {
+        id: String,
+    },
     /// An automation fired and minted a conversation. The frontend merges the
     /// updated automation and adds the fresh conversation to its lists.
     AutomationFired {
         automation: Box<crate::automation::Automation>,
         conversation: crate::store::Conversation,
+    },
+    /// An owner changed (created, edited, status, run recorded, report filed).
+    OwnerUpdated {
+        owner: Box<crate::owner::OwnerView>,
+    },
+    OwnerDeleted {
+        id: String,
+    },
+    /// An inbox item changed (resolved, delivered).
+    OwnerInboxUpdated {
+        item: crate::owner::OwnerInboxItem,
+    },
+    /// An owner filed a new inbox item. Separate from the update so desktop
+    /// notifications and phone pushes fire once, on arrival.
+    OwnerInboxAdded {
+        item: crate::owner::OwnerInboxItem,
+        #[serde(rename = "ownerName")]
+        owner_name: String,
+    },
+    /// An owner run minted a conversation and its prompt is being sent. The
+    /// frontend adds the conversation and seeds the prompt bubble.
+    OwnerRunStarted {
+        #[serde(rename = "ownerId")]
+        owner_id: String,
+        conversation: crate::store::Conversation,
+        prompt: String,
     },
     /// Desktop sidebar workspaces changed. Remote surfaces refresh their
     /// folder list when they see this.

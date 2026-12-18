@@ -246,7 +246,8 @@ export function useHomeState({
         v === "chat" ||
         v === "threads" ||
         v === "board" ||
-        v === "automations"
+        v === "automations" ||
+        v === "owners"
       )
         return v;
     } catch {}

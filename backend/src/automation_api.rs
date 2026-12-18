@@ -63,6 +63,8 @@ pub fn create(handle: &AppHandle, input: AutomationInput) -> Result<Automation, 
         backend: input.backend,
         cli_model: input.cli_model,
         cli_effort: input.cli_effort,
+        owner_id: input.owner_id.filter(|o| !o.is_empty()),
+        run_kind: input.run_kind.unwrap_or_default(),
     };
     state
         .store
@@ -112,6 +114,9 @@ pub fn update(handle: &AppHandle, id: &str, input: AutomationInput) -> Result<Au
         backend: input.backend,
         cli_model: input.cli_model,
         cli_effort: input.cli_effort,
+        // Owner tag is sticky: an edit that doesn't mention it keeps it.
+        owner_id: input.owner_id.or(existing.owner_id),
+        run_kind: input.run_kind.unwrap_or(existing.run_kind),
     };
     state
         .store

@@ -371,12 +371,21 @@ impl AppState {
         let workspace = crate::folders::ensure_workspace(&self.handle, &conv.workspace_dir)
             .map_err(anyhow::Error::msg)?;
         let mut env = secrets::load_env();
-        env.push((
-            "CETUS_ARTIFACTS_DIR".into(),
-            crate::cli_backend::artifacts_dir(&self.app_data_dir, conv_id)
-                .to_string_lossy()
-                .into_owned(),
-        ));
+        // The `cetus` CLI (socket, PATH shim, caller id, artifact dir) so pi's
+        // bash can reach the app the same way CLI runtimes do — owner runs
+        // depend on `cetus owner …`.
+        // Local only: a remote workspace's env is replayed on the remote host,
+        // where this Mac's PATH and socket mean nothing.
+        if cetus_bridge::remote::parse_remote_workspace(&conv.workspace_dir).is_none() {
+            env.extend(crate::control::agent_env(&self.app_data_dir, conv_id));
+        } else {
+            env.push((
+                "CETUS_ARTIFACTS_DIR".into(),
+                crate::cli_backend::artifacts_dir(&self.app_data_dir, conv_id)
+                    .to_string_lossy()
+                    .into_owned(),
+            ));
+        }
         // Custom DeepSeek endpoint (proxy / self-host / region). The
         // deepseek-endpoint extension reads this and overrides the provider's
         // baseUrl; absent → pi uses the stock api.deepseek.com.

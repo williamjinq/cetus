@@ -2401,6 +2401,8 @@ mod tests {
             backend: "pi".into(),
             cli_model: String::new(),
             cli_effort: String::new(),
+            owner_id: None,
+            run_kind: String::new(),
         }
     }
 

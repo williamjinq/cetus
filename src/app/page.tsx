@@ -846,7 +846,8 @@ export default function Home() {
   modeRef.current = mode;
   const onSidebarWorkspaceFilter = useCallback(
     (dir: string | null) => {
-      if (viewRef.current === "automations") setView(modeRef.current);
+      if (viewRef.current === "automations" || viewRef.current === "owners")
+        setView(modeRef.current);
       if (modeRef.current === "threads") openWorkspaceFeed(dir ?? undefined);
       else setBoardWorkspaceFilter(dir);
     },

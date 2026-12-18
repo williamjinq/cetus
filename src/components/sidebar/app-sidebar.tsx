@@ -21,7 +21,9 @@ import {
   PlusCircle,
   RefreshCw,
   Settings as SettingsIcon,
+  Target,
 } from "lucide-react";
+import { useOpenOwnerInboxCount, useOwnersBootstrap } from "@/lib/owners-store";
 import {
   Sidebar,
   SidebarContent,
@@ -68,6 +70,7 @@ import { workspaceName } from "@/lib/paths";
 import { useConversationAutoSort } from "@/lib/conversation-order";
 import type { Conversation } from "@/lib/types";
 import { useSidebarWidth, SidebarResizeHandle } from "./sidebar-width";
+import { SIDEBAR_ROW_STATE_CLASS } from "./conversation-row";
 import {
   groupByWorkspace,
   PINNED_GROUP_DIR,
@@ -163,7 +166,9 @@ export const AppSidebar = memo(function AppSidebar({
   const shortcuts = useKeyboardShortcuts();
   // The list keeps the mode's shape under Automations, but nothing in it is
   // the page being shown, so no row reads as selected.
-  const onAutomations = view === "automations";
+  const onAutomations = view === "automations" || view === "owners";
+  useOwnersBootstrap();
+  const ownerInbox = useOpenOwnerInboxCount();
   const shortcutLabels = useMemo(
     () => ({
       newChat: shortcutDisplay(shortcuts.newChat),
@@ -352,46 +357,57 @@ export const AppSidebar = memo(function AppSidebar({
         // every repaint (and it compounded with a long conversation list into
         // scroll jank).
         "bg-sidebar",
-        // The sidebar sits one notch under the UI text (13px at the default
-        // size) so it doesn't outweigh the chat body: everything in here that
-        // reads text-sm resolves to text-md instead, still following the
-        // "Interface font size" setting. Portaled menus can't inherit this, so
-        // sidebar menus opt in with DropdownMenuContent size="sm".
-        "[--text-sm:var(--text-md)] [--text-sm--line-height:var(--text-md--line-height)]",
         // The row archive action is a shared primitive that ships a 20px box +
         // 16px glyph; trim it a notch so the hover cluster stays lighter than
         // the row's own leading icon. Scoped to this sidebar.
         "[&_[data-slot=sidebar-menu-action]]:w-4! [&_[data-slot=sidebar-menu-action]_svg]:size-3.5!",
+        // Row state tones (SIDEBAR_ROW_STATE_CLASS): hover is a faint ink
+        // wash; selected is a raised card in light mode and a firmer wash in
+        // dark mode, so the open chat and the hovered one never look alike.
+        "[--row-hover:color-mix(in_oklab,var(--ink)_5%,var(--sidebar))] [--row-active:var(--background)]",
+        "dark:[--row-hover:color-mix(in_oklab,var(--ink)_7%,var(--sidebar))] dark:[--row-active:color-mix(in_oklab,var(--ink)_12%,var(--sidebar))]",
+        // Keyboard focus rings sit inside rows and headers: an outset ring
+        // spills under the neighbouring row (they're 1px apart) and gets cut
+        // by the scroll container at the list's ends.
+        "[&_[data-slot=sidebar-menu-button]:focus-visible]:ring-inset [&_[data-slot=sidebar-menu-button]:focus-visible]:ring-[1.5px] [&_[data-slot=sidebar-menu-button]:focus-visible]:ring-sidebar-ring/70",
+        "[&_[data-slot=sidebar-group-label]:focus-visible]:ring-inset [&_[data-slot=sidebar-group-label]:focus-visible]:ring-[1.5px] [&_[data-slot=sidebar-group-label]:focus-visible]:ring-sidebar-ring/70",
       )}
     >
       {/* Three bands, Paseo-style: navigation on top, sessions in the middle,
           utilities pinned at the bottom — hairlines keep them apart. */}
-      <SidebarHeader className="gap-2 border-b border-sidebar-border">
+      <SidebarHeader className="gap-1 border-b border-sidebar-border/70 pb-2">
         {/* Clears the macOS traffic lights (overlay title bar) and doubles as a
             window drag handle, since there's no native title bar to grab. */}
         <div data-drag-region className="h-6 w-full shrink-0" />
+        {/* Brand, Automations and New chat/task share one menu so all four
+            rows sit at the same spacing, icon size and type. Automations is
+            its own page (scheduled prompts), not a layout of the
+            conversations: it swaps the main area and leaves the mode — and so
+            the list below — alone. New chat/task follows as an action; Threads
+            has none, its feed's composer is where threads start. */}
         <SidebarMenu>
           <SidebarMenuItem>
             {/* Not a destination — it's just the brand mark, so render it as a
                 plain row (no hover/active state, no pointer cursor). */}
             <SidebarMenuButton
               asChild
-              className="data-[slot=sidebar-menu-button]:gap-1! data-[slot=sidebar-menu-button]:p-1.5! cursor-default text-sidebar-accent-foreground hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent active:text-sidebar-accent-foreground"
+              className="cursor-default font-medium text-sidebar-foreground hover:bg-transparent hover:text-sidebar-foreground active:bg-transparent active:text-sidebar-foreground"
             >
               <div>
                 <img
                   src="/icon.png"
                   alt=""
                   aria-hidden="true"
-                  className="size-5 shrink-0 rounded-[5px]"
+                  className="size-4 shrink-0 rounded-[4px]"
                 />
-                <span className="translate-y-px font-serif text-sm font-bold italic">
-                  Cetus
-                </span>
+                <span>Cetus</span>
                 {/* Collapse lives at the sidebar's top-right; when hidden, the
                     matching expand button appears at the content card's
                     top-left (page.tsx header). */}
-                <span className="ml-auto">
+                {/* Pull the 24px hit area out by its padding so the glyph's
+                    right edge lines up with the chevron and shortcut hints
+                    in the rows below. */}
+                <span className="-mr-[5px] ml-auto">
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -400,8 +416,8 @@ export const AppSidebar = memo(function AppSidebar({
                         data-testid="sidebar-collapse"
                         className={cn(
                           "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden transition-colors",
-                          "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                          "focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                          "hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground",
+                          "focus-visible:ring-[1.5px] focus-visible:ring-inset focus-visible:ring-sidebar-ring/70",
                         )}
                       >
                         <PanelLeft className="size-3.5" />
@@ -417,13 +433,6 @@ export const AppSidebar = memo(function AppSidebar({
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
-        </SidebarMenu>
-        {/* Automations is its own page (scheduled prompts), not a layout of
-            the conversations: it swaps the main area and leaves the mode —
-            and so the list below — alone. New chat/task follows as an action;
-            Threads has none, its feed's composer is where threads start.
-            All three share one menu so the rows sit at the same spacing. */}
-        <SidebarMenu>
           <SidebarMenuItem>
             <ModeSelect mode={mode} onChange={onViewChange} />
           </SidebarMenuItem>
@@ -432,6 +441,7 @@ export const AppSidebar = memo(function AppSidebar({
               tooltip={t("nav.automations")}
               isActive={view === "automations"}
               onClick={() => onViewChange("automations")}
+              className={SIDEBAR_ROW_STATE_CLASS}
             >
               <Clock />
               <span>{t("nav.automations")}</span>
@@ -440,12 +450,33 @@ export const AppSidebar = memo(function AppSidebar({
               </Kbd>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            {/* Owners: long-running agents that own a goal. The count is
+                requests from owners waiting on the user. */}
+            <SidebarMenuButton
+              tooltip={t("nav.owners")}
+              isActive={view === "owners"}
+              onClick={() => onViewChange("owners")}
+              className={SIDEBAR_ROW_STATE_CLASS}
+            >
+              <Target />
+              <span>{t("nav.owners")}</span>
+              {ownerInbox > 0 && (
+                <span className="ml-auto rounded-full bg-amber-500/15 px-1.5 text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
+                  {ownerInbox}
+                </span>
+              )}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           {mode !== "threads" && (
             <SidebarMenuItem>
               {/* No hover tooltip: the row already carries its label and
                   shortcut, like its neighbours. Kanban creates a task; the
                   chat list starts a chat. */}
-              <SidebarMenuButton onClick={onNewTask} className="min-w-8">
+              <SidebarMenuButton
+                onClick={onNewTask}
+                className={cn("min-w-8", SIDEBAR_ROW_STATE_CLASS)}
+              >
                 <PlusCircle />
                 <span>{t(mode === "board" ? "new.task" : "new.chat")}</span>
                 <Kbd className="ml-auto border-transparent">
@@ -457,10 +488,19 @@ export const AppSidebar = memo(function AppSidebar({
         </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent>
+      {/* The list fades out at its scroll edges instead of being cut mid-row
+          by the header / footer hairlines. A static mask on the scroller
+          only: the content scrolls under it with no per-row cost. The bottom
+          padding clears the 14px fade, so at full scroll the last row is
+          fully legible. */}
+      <SidebarContent className="pt-1 pb-3 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-14px),transparent)]">
         {mode === "board" || mode === "threads" ? (
           <SidebarGroup>
-            <SidebarGroupLabel>{t("section.workspaces")}</SidebarGroupLabel>
+            {/* The one true section heading here; folder rows below are
+                sentence-case, so the label reads as a caption above them. */}
+            <SidebarGroupLabel className="text-2xs font-semibold uppercase tracking-[0.06em] text-muted-foreground/70">
+              {t("section.workspaces")}
+            </SidebarGroupLabel>
             <SidebarMenu>
               {/* "All workspaces" is a pseudo-filter (null), pinned at the very
                   top and never reorderable. Kanban only — a Threads feed is
@@ -470,6 +510,7 @@ export const AppSidebar = memo(function AppSidebar({
                   <SidebarMenuButton
                     onClick={() => onWorkspaceFilterChange(null)}
                     isActive={!onAutomations && workspaceFilter === null}
+                    className={SIDEBAR_ROW_STATE_CLASS}
                   >
                     <span className="truncate">{t("workspace.all")}</span>
                     <ActivityBadges
@@ -572,6 +613,7 @@ export const AppSidebar = memo(function AppSidebar({
                     activeId={activeId}
                     streamingIds={streamingIds}
                     unreadCompletedIds={unreadCompletedIds}
+                    inputIds={inputIds}
                     archiveShortcut={shortcutLabels.archiveChat}
                     onSelect={onSelect}
                     onArchive={onArchive}
@@ -594,7 +636,10 @@ export const AppSidebar = memo(function AppSidebar({
                   activeId={activeId}
                   streamingIds={streamingIds}
                   unreadCompletedIds={unreadCompletedIds}
+                  inputIds={inputIds}
                   archiveShortcut={shortcutLabels.archiveChat}
+                  firstRun={listed.length === 0}
+                  newChatShortcut={shortcutLabels.newChat}
                   onNew={onNew}
                   onSelect={onSelect}
                   onArchive={onArchive}
@@ -621,6 +666,7 @@ export const AppSidebar = memo(function AppSidebar({
                     activeId={activeId}
                     streamingIds={streamingIds}
                     unreadCompletedIds={unreadCompletedIds}
+                    inputIds={inputIds}
                     archiveShortcut={shortcutLabels.archiveChat}
                     onNew={onNew}
                     onSelect={onSelect}
@@ -658,6 +704,7 @@ export const AppSidebar = memo(function AppSidebar({
                         activeId={activeId}
                         streamingIds={streamingIds}
                         unreadCompletedIds={unreadCompletedIds}
+                        inputIds={inputIds}
                         archiveShortcut={shortcutLabels.archiveChat}
                         onNew={onNew}
                         onSelect={onSelect}
@@ -688,7 +735,7 @@ export const AppSidebar = memo(function AppSidebar({
 
       {/* Pinned below the scroll area so Settings is always reachable, even
           with a long conversation list. */}
-      <SidebarFooter className="border-t border-sidebar-border">
+      <SidebarFooter className="border-t border-sidebar-border/70">
         <SidebarMenu>
           {/* Appears only once an update is downloaded and waiting — a one-click
               relaunch to apply it, pinned right above Settings. */}

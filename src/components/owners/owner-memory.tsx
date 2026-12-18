@@ -1,0 +1,141 @@
+"use client";
+// The owner's memory files, readable and editable in place. Rendered as
+// markdown by default; Edit swaps in a plain editor. The owner re-reads these
+// at the start of every run, so an edit here steers the next run.
+
+import { useEffect, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { FolderOpen, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { api } from "@/lib/api";
+import { useTranslation } from "@/lib/i18n";
+import { markdownComponents, markdownUrlTransform } from "@/lib/markdown";
+import { cn } from "@/lib/utils";
+import type { Owner } from "@/lib/types";
+
+const FILES = [
+  "GOAL.md",
+  "PLAYBOOK.md",
+  "BACKLOG.md",
+  "EXPERIMENTS.md",
+  "FEEDBACK.md",
+] as const;
+
+export function OwnerMemory({ owner, version }: { owner: Owner; version: string }) {
+  const { t } = useTranslation("owners");
+  const [file, setFile] = useState<(typeof FILES)[number]>("GOAL.md");
+  const [text, setText] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    // Don't clobber an edit in progress when the owner changes underneath.
+    if (draft !== null) return;
+    let alive = true;
+    api
+      .readOwnerFile(owner.id, file)
+      .then((s) => alive && setText(s))
+      .catch((e) => alive && setText(String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [owner.id, file, version, draft]);
+
+  async function save() {
+    if (draft === null) return;
+    setSaving(true);
+    try {
+      await api.writeOwnerFile(owner.id, file, draft);
+      setText(draft);
+      setDraft(null);
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-1">
+        {FILES.map((f) => (
+          <button
+            key={f}
+            type="button"
+            disabled={draft !== null}
+            onClick={() => {
+              setFile(f);
+              setText(null);
+            }}
+            className={cn(
+              "rounded-md px-2 py-1 font-mono text-xs transition-colors disabled:opacity-50",
+              f === file
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+            )}
+          >
+            {f}
+          </button>
+        ))}
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="gap-1.5"
+            onClick={() => api.openPath(`${owner.homeDir}/journal`)}
+          >
+            <FolderOpen className="size-3.5" />
+            {t("memory.journal")}
+          </Button>
+          {draft === null && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              onClick={() => setDraft(text ?? "")}
+            >
+              <Pencil className="size-3.5" />
+              {t("memory.edit")}
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">{t(`memory.about.${file}`)}</p>
+      {draft !== null ? (
+        <>
+          <Textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            className="min-h-96 font-mono text-xs leading-relaxed"
+            autoFocus
+          />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button size="sm" onClick={save} disabled={saving}>
+              {t("memory.save")}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="prose prose-sm dark:prose-invert min-h-40 max-w-none rounded-lg border border-border bg-card px-5 py-4 prose-pre:bg-secondary prose-pre:text-foreground">
+          {text === null ? null : text.trim() ? (
+            <ReactMarkdown
+              remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
+              components={markdownComponents}
+              urlTransform={markdownUrlTransform}
+            >
+              {text}
+            </ReactMarkdown>
+          ) : (
+            <p className="text-muted-foreground">{t("memory.emptyFile")}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

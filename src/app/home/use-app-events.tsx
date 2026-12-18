@@ -366,6 +366,24 @@ export function useAppEvents({
             // Deleted out-of-band (control socket / cetus CLI).
             setAutomations((as) => as.filter((a) => a.id !== evt.id));
             break;
+          case "owner_run_started":
+            // An owner run minted a conversation: list it and seed the prompt
+            // bubble, same as an automation fire (see below).
+            setConversations((cs) => mergeConversation(cs, evt.conversation));
+            setTemporaryWorkspaces((dirs) =>
+              dirs.includes(evt.conversation.workspaceDir)
+                ? dirs
+                : [...dirs, evt.conversation.workspaceDir],
+            );
+            {
+              const existing = chatStore.getState().chats[evt.conversation.id];
+              if (!existing || existing.messages.length === 0) {
+                chatStore
+                  .getState()
+                  .userSent(evt.conversation.id, evt.prompt, [], []);
+              }
+            }
+            break;
           case "automation_fired":
             // An automation minted a fresh conversation and started streaming.
             setAutomations((as) => mergeAutomation(as, evt.automation));

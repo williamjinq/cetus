@@ -680,6 +680,138 @@ export interface Automation {
   cliModel?: string;
   /** Reasoning-effort override for CLI backends; empty → the CLI's default. */
   cliEffort?: string;
+  /** Set when this automation is one of an Owner's schedules. */
+  ownerId?: string | null;
+  /** Owner run kind for owner schedules: "work" | "review" | "followup". */
+  runKind?: string;
+}
+
+// ---- Owners (mirrors backend/src/owner.rs) ---------------------------------
+
+export type OwnerStatus = "onboarding" | "active" | "paused";
+export type OwnerAutonomy = "draft" | "ask" | "auto";
+export type OwnerRunKind =
+  | "onboard"
+  | "work"
+  | "review"
+  | "followup"
+  | "message"
+  | "inbox";
+
+export interface OwnerWorkspace {
+  dir: string;
+  role: string;
+}
+
+export interface OwnerReport {
+  summary: string;
+  progressed: boolean;
+  metrics: Record<string, number>;
+  next: string;
+  at: number;
+}
+
+export interface Owner {
+  id: string;
+  name: string;
+  goal: string;
+  homeDir: string;
+  status: OwnerStatus;
+  autonomy: OwnerAutonomy;
+  maxRunsPerDay: number;
+  model: ModelChoice;
+  backend: BackendId;
+  cliModel: string;
+  cliEffort: string;
+  createdAt: number;
+  updatedAt: number;
+  activatedAt: number | null;
+  lastRunAt: number | null;
+  lastConversationId: string | null;
+  runCount: number;
+  stallCount: number;
+  lastReport: OwnerReport | null;
+  // Derived (OwnerView)
+  workspaces: OwnerWorkspace[];
+  openInbox: number;
+  nextRunAt: number | null;
+  runsToday: number;
+  stalled: boolean;
+}
+
+export interface OwnerInput {
+  name: string;
+  goal: string;
+  workspaces: OwnerWorkspace[];
+  homeDir?: string | null;
+  autonomy: OwnerAutonomy;
+  maxRunsPerDay: number;
+  model?: ModelChoice;
+  backend: BackendId;
+  cliModel: string;
+  cliEffort: string;
+  skipOnboarding?: boolean;
+}
+
+export type OwnerPatch = Partial<
+  Pick<
+    Owner,
+    | "name"
+    | "goal"
+    | "autonomy"
+    | "maxRunsPerDay"
+    | "model"
+    | "backend"
+    | "cliModel"
+    | "cliEffort"
+  >
+>;
+
+export type OwnerInboxKind = "question" | "approval" | "blocker" | "charter";
+export type OwnerInboxStatus =
+  | "open"
+  | "approved"
+  | "rejected"
+  | "answered"
+  | "dismissed";
+
+export interface OwnerInboxItem {
+  id: string;
+  ownerId: string;
+  kind: OwnerInboxKind;
+  title: string;
+  body: string;
+  payload: unknown;
+  status: OwnerInboxStatus;
+  response: string | null;
+  conversationId: string | null;
+  createdAt: number;
+  resolvedAt: number | null;
+  deliveredAt: number | null;
+}
+
+export interface OwnerRun {
+  conversationId: string;
+  ownerId: string;
+  kind: OwnerRunKind;
+  automationId: string | null;
+  startedAt: number;
+  report: OwnerReport | null;
+  title: string | null;
+}
+
+export interface OwnerMetricPoint {
+  ts: number;
+  name: string;
+  value: number;
+}
+
+export interface OwnerScheduleInput {
+  name: string;
+  note: string;
+  kind: "work" | "review" | "followup";
+  schedule: AutomationSchedule;
+  workspaceDir?: string | null;
 }
 
 /** Create/update payload. Server derives run-state + next-run. */
@@ -719,6 +851,17 @@ export type AppEvent =
   | { type: "automation_deleted"; id: string }
   // An automation fired and minted a conversation.
   | { type: "automation_fired"; automation: Automation; conversation: Conversation }
+  // Owners (see backend/src/owner_api.rs).
+  | { type: "owner_updated"; owner: Owner }
+  | { type: "owner_deleted"; id: string }
+  | { type: "owner_inbox_updated"; item: OwnerInboxItem }
+  | { type: "owner_inbox_added"; item: OwnerInboxItem; ownerName: string }
+  | {
+      type: "owner_run_started";
+      ownerId: string;
+      conversation: Conversation;
+      prompt: string;
+    }
   // Desktop sidebar workspaces changed — remote surfaces refresh their folder list.
   | { type: "workspaces_updated" }
   // A coordinator's thread tool (coordinator-tools extension) is asking the

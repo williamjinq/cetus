@@ -30,6 +30,7 @@ import type {
 import { BoardView } from "@/components/board/board-view";
 import { CreateTaskDialog } from "@/components/board/create-task-dialog";
 import { AutomationsView } from "@/components/automation/automations-view";
+import { OwnersView } from "@/components/owners/owners-view";
 import { AutomationDialog } from "@/components/automation/automation-dialog";
 import { type WorkspaceLayout } from "@/components/workspace/workspace-panel";
 import {
@@ -628,7 +629,7 @@ export function renderHome({
       <AppSidebar
         conversations={conversations}
         // Under Automations no chat is the page being shown.
-        activeId={view === "automations" ? null : activeId}
+        activeId={view === "automations" || view === "owners" ? null : activeId}
         streamingIds={activityIds}
         unreadCompletedIds={unreadCompletedIds}
         workspaceDirs={[...recentWorkspaces, ...temporaryWorkspaces]}
@@ -718,7 +719,10 @@ export function renderHome({
                 )}
               <div data-drag-region className="h-full flex-1" />
               {!piReady && (
-                <span className="text-muted-foreground/70">○ connecting…</span>
+                <span className="flex items-center gap-1.5 text-muted-foreground/70">
+                  <span className="size-1.5 rounded-full bg-muted-foreground/60 motion-safe:animate-pulse" />
+                  {tt("sidebar", "status.connecting")}
+                </span>
               )}
               {/* With messages present, the failure surfaces inline at the end of
                 the message list (see MessageError). Keep the header copy only as
@@ -786,9 +790,12 @@ export function renderHome({
                 </>
               )}
             </header>
-            {view === "automations" ? (
+            {view === "owners" ? (
+              <OwnersView onOpenConversation={onSelectChat} />
+            ) : view === "automations" ? (
               <AutomationsView
-                automations={automations}
+                // Owners' schedules live on the Owners page.
+                automations={automations.filter((a) => !a.ownerId)}
                 defaultWorkspace={defaultWorkspace}
                 onNew={openNewAutomation}
                 onEdit={openEditAutomation}
@@ -860,7 +867,7 @@ export function renderHome({
                   <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6">
                     <GlyphBackdrop />
                     <div
-                      className={`relative z-10 w-full max-w-3xl space-y-6 panel-motion transition-[translate] ${
+                      className={`relative z-10 w-full max-w-2xl space-y-4 panel-motion transition-[translate] ${
                         !sidebarOpen || sideWorkspace.open
                           ? ""
                           : "xl:-translate-x-10 2xl:-translate-x-12"

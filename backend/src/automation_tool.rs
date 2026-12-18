@@ -144,6 +144,8 @@ fn op_create(ctx: &AutomationToolCtx, p: &Value) -> Value {
         backend: crate::store::default_backend(),
         cli_model: String::new(),
         cli_effort: String::new(),
+        owner_id: None,
+        run_kind: String::new(),
     };
     if let Err(e) = ctx.store.insert_automation(&automation) {
         return json!({ "ok": false, "error": e.to_string() });
@@ -233,6 +235,8 @@ fn op_update(ctx: &AutomationToolCtx, p: &Value) -> Value {
         backend: existing.backend,
         cli_model: existing.cli_model,
         cli_effort: existing.cli_effort,
+        owner_id: existing.owner_id,
+        run_kind: existing.run_kind,
     };
     if let Err(e) = ctx.store.update_automation(&updated) {
         return json!({ "ok": false, "error": e.to_string() });

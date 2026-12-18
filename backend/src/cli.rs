@@ -41,6 +41,8 @@ USAGE
   cetus thread list                    Your threads: id, title, runtime, status
   cetus thread read <id>               A thread's task + latest full reply
   cetus thread stop <id>               Interrupt a thread's running turn
+  cetus owner …                        Long-running Owners that own a goal (see
+                                       OWNER below)
   cetus ping | version | help
 
 WHEN TO REACH FOR WHAT
@@ -50,6 +52,8 @@ WHEN TO REACH FOR WHAT
   You made or fetched a file the user should receive    → `cetus artifact`
   Recurring or scheduled work                           → `cetus cron`
   Long or parallel work best done in its own session    → `cetus thread`
+  An open-ended goal to keep improving over weeks (grow SEO traffic, iterate
+  ASO, keep sourcing candidates) rather than one task   → `cetus owner create`
 
 CONTEXT — `now` is a live probe of the user's current window (no collector
 needed): when Cetus itself is frontmost it reads the app the user was in just
@@ -80,6 +84,36 @@ conversation, so `start` must carry everything: the user's request verbatim,
 then the context it needs. Runtime: cetus | claude-code | codex | antigravity (default: the
 user's). --model only for CLI runtimes, and only one the user named.
 Don't poll it or narrate its result.
+
+OWNER — an agent that owns a goal end to end: its memory lives as files in a
+home folder (~/Cetus/owners/<slug>), it works across linked repos, keeps its
+own schedules, and asks the human through an inbox. Creating one starts an
+onboarding chat where it audits, asks what it needs, and files a charter for
+the human to approve. Before creating, confirm name, goal, and repos with the
+user.
+  cetus owner list
+  cetus owner get [<id>]
+  cetus owner create '{"name":"SEO Growth","goal":"…",
+       "workspaces":[{"dir":"/abs/repo","role":"main site"}],
+       "autonomy":"draft|ask|auto",           // optional; default ask
+       "maxRunsPerDay":6,                     // optional
+       "backend":"pi|claude-code|codex", "cliModel":"…"}'   // optional
+  cetus owner edit <id> '<patch>'      name, goal, autonomy, maxRunsPerDay,
+                                       backend, cliModel, cliEffort
+  cetus owner link <id> <dir> [--role <text>] | unlink <id> <dir>
+  cetus owner pause <id> | resume <id> | rm <id>   (rm keeps the home folder)
+  cetus owner run <id> [--kind work|review] [--message <text>]
+  cetus owner inbox [<id>]             Open requests from owners
+  cetus owner approve|reject <item> [<note…>] | answer <item> <text…>
+Inside an owner run these default to that owner (outside one, add --owner <id>):
+  cetus owner report '{"summary":"…","progressed":true,"metrics":{…},"next":"…"}'
+  cetus owner metric <name> <value>
+  cetus owner ask '{"kind":"approval|question|blocker","title":"…","body":"…"}'
+  cetus owner charter '{"summary":"…","schedules":[…]}'
+  cetus owner runs
+  cetus owner schedule list | add '<json>' | edit <id> '<patch>' | rm <id>
+The full protocol owners follow is the Owner manual
+(~/Library/Application Support/dev.cetus.app/owner/MANUAL.md).
 
 INPUT JSON — create requires name/prompt/schedule; edit takes any subset:
   {"name":"…","prompt":"…","schedule":<schedule>,
@@ -132,6 +166,8 @@ fn run_inner(args: &[String]) -> Result<String, String> {
             Ok(HELP.to_string())
         }
         ["thread", rest @ ..] => thread_cmd(rest),
+        ["owner"] | ["owner", "help" | "--help" | "-h"] => Ok(HELP.to_string()),
+        ["owner", rest @ ..] => owner_cmd(rest),
         ["ping"] => request(&json!({ "op": "ping" })).map(|_| "ok".to_string()),
         ["version"] => request(&json!({ "op": "version" })).map(pretty),
         ["cron", "list"] => request(&json!({ "op": "automation.list" })).map(pretty),
@@ -167,6 +203,113 @@ fn run_inner(args: &[String]) -> Result<String, String> {
             other.join(" ")
         )),
     }
+}
+
+/// `cetus owner …`. Every request carries the calling conversation so the app
+/// can scope in-run calls to the owner that run belongs to.
+fn owner_cmd(rest: &[&str]) -> Result<String, String> {
+    let conv = std::env::var("CETUS_CONVERSATION_ID").unwrap_or_default();
+    request(&owner_request(rest, &conv)?).map(pretty)
+}
+
+/// argv → the control-socket request for `cetus owner …`.
+fn owner_request(rest: &[&str], conv: &str) -> Result<Value, String> {
+    // Pull out `--owner <id>` wherever it appears.
+    let mut owner: Option<String> = None;
+    let mut args: Vec<&str> = Vec::new();
+    let mut it = rest.iter();
+    while let Some(a) = it.next() {
+        if *a == "--owner" {
+            owner = Some(
+                it.next()
+                    .ok_or_else(|| "--owner needs an id".to_string())?
+                    .to_string(),
+            );
+        } else {
+            args.push(a);
+        }
+    }
+    let mut req = match args.as_slice() {
+        ["list"] => json!({ "op": "owner.list" }),
+        ["get"] => json!({ "op": "owner.get" }),
+        ["get", id] => json!({ "op": "owner.get", "ownerId": id }),
+        ["create", input] => json!({ "op": "owner.create", "input": parse_json(input)? }),
+        ["edit", id, patch] => {
+            json!({ "op": "owner.edit", "ownerId": id, "patch": parse_json(patch)? })
+        }
+        ["link", id, dir, flags @ ..] => {
+            let role = match flags {
+                [] => String::new(),
+                ["--role", role @ ..] if !role.is_empty() => role.join(" "),
+                other => return Err(format!("unexpected arguments: {}", other.join(" "))),
+            };
+            json!({ "op": "owner.link", "ownerId": id, "dir": dir, "role": role })
+        }
+        ["unlink", id, dir] => json!({ "op": "owner.unlink", "ownerId": id, "dir": dir }),
+        ["pause", id] => json!({ "op": "owner.pause", "ownerId": id }),
+        ["resume", id] => json!({ "op": "owner.resume", "ownerId": id }),
+        ["rm", id] => json!({ "op": "owner.rm", "ownerId": id }),
+        ["run", id, flags @ ..] => {
+            let mut kind = "work".to_string();
+            let mut message = String::new();
+            let mut f = flags.iter();
+            while let Some(flag) = f.next() {
+                match *flag {
+                    "--kind" => {
+                        kind = f
+                            .next()
+                            .ok_or_else(|| "--kind needs a value".to_string())?
+                            .to_string()
+                    }
+                    "--message" => {
+                        message = f.by_ref().copied().collect::<Vec<_>>().join(" ");
+                    }
+                    other => return Err(format!("unknown flag {other}")),
+                }
+            }
+            json!({ "op": "owner.run", "ownerId": id, "kind": kind, "message": message })
+        }
+        ["inbox"] => json!({ "op": "owner.inbox" }),
+        ["inbox", id] => json!({ "op": "owner.inbox", "ownerId": id }),
+        [decision @ ("approve" | "reject"), item, note @ ..] => json!({
+            "op": "owner.resolve", "itemId": item, "decision": decision,
+            "response": note.join(" "),
+        }),
+        ["answer", item, text @ ..] if !text.is_empty() => json!({
+            "op": "owner.resolve", "itemId": item, "decision": "answer",
+            "response": text.join(" "),
+        }),
+        ["runs"] => json!({ "op": "owner.runs" }),
+        ["runs", id] => json!({ "op": "owner.runs", "ownerId": id }),
+        ["report", report] => json!({ "op": "owner.report", "report": parse_json(report)? }),
+        ["metric", name, value] => {
+            let value: f64 = value
+                .parse()
+                .map_err(|_| format!("metric value must be a number, got {value:?}"))?;
+            json!({ "op": "owner.metric", "name": name, "value": value })
+        }
+        ["ask", input] => json!({ "op": "owner.ask", "input": parse_json(input)? }),
+        ["charter", charter] => json!({ "op": "owner.charter", "charter": parse_json(charter)? }),
+        ["schedule", "list"] => json!({ "op": "owner.schedule.list" }),
+        ["schedule", "add", input] => {
+            json!({ "op": "owner.schedule.add", "input": parse_json(input)? })
+        }
+        ["schedule", "edit", sid, patch] => json!({
+            "op": "owner.schedule.edit", "scheduleId": sid, "patch": parse_json(patch)?,
+        }),
+        ["schedule", "rm", sid] => json!({ "op": "owner.schedule.rm", "scheduleId": sid }),
+        other => {
+            return Err(format!(
+                "unknown owner command: {:?} — run `cetus help`",
+                other.join(" ")
+            ))
+        }
+    };
+    req["conversationId"] = json!(conv);
+    if let Some(o) = owner {
+        req["ownerId"] = json!(o);
+    }
+    Ok(req)
 }
 
 /// `cetus thread …`: the coordinator's thread tools for any runtime. The app
@@ -692,6 +835,39 @@ mod tests {
     fn merge_patch_rejects_unknown_fields() {
         let err = merge_patch(&json!({}), &json!({ "nextRunAt": 1 })).unwrap_err();
         assert!(err.contains("nextRunAt"));
+    }
+
+    #[test]
+    fn owner_requests_parse() {
+        let r = owner_request(&["report", r#"{"summary":"s"}"#], "c1").unwrap();
+        assert_eq!(r["op"], "owner.report");
+        assert_eq!(r["conversationId"], "c1");
+        assert_eq!(r["report"]["summary"], "s");
+        assert!(r.get("ownerId").is_none());
+
+        let r = owner_request(&["metric", "clicks", "41.5", "--owner", "own_x"], "").unwrap();
+        assert_eq!(r["op"], "owner.metric");
+        assert_eq!(r["value"], 41.5);
+        assert_eq!(r["ownerId"], "own_x");
+
+        let r = owner_request(&["link", "own_x", "/repo", "--role", "main", "site"], "").unwrap();
+        assert_eq!(r["role"], "main site");
+
+        let r = owner_request(&["run", "own_x", "--message", "stop", "posting"], "").unwrap();
+        assert_eq!(r["message"], "stop posting");
+        assert_eq!(r["kind"], "work");
+
+        let r = owner_request(&["answer", "inb_1", "use", "GSC"], "").unwrap();
+        assert_eq!(r["decision"], "answer");
+        assert_eq!(r["response"], "use GSC");
+
+        let r = owner_request(&["schedule", "edit", "a1", r#"{"enabled":false}"#], "c").unwrap();
+        assert_eq!(r["op"], "owner.schedule.edit");
+        assert_eq!(r["scheduleId"], "a1");
+
+        assert!(owner_request(&["metric", "clicks", "lots"], "").is_err());
+        assert!(owner_request(&["bogus"], "").is_err());
+        assert!(owner_request(&["get", "--owner"], "").is_err());
     }
 
     #[test]

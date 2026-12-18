@@ -10,8 +10,9 @@ impl Store {
             "INSERT INTO automations
                 (id, name, prompt, workspace_dir, ds_model, reasoning, schedule_json,
                  enabled, created_at, updated_at, next_run_at, last_run_at,
-                 last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
+                 last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort,
+                 owner_id, run_kind)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
             params![
                 a.id,
                 a.name,
@@ -32,6 +33,8 @@ impl Store {
                 a.backend,
                 a.cli_model,
                 a.cli_effort,
+                a.owner_id,
+                a.run_kind,
             ],
         )?;
         Ok(())
@@ -46,7 +49,8 @@ impl Store {
                 name=?2, prompt=?3, workspace_dir=?4, ds_model=?5, reasoning=?6,
                 schedule_json=?7, enabled=?8, updated_at=?9, next_run_at=?10,
                 last_run_at=?11, last_conversation_id=?12, last_status=?13,
-                last_error=?14, run_count=?15, backend=?16, cli_model=?17, cli_effort=?18
+                last_error=?14, run_count=?15, backend=?16, cli_model=?17, cli_effort=?18,
+                owner_id=?19, run_kind=?20
              WHERE id=?1",
             params![
                 a.id,
@@ -67,9 +71,25 @@ impl Store {
                 a.backend,
                 a.cli_model,
                 a.cli_effort,
+                a.owner_id,
+                a.run_kind,
             ],
         )?;
         Ok(())
+    }
+
+    /// An owner's schedules.
+    pub fn list_owner_automations(&self, owner_id: &str) -> Result<Vec<Automation>> {
+        let conn = self.read_conn.lock().unwrap();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {AUTOMATION_COLS} FROM automations WHERE owner_id=?1 ORDER BY created_at ASC"
+        ))?;
+        let rows = stmt.query_map(params![owner_id], row_to_automation)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
     }
 
     pub fn list_automations(&self) -> Result<Vec<Automation>> {

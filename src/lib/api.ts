@@ -12,6 +12,15 @@ import type {
   AutoArchiveSettings,
   Automation,
   AutomationInput,
+  Owner,
+  OwnerInboxItem,
+  OwnerInput,
+  OwnerMetricPoint,
+  OwnerPatch,
+  OwnerRun,
+  OwnerRunKind,
+  OwnerScheduleInput,
+  OwnerWorkspace,
   BackendId,
   BashResult,
   Conversation,
@@ -511,6 +520,58 @@ export const api = {
     invoke<Automation>("set_automation_enabled", { id, enabled }),
   runAutomationNow: (id: string) =>
     invoke<Conversation>("run_automation_now", { id }),
+
+  // Owners -------------------------------------------------------------------
+  listOwners: () => invoke<Owner[]>("list_owners"),
+  getOwner: (id: string) => invoke<Owner>("get_owner", { id }),
+  createOwner: (input: OwnerInput) =>
+    invoke<{ owner: Owner; conversation: Conversation | null }>("create_owner", {
+      input,
+    }),
+  updateOwner: (id: string, patch: OwnerPatch) =>
+    invoke<Owner>("update_owner", { id, patch }),
+  /** Resolves to the home folder, which is kept on disk. */
+  deleteOwner: (id: string) => invoke<string>("delete_owner", { id }),
+  setOwnerPaused: (id: string, paused: boolean) =>
+    invoke<Owner>("set_owner_paused", { id, paused }),
+  linkOwnerWorkspace: (id: string, workspace: OwnerWorkspace) =>
+    invoke<Owner>("link_owner_workspace", { id, workspace }),
+  unlinkOwnerWorkspace: (id: string, dir: string) =>
+    invoke<Owner>("unlink_owner_workspace", { id, dir }),
+  runOwnerNow: (id: string, kind: OwnerRunKind) =>
+    invoke<Conversation>("run_owner_now", { id, kind }),
+  messageOwner: (id: string, message: string) =>
+    invoke<Conversation>("message_owner", { id, message }),
+  listOwnerRuns: (id: string) => invoke<OwnerRun[]>("list_owner_runs", { id }),
+  ownerMetrics: (id: string) =>
+    invoke<OwnerMetricPoint[]>("owner_metrics", { id }),
+  listOwnerSchedules: (id: string) =>
+    invoke<Automation[]>("list_owner_schedules", { id }),
+  addOwnerSchedule: (id: string, input: OwnerScheduleInput) =>
+    invoke<Automation>("add_owner_schedule", { id, input }),
+  editOwnerSchedule: (
+    id: string,
+    scheduleId: string,
+    patch: Partial<OwnerScheduleInput> & { enabled?: boolean },
+  ) => invoke<Automation>("edit_owner_schedule", { id, scheduleId, patch }),
+  removeOwnerSchedule: (id: string, scheduleId: string) =>
+    invoke<void>("remove_owner_schedule", { id, scheduleId }),
+  listOwnerInbox: (id?: string | null) =>
+    invoke<OwnerInboxItem[]>("list_owner_inbox", { id: id ?? null }),
+  resolveOwnerInbox: (
+    itemId: string,
+    decision: "approve" | "reject" | "answer" | "dismiss",
+    response?: string | null,
+  ) =>
+    invoke<OwnerInboxItem>("resolve_owner_inbox", {
+      itemId,
+      decision,
+      response: response ?? null,
+    }),
+  readOwnerFile: (id: string, name: string) =>
+    invoke<string>("read_owner_file", { id, name }),
+  writeOwnerFile: (id: string, name: string, text: string) =>
+    invoke<void>("write_owner_file", { id, name, text }),
 
   // Mirror the resolved UI locale into the backend so it can anchor the
   // conversation system prompt to a concrete reply language. Fire-and-forget.

@@ -6,6 +6,7 @@ import { automation } from "./automation";
 import { board } from "./board";
 import { chat } from "./chat";
 import { commandPalette } from "./commandPalette";
+import { owners } from "./owners";
 import { common } from "./common";
 import { quick } from "./quick";
 import { screen } from "./screen";
@@ -20,6 +21,7 @@ export const MESSAGES = {
   commandPalette,
   board,
   automation,
+  owners,
   screen,
   quick,
 };

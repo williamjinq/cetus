@@ -181,6 +181,172 @@ pub async fn run_automation_now(state: State<'_, AppState>, id: String) -> CmdRe
     crate::scheduler::run_now(&ctx, &id).await
 }
 
+// ---- owners ---------------------------------------------------------------
+//
+// Thin wrappers over `owner_api`, which also backs `cetus owner …`.
+
+use crate::owner::{
+    MetricPoint, OwnerInboxItem, OwnerInput, OwnerPatch, OwnerRun, OwnerScheduleInput, OwnerView,
+    OwnerWorkspace,
+};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedOwner {
+    owner: OwnerView,
+    conversation: Option<Conversation>,
+}
+
+#[host::command]
+pub async fn list_owners(state: State<'_, AppState>) -> CmdResult<Vec<OwnerView>> {
+    crate::owner_api::list(&state.store)
+}
+
+#[host::command]
+pub async fn get_owner(state: State<'_, AppState>, id: String) -> CmdResult<OwnerView> {
+    crate::owner_api::get(&state.store, &id)
+}
+
+#[host::command]
+pub async fn create_owner(app: AppHandle, input: OwnerInput) -> CmdResult<CreatedOwner> {
+    let (owner, conversation) = crate::owner_api::create(&app, input).await?;
+    Ok(CreatedOwner {
+        owner,
+        conversation,
+    })
+}
+
+#[host::command]
+pub async fn update_owner(app: AppHandle, id: String, patch: OwnerPatch) -> CmdResult<OwnerView> {
+    crate::owner_api::update(&app, &id, patch)
+}
+
+/// Returns the home directory, which is left on disk.
+#[host::command]
+pub async fn delete_owner(app: AppHandle, id: String) -> CmdResult<String> {
+    crate::owner_api::delete(&app, &id)
+}
+
+#[host::command]
+pub async fn set_owner_paused(app: AppHandle, id: String, paused: bool) -> CmdResult<OwnerView> {
+    crate::owner_api::set_paused(&app, &id, paused)
+}
+
+#[host::command]
+pub async fn link_owner_workspace(
+    app: AppHandle,
+    id: String,
+    workspace: OwnerWorkspace,
+) -> CmdResult<OwnerView> {
+    crate::owner_api::link(&app, &id, workspace)
+}
+
+#[host::command]
+pub async fn unlink_owner_workspace(
+    app: AppHandle,
+    id: String,
+    dir: String,
+) -> CmdResult<OwnerView> {
+    crate::owner_api::unlink(&app, &id, &dir)
+}
+
+#[host::command]
+pub async fn run_owner_now(app: AppHandle, id: String, kind: String) -> CmdResult<Conversation> {
+    crate::owner_api::run_now(&app, &id, &kind, "").await
+}
+
+#[host::command]
+pub async fn message_owner(app: AppHandle, id: String, message: String) -> CmdResult<Conversation> {
+    if message.trim().is_empty() {
+        return Err("message is empty".into());
+    }
+    crate::owner_api::run_now(&app, &id, "message", &message).await
+}
+
+#[host::command]
+pub async fn list_owner_runs(state: State<'_, AppState>, id: String) -> CmdResult<Vec<OwnerRun>> {
+    crate::owner_api::runs(&state.store, &id, 200)
+}
+
+#[host::command]
+pub async fn owner_metrics(state: State<'_, AppState>, id: String) -> CmdResult<Vec<MetricPoint>> {
+    crate::owner_api::metrics(&state.store, &id)
+}
+
+#[host::command]
+pub async fn list_owner_schedules(
+    state: State<'_, AppState>,
+    id: String,
+) -> CmdResult<Vec<Automation>> {
+    crate::owner_api::schedules(&state.store, &id)
+}
+
+#[host::command]
+pub async fn add_owner_schedule(
+    app: AppHandle,
+    id: String,
+    input: OwnerScheduleInput,
+) -> CmdResult<Automation> {
+    crate::owner_api::add_schedule(&app, &id, input)
+}
+
+#[host::command]
+pub async fn edit_owner_schedule(
+    app: AppHandle,
+    id: String,
+    schedule_id: String,
+    patch: Value,
+) -> CmdResult<Automation> {
+    crate::owner_api::edit_schedule(&app, &id, &schedule_id, &patch)
+}
+
+#[host::command]
+pub async fn remove_owner_schedule(
+    app: AppHandle,
+    id: String,
+    schedule_id: String,
+) -> CmdResult<()> {
+    crate::owner_api::remove_schedule(&app, &id, &schedule_id)
+}
+
+/// `id` None → every owner's inbox.
+#[host::command]
+pub async fn list_owner_inbox(
+    state: State<'_, AppState>,
+    id: Option<String>,
+) -> CmdResult<Vec<OwnerInboxItem>> {
+    crate::owner_api::inbox(&state.store, id.as_deref())
+}
+
+#[host::command]
+pub async fn resolve_owner_inbox(
+    app: AppHandle,
+    item_id: String,
+    decision: String,
+    response: Option<String>,
+) -> CmdResult<OwnerInboxItem> {
+    crate::owner_api::resolve(&app, &item_id, &decision, response).await
+}
+
+#[host::command]
+pub async fn read_owner_file(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+) -> CmdResult<String> {
+    crate::owner_api::read_file(&state.store, &id, &name)
+}
+
+#[host::command]
+pub async fn write_owner_file(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    text: String,
+) -> CmdResult<()> {
+    crate::owner_api::write_file(&state.store, &id, &name, &text)
+}
+
 // ---- screen-context collection (Rewind-like) ------------------------------
 
 #[host::command]

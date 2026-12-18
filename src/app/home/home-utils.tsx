@@ -88,7 +88,8 @@ function isSidebarView(value: unknown): value is SidebarView {
     value === "chat" ||
     value === "threads" ||
     value === "board" ||
-    value === "automations"
+    value === "automations" ||
+    value === "owners"
   );
 }
 

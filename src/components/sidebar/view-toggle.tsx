@@ -16,7 +16,7 @@ export type ConversationMode = "chat" | "board" | "threads";
 
 /** What the main area shows: one of the conversation modes, or the
  *  Automations page, which leaves the mode (and so the sidebar) untouched. */
-export type SidebarView = ConversationMode | "automations";
+export type SidebarView = ConversationMode | "automations" | "owners";
 
 export function isConversationMode(value: unknown): value is ConversationMode {
   return value === "chat" || value === "board" || value === "threads";
@@ -62,9 +62,9 @@ export function ModeSelect({ mode, onChange }: Props) {
           // Reads as a plain sidebar row (regular weight, resting sidebar
           // ink, no card/border/shadow); the up-down chevron is what says
           // "picker".
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+          className="flex h-7.5 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground/75 outline-none transition-colors hover:bg-[var(--row-hover)] hover:text-sidebar-foreground focus-visible:ring-[1.5px] focus-visible:ring-inset focus-visible:ring-sidebar-ring/70 data-[state=open]:bg-[var(--row-hover)] data-[state=open]:text-sidebar-foreground"
         >
-          <CurrentIcon className="size-4 shrink-0" />
+          <CurrentIcon className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{t(current.labelKey)}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
