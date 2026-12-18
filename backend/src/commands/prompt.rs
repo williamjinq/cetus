@@ -62,6 +62,32 @@ pub(super) fn title_source(msg: &str) -> String {
         .join("、")
 }
 
+/// A prompt sent into an archived chat brings it back to the active list.
+///
+/// The desktop can show an archived chat's pane without restoring it (⌘[ / ⌘]
+/// page history and the ⌃⇥ switcher only flip `activeId`), so the user can
+/// keep working in a chat whose row still carries `archived_at`. Every list
+/// (`conversations.list` on the phone, the desktop's next refresh) filters on
+/// `archived_at IS NULL`, so that live chat silently vanished from the phone.
+/// Sending is unambiguous intent to use the chat again: clear the archive mark
+/// and announce the row so the desktop sidebar and connected phones pick it up.
+fn unarchive_on_send(state: &AppState, conv: &crate::store::Conversation, now: i64) {
+    if conv.archived_at.is_none() {
+        return;
+    }
+    if let Err(e) = state.store.set_archived(&conv.id, false, now) {
+        tracing::warn!("failed to unarchive {} on send: {e}", conv.id);
+        return;
+    }
+    if let Ok(Some(conversation)) = state.store.get(&conv.id) {
+        use host::Emitter;
+        let _ = state.handle().emit(
+            "app-event",
+            crate::app_event::AppEvent::ConversationUpdated { conversation },
+        );
+    }
+}
+
 #[host::command]
 pub async fn send_prompt(
     state: State<'_, AppState>,
@@ -88,6 +114,7 @@ pub async fn send_prompt(
         )?;
         let now = now_ms();
         state.store.touch(&id, now).ok();
+        unarchive_on_send(&state, &conv, now);
         // Same title contract as the pi path: paint the mechanical fallback
         // immediately, upgrade to an AI title in the background on first send.
         let was_untitled = conv.title.trim().is_empty();
@@ -121,6 +148,7 @@ pub async fn send_prompt(
     pi.send_prompt(&message, image_values).await.map_err(err)?;
     let now = now_ms();
     state.store.touch(&id, now).ok();
+    unarchive_on_send(&state, &conv, now);
 
     // Auto-title only on the first prompt of a fresh conversation (title still
     // empty). Paint the mechanical first-line title immediately as a
