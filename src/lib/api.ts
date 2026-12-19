@@ -655,6 +655,10 @@ export const api = {
     conversationId?: string | null;
     sound?: string;
   }) => invoke<void>("post_notification", p),
+  /** Push "finished" to paired iPhones. Called at the same moment as the
+   *  desktop banner so both follow one rule (see remote_push.rs). */
+  pushFinished: (conversationId: string, body: string) =>
+    invoke<void>("push_finished", { conversationId, body }),
   /** Play a notification sound once (the Settings picker's preview). */
   playNotificationSound: (sound: string) =>
     invoke<void>("play_notification_sound", { sound }),

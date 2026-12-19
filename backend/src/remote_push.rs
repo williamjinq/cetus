@@ -12,6 +12,13 @@
 //!
 //! Phones with the app on screen (`push.presence {foreground: true}`) are
 //! skipped — their live session already shows the card.
+//!
+//!
+//! Approvals and questions are pushed straight off the `app-event` stream.
+//! "Finished" is not: whether a run is really done (no queued follow-up about
+//! to auto-deliver, not aborted by the user, no async Agent/Workflow still
+//! working) is known only to the UI, which already decides that for the
+//! desktop banner — so the UI calls [`push_finished`] at the same moment.
 
 use std::sync::Arc;
 
@@ -178,15 +185,6 @@ fn notice(payload: &Value, title: impl Fn(&str) -> String) -> Option<Notice> {
                 request_id: event.get("requestId").cloned(),
             })
         }
-        "agent_end" if event.get("willRetry").and_then(Value::as_bool) != Some(true) => {
-            Some(Notice {
-                kind: Kind::Done,
-                title: title(conv),
-                body: "Your task is ready.".to_string(),
-                conversation_id: conv.to_string(),
-                request_id: None,
-            })
-        }
         _ => None,
     }
 }
@@ -241,37 +239,70 @@ fn relay_http(relay_ws: &str) -> String {
     }
 }
 
-/// Called for every `app-event` (cheap unless it's one we push for).
-pub fn on_app_event(app: &AppHandle, payload: &Value) {
-    // Fast path: most events are token deltas.
-    let ty = payload.pointer("/event/type").and_then(Value::as_str);
-    let owner_ask = payload.get("type").and_then(Value::as_str) == Some("owner_inbox_added");
-    if !owner_ask && !matches!(ty, Some("cli_control_request" | "agent_end")) {
-        return;
-    }
-    let state = app.state::<AppState>();
-    let remote_on = state
+fn conversation_title(state: &AppState, id: &str) -> String {
+    state
+        .store
+        .get(id)
+        .ok()
+        .flatten()
+        .map(|c| c.title.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| "Untitled".to_string())
+}
+
+fn remote_enabled(state: &AppState) -> bool {
+    state
         .store
         .get_setting("remote.enabled")
         .ok()
         .flatten()
         .as_deref()
-        == Some("true");
-    if !remote_on {
+        == Some("true")
+}
+
+/// Called for every `app-event` (cheap unless it's one we push for).
+pub fn on_app_event(app: &AppHandle, payload: &Value) {
+    // Fast path: most events are token deltas.
+    let ty = payload.pointer("/event/type").and_then(Value::as_str);
+    let owner_ask = payload.get("type").and_then(Value::as_str) == Some("owner_inbox_added");
+    if !owner_ask && ty != Some("cli_control_request") {
         return;
     }
-    let Some(n) = notice(payload, |id| {
-        state
-            .store
-            .get(id)
-            .ok()
-            .flatten()
-            .map(|c| c.title.trim().to_string())
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| "Untitled".to_string())
-    }) else {
+    let state = app.state::<AppState>();
+    if !remote_enabled(&state) {
         return;
+    }
+    if let Some(n) = notice(payload, |id| conversation_title(&state, id)) {
+        send(app, n);
+    }
+}
+
+/// A run really finished — the UI fires this exactly when it shows (or would
+/// show) the desktop "finished" banner. `body` is that banner's text.
+#[host::command]
+pub async fn push_finished(
+    app: AppHandle,
+    conversation_id: String,
+    body: String,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if !remote_enabled(&state) {
+        return Ok(());
+    }
+    let n = Notice {
+        kind: Kind::Done,
+        title: conversation_title(&state, &conversation_id),
+        body,
+        conversation_id,
+        request_id: None,
     };
+    send(&app, n);
+    Ok(())
+}
+
+/// Encrypt `n` for every phone that wants its kind and hand it to the relay.
+fn send(app: &AppHandle, n: Notice) {
+    let state = app.state::<AppState>();
     let secure = app.state::<Arc<SecureState>>().inner().clone();
     let targets: Vec<_> = secure
         .push_targets()
@@ -391,18 +422,9 @@ mod tests {
     }
 
     #[test]
-    fn finished_skips_retries_and_noise() {
-        assert!(notice(
-            &event("c", json!({"type": "agent_end", "willRetry": true})),
-            |_| "t".into()
-        )
-        .is_none());
-        assert_eq!(
-            notice(&event("c", json!({"type": "agent_end"})), |_| "t".into())
-                .unwrap()
-                .kind,
-            Kind::Done
-        );
+    fn finished_is_left_to_the_ui_and_noise_is_skipped() {
+        // "Finished" pushes come from `push_finished`, never the raw stream.
+        assert!(notice(&event("c", json!({"type": "agent_end"})), |_| "t".into()).is_none());
         assert!(
             notice(&event("c", json!({"type": "message_update"})), |_| "t"
                 .into())

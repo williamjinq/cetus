@@ -82,15 +82,19 @@ export function useAppEvents({
       // error. Held while an async Agent/Workflow keeps the conversation
       // working past its foreground turn — see createTurnNotifier.
       const turnNotifier = createTurnNotifier((cid, outcome) => {
+        const body =
+          outcome === "errored"
+            ? "Finished with an error."
+            : "Your task is ready.";
         dispatchNotification("task_finished", {
           title: convTitle(cid),
-          body:
-            outcome === "errored"
-              ? "Finished with an error."
-              : "Your task is ready.",
+          body,
           suppressWhenFocused: watchingNow(cid),
           conversationId: cid,
         });
+        // The iPhone gets "finished" on exactly the same rule (queued
+        // follow-ups, aborts and async-agent holds all stay quiet).
+        api.pushFinished(cid, body).catch(console.error);
         markUnread(cid, !watchingNow(cid));
       });
       disposeNotifier = turnNotifier.dispose;
@@ -182,11 +186,13 @@ export function useAppEvents({
               // Close out any live run so a trailing agent_end can't double-fire.
               if (r) r.running = false;
               turnNotifier.drop(evt.conversationId);
+              const exitBody = `Agent process exited (code ${evt.code ?? "n/a"}).`;
               dispatchNotification("task_finished", {
                 title: convTitle(evt.conversationId),
-                body: `Agent process exited (code ${evt.code ?? "n/a"}).`,
+                body: exitBody,
                 conversationId: evt.conversationId,
               });
+              api.pushFinished(evt.conversationId, exitBody).catch(console.error);
             }
             break;
           }

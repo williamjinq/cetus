@@ -419,6 +419,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         artifact_thumbnail::get_artifact_thumbnail,
         notify::post_notification,
         notify::play_notification_sound,
+        remote_push::push_finished,
         bash::run_bash,
         terminal::terminal_start,
         terminal::terminal_write,
