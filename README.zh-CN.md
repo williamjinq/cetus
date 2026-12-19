@@ -2,7 +2,7 @@
 
 <h1 align="center">Human in the loop is the bottleneck.</h1>
 
-<p align="center"><strong>Cetus</strong> 是一个桌面客户端，用来审阅和管理你在用的所有 agent 的工作 —— Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI，或内置 runtime。</p>
+<p align="center"><strong>Cetus</strong> 是一个桌面客户端，用来审阅和管理你在用的所有 agent 的工作 —— Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI、Antigravity，或内置 runtime。</p>
 
 <p align="center"><a href="https://cetus.run">官方网站 · cetus.run</a></p>
 
@@ -75,9 +75,15 @@ Cetus 的其它能力，都是为了缩短你在环里的那一段。
 
 ![Cetus 自动化任务演示](docs/automation.gif)
 
+### 负责人（Owners）：交出去的是目标，不是任务 *（Beta）*
+
+一个会话处理一件事，一个定时任务重复一条 prompt；而**负责人**会围绕一个目标持续工作好几周，比如提升网站的自然流量，或者不断优化 App Store 页面。你描述目标、关联它要用的仓库，它会先摸清现状、一次性问清需要你提供的东西，然后提出一份章程：北极星指标、计划和节奏。你批准之后，它自己安排运行时间，在独立的 worktree 和分支上交付改动、衡量结果，每周写一份复盘。
+
+它的记忆就是自己目录里的普通文件（`GOAL.md`、`PLAYBOOK.md`、`BACKLOG.md`、`EXPERIMENTS.md` 和工作日志），所以每次运行都能接着上次继续。你可以决定它的自主程度（只出草稿、先问再做、自主），它只会通过收件箱找你处理审批和阻塞事项，这些请求也会推送到手机上。
+
 ### Cetus Remote：把 agent 装进口袋
 
-iPhone 端和 Mac 上看到的是同一批对话，按同样的文件夹分组。窝在沙发上就能批准一次 `git push`，在地铁上回答 agent 的提问，用任意 runtime 和模型开一个新任务，或者直接打开 agent 刚发来的 CSV、报告。草稿在手机和电脑之间同步。手机扫码就能和 Mac 配对，全程端到端加密，中间的中继服务器读不到你的对话。
+iPhone 端和 Mac 上看到的是同一批对话，按同样的文件夹分组。窝在沙发上就能批准一次 `git push`，在地铁上回答 agent 的提问，用任意 runtime 和模型开一个新任务，或者直接打开 agent 刚发来的 CSV、报告。权限审批、提问和运行完成都会以推送通知送达，锁屏上就能直接允许或拒绝一次审批。草稿在手机和电脑之间同步。手机扫码就能和 Mac 配对，全程端到端加密，中间的中继服务器读不到你的对话。
 
 在 [App Store](https://apps.apple.com/app/cetus-remote/id6832189457) 免费下载。
 
@@ -94,7 +100,6 @@ iPhone 端和 Mac 上看到的是同一批对话，按同样的文件夹分组�
 ### 还有更多
 
 - **并行方案**：一个 prompt 分出 N 个候选运行，留一个、归档其余
-- **Cetus Remote**：可选的手机端伴侣（基于 Tailscale），离开电脑也能跟进运行、处理审批
 - 内置 runtime 支持 **30+ 模型供应商**，包括 Anthropic、OpenAI、Google、Bedrock、Ollama、LM Studio 和 OpenRouter
 
 所有涉及屏幕、麦克风或其它 app 的能力都需要你手动开启，数据都留在你的 Mac 上。
@@ -104,7 +109,7 @@ iPhone 端和 Mac 上看到的是同一批对话，按同样的文件夹分组�
 Cetus 支持 **Apple Silicon** Mac，需要 macOS 13 或更高版本，会自动更新。
 
 1. [下载 Cetus.dmg](https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg)，打开后把 Cetus 拖进「应用程序」。
-2. 使用内置 runtime，或选择一个已安装并登录的 `claude`、`codex` 或 `dsh`（DeepSeek Harness）CLI。
+2. 使用内置 runtime，或选择一个已安装并登录的 CLI，包括 `claude`、`codex`、`dsh`（DeepSeek Harness）或 `agy`（[Antigravity 配置](docs/antigravity.md)）。
 3. 选一个工作区，给 agent 布置第一个任务。
 
 > **早期版本：** Cetus 仍在快速迭代中。遇到问题或缺少某个工作流，欢迎[提 issue](https://github.com/williamjinq/cetus/issues)。

@@ -75,9 +75,15 @@ Turn any prompt into a one-off or recurring job (`at` / `every` / `cron` / `dail
 
 ![Cetus Automations demo](docs/automation.gif)
 
+### Owners — hand off a goal, not a task *(beta)*
+
+A session handles one task; an automation repeats one prompt. An **owner** keeps working toward a goal for weeks, like growing a site's organic traffic or improving an app's App Store listing. Describe the goal and link the repos it works in. It audits the current state, asks what it needs, and proposes a charter: north-star metric, plan, and cadence. Once you approve, it schedules its own runs, ships changes on its own branches in separate worktrees, measures the result, and writes a weekly review.
+
+Its memory is plain files in its own folder (`GOAL.md`, `PLAYBOOK.md`, `BACKLOG.md`, `EXPERIMENTS.md`, a journal), so every run picks up where the last one left off. You choose how much it can do on its own (draft only, ask first, or autonomous), and it only interrupts you through an inbox for approvals and blockers. Inbox items also reach your phone.
+
 ### Cetus Remote — your agents in your pocket
 
-The iPhone companion shows the same chats as your Mac, grouped by the same folders. Approve a `git push` from the couch, answer an agent's question on the train, start a new task on any runtime and model, or open the CSV or report an agent just sent. Drafts follow you between phone and desktop. The phone pairs with your Mac by QR code over an end-to-end encrypted link, so the relay in between can't read your chats.
+The iPhone companion shows the same chats as your Mac, grouped by the same folders. Approve a `git push` from the couch, answer an agent's question on the train, start a new task on any runtime and model, or open the CSV or report an agent just sent. Approvals, questions, and finished runs arrive as push notifications, and you can allow or deny an approval right from the lock screen. Drafts follow you between phone and desktop. The phone pairs with your Mac by QR code over an end-to-end encrypted link, so the relay in between can't read your chats.
 
 Free on the [App Store](https://apps.apple.com/app/cetus-remote/id6832189457).
 
