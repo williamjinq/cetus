@@ -132,9 +132,8 @@ export function MentionMenu({
         onMouseMove={() => onHover(idx)}
         className={cn(
           "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
-          // A brand inset bar marks the keyboard row unambiguously.
           active
-            ? "bg-foreground/[0.07] shadow-[inset_2px_0_0_var(--brand)]"
+            ? "bg-foreground/[0.07]"
             : "hover:bg-foreground/[0.04]",
           item.archived && "opacity-70",
         )}

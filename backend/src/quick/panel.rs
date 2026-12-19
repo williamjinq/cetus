@@ -116,25 +116,48 @@ pub async fn open_panel(app: &AppHandle, capture: bool) {
     present_launcher(app, shot, context, capture).await;
 }
 
-/// Launcher geometry at 100% zoom (logical px): a Raycast-proportioned
-/// 760×240 box (narrower and taller than a chat composer) whose input region
-/// fills the space above the bottom action strip. The height is a floor — the
-/// panel reports its real content height (the same 240 floor is baked into its
-/// layout) and the window grows downward past it when the draft or attachments
-/// need more room.
-const LAUNCHER_BASE: (f64, f64) = (760.0, 240.0);
+/// Launcher card geometry at 100% zoom (logical px): a 760×170 box whose
+/// input region fills the space above the bottom action strip. The height is
+/// a floor — the panel reports its real card height (the same 170 floor is
+/// baked into its layout) and the window grows downward past it when the draft
+/// or attachments need more room.
+const LAUNCHER_BASE: (f64, f64) = (760.0, 170.0);
 /// Cap so a huge paste can't push the launcher off the screen.
 const LAUNCHER_MAX_H: f64 = 640.0;
+/// Transparent gutter around the card on every side. The native window shadow
+/// is off (too heavy for a key panel); the card draws a soft CSS shadow into
+/// this gutter instead. Mirrors `LAUNCHER_MARGIN` in quick-panel.tsx.
+const LAUNCHER_MARGIN: f64 = 24.0;
+/// Card corner radius; mirrors the panel's `rounded-[16px]`.
+const LAUNCHER_RADIUS: f64 = 16.0;
 
-/// Launcher box: base width × max(base height, reported content height).
+/// Window box for a card of `card_h`: card size plus the gutter, scaled.
+fn launcher_box(app: &AppHandle, card_h: f64) -> host::LogicalSize<f64> {
+    let h = card_h.max(LAUNCHER_BASE.1).min(LAUNCHER_MAX_H);
+    scaled_size(
+        app,
+        (
+            LAUNCHER_BASE.0 + LAUNCHER_MARGIN * 2.0,
+            h + LAUNCHER_MARGIN * 2.0,
+        ),
+    )
+}
+
+/// Launcher window box for the currently reported card height.
 fn launcher_size(app: &AppHandle) -> host::LogicalSize<f64> {
     let h = app
         .state::<AppState>()
         .quick
         .content_height
         .load(Ordering::Relaxed) as f64;
-    let h = h.max(LAUNCHER_BASE.1).min(LAUNCHER_MAX_H);
-    scaled_size(app, (LAUNCHER_BASE.0, h))
+    launcher_box(app, h)
+}
+
+/// Clip the window's vibrancy to the card (gutter stays clear for the shadow).
+#[cfg(target_os = "macos")]
+fn mask_launcher_vibrancy(app: &AppHandle, ns_window: *mut std::ffi::c_void) {
+    let f = scale_factor(app);
+    crate::panel::mask_vibrancy(ns_window, LAUNCHER_MARGIN * f, LAUNCHER_RADIUS * f);
 }
 
 /// Resize in place keeping the top-left corner fixed, so the launcher grows
@@ -147,14 +170,19 @@ fn resize_anchored_top(win: &host::WebviewWindow, size: host::LogicalSize<f64>) 
     }
 }
 
-/// Scale a base size by the main window's zoom so the panel grows with ⌘+.
-pub(super) fn scaled_size(app: &AppHandle, base: (f64, f64)) -> host::LogicalSize<f64> {
+/// The shared ⌘+/⌘− zoom as a factor (1.0 = 100%).
+fn scale_factor(app: &AppHandle) -> f64 {
     let pct = app
         .state::<AppState>()
         .quick
         .scale_pct
         .load(Ordering::Relaxed);
-    let f = (pct.clamp(50, 200) as f64) / 100.0;
+    (pct.clamp(50, 200) as f64) / 100.0
+}
+
+/// Scale a base size by the main window's zoom so the panel grows with ⌘+.
+pub(super) fn scaled_size(app: &AppHandle, base: (f64, f64)) -> host::LogicalSize<f64> {
+    let f = scale_factor(app);
     host::LogicalSize::new((base.0 * f).round(), (base.1 * f).round())
 }
 
@@ -171,9 +199,11 @@ pub async fn quick_set_scale(app: AppHandle, scale: f64) -> Result<(), String> {
         if let Some(win) = app.get_webview_window("quick") {
             #[cfg(target_os = "macos")]
             {
+                let app_for_main = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Ok(ptr) = win.ns_window() {
                         crate::panel::resize_keep_top_centered(ptr, size.width, size.height);
+                        mask_launcher_vibrancy(&app_for_main, ptr);
                     }
                 });
             }
@@ -228,9 +258,9 @@ pub async fn present_launcher(
         .quick
         .content_height
         .store(0, Ordering::Relaxed);
-    let launcher_box = scaled_size(app, LAUNCHER_BASE);
+    let box_size = launcher_box(app, 0.0);
     #[cfg(not(target_os = "macos"))]
-    let _ = win.set_size(launcher_box);
+    let _ = win.set_size(box_size);
     // Stamp the open so the reopen handler can ignore the activation this show
     // may cause (see the macOS Reopen branch in lib.rs). The same stamp doubles
     // as this open's token, threaded through both the `quick-open` event and the
@@ -268,11 +298,8 @@ pub async fn present_launcher(
                 .unwrap_or(false);
             if let Some(w) = app_for_main.get_webview_window("quick") {
                 if let Ok(ptr) = w.ns_window() {
-                    crate::panel::place_on_mouse_screen(
-                        ptr,
-                        launcher_box.width,
-                        launcher_box.height,
-                    );
+                    mask_launcher_vibrancy(&app_for_main, ptr);
+                    crate::panel::place_on_mouse_screen(ptr, box_size.width, box_size.height);
                     crate::panel::present(ptr);
                 }
             }

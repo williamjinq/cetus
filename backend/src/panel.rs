@@ -140,6 +140,126 @@ pub fn configure(ns_window: *mut c_void) {
     }
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct NSEdgeInsets {
+    top: f64,
+    left: f64,
+    bottom: f64,
+    right: f64,
+}
+unsafe impl Encode for NSEdgeInsets {
+    const ENCODING: Encoding = Encoding::Struct(
+        "NSEdgeInsets",
+        &[f64::ENCODING, f64::ENCODING, f64::ENCODING, f64::ENCODING],
+    );
+}
+
+/// Depth-first search for the first `NSVisualEffectView` under `view` (the
+/// vibrancy layer Electron inserts into the content view).
+unsafe fn find_effect_view(view: &AnyObject, cls: &AnyClass, depth: u8) -> *mut AnyObject {
+    let is: Bool = msg_send![view, isKindOfClass: cls];
+    if is.as_bool() {
+        return view as *const AnyObject as *mut AnyObject;
+    }
+    if depth == 0 {
+        return std::ptr::null_mut();
+    }
+    let subviews: *mut AnyObject = msg_send![view, subviews];
+    if subviews.is_null() {
+        return std::ptr::null_mut();
+    }
+    let count: usize = msg_send![subviews, count];
+    for i in 0..count {
+        let child: *mut AnyObject = msg_send![subviews, objectAtIndex: i];
+        if let Some(child) = child.as_ref() {
+            let hit = find_effect_view(child, cls, depth - 1);
+            if !hit.is_null() {
+                return hit;
+            }
+        }
+    }
+    std::ptr::null_mut()
+}
+
+/// Clip the window's vibrancy to a rounded rect inset by `margin` points on
+/// every side, so a transparent gutter around the launcher card can carry the
+/// card's own CSS shadow instead of frosted glass. The mask is a small
+/// stretchable image (cap insets = margin + radius), so it follows later
+/// resizes without being rebuilt. Call again when margin/radius change (zoom).
+pub fn mask_vibrancy(ns_window: *mut c_void, margin: f64, radius: f64) {
+    if ns_window.is_null() {
+        return;
+    }
+    let obj = ns_window as *mut AnyObject;
+    unsafe {
+        let window: &AnyObject = &*obj;
+        let (Some(effect_cls), Some(image_cls), Some(path_cls), Some(color_cls)) = (
+            AnyClass::get(c"NSVisualEffectView"),
+            AnyClass::get(c"NSImage"),
+            AnyClass::get(c"NSBezierPath"),
+            AnyClass::get(c"NSColor"),
+        ) else {
+            return;
+        };
+        let content: *mut AnyObject = msg_send![window, contentView];
+        let Some(content) = content.as_ref() else {
+            return;
+        };
+        let effect = find_effect_view(content, effect_cls, 3);
+        let Some(effect) = effect.as_ref() else {
+            return;
+        };
+        let edge = (margin + radius).ceil();
+        let side = edge * 2.0 + 1.0;
+        let size = NSSize {
+            width: side,
+            height: side,
+        };
+        let handler = RcBlock::new(move |rect: NSRect| -> Bool {
+            let card = NSRect {
+                origin: NSPoint {
+                    x: rect.origin.x + margin,
+                    y: rect.origin.y + margin,
+                },
+                size: NSSize {
+                    width: rect.size.width - margin * 2.0,
+                    height: rect.size.height - margin * 2.0,
+                },
+            };
+            let path: *mut AnyObject = msg_send![
+                path_cls,
+                bezierPathWithRoundedRect: card,
+                xRadius: radius,
+                yRadius: radius,
+            ];
+            let black: *mut AnyObject = msg_send![color_cls, blackColor];
+            let _: () = msg_send![black, set];
+            let _: () = msg_send![path, fill];
+            Bool::YES
+        });
+        let image: *mut AnyObject = msg_send![
+            image_cls,
+            imageWithSize: size,
+            flipped: Bool::NO,
+            drawingHandler: &*handler,
+        ];
+        if image.is_null() {
+            return;
+        }
+        let insets = NSEdgeInsets {
+            top: edge,
+            left: edge,
+            bottom: edge,
+            right: edge,
+        };
+        let _: () = msg_send![image, setCapInsets: insets];
+        // NSImageResizingModeStretch
+        let _: () = msg_send![image, setResizingMode: 1isize];
+        let _: () = msg_send![effect, setMaskImage: image];
+    }
+}
+
 /// Size `ns_window` to `width`×`height` (points) and place it on the screen
 /// that holds the mouse cursor in ONE `setFrame:` call, with the same
 /// upward-biased centering (halfway between dead-center and the top, Raycast-style). Sizing and placing

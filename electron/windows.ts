@@ -26,15 +26,17 @@ export const APP_WINDOWS: WindowSpec[] = [
     label: "quick",
     options: {
       title: "Cetus",
-      width: 920,
-      height: 232,
+      width: 808,
+      height: 218,
       resizable: false,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
       skipTaskbar: true,
       center: true,
-      hasShadow: true,
+      // The native key-panel shadow is heavy and wide; the panel draws a soft
+      // CSS shadow into a transparent gutter instead (see quick/panel.rs).
+      hasShadow: false,
       show: false,
       type: "panel",
       vibrancy: "hud",

@@ -720,6 +720,16 @@ export function QuickPanel() {
   // normalize the shared pickers (workspace/model) that carry their own
   // solid-token hover styles; alpha overlays keep the vibrancy visible.
   return (
+    // Transparent gutter (LAUNCHER_MARGIN in backend/src/quick/panel.rs) that
+    // carries the card's soft shadow; the native window shadow is off and the
+    // vibrancy is masked to the card. A click in the gutter reads as an
+    // outside click — the global monitor can't see clicks on our own window.
+    <div
+      className="h-screen w-screen p-6"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) api.quickDismiss().catch(() => {});
+      }}
+    >
     <div
       ref={rootRef}
       // Takes file drops made anywhere in the launcher window; FileDropHost
@@ -727,17 +737,17 @@ export function QuickPanel() {
       // at the window level).
       data-file-drop-target
       className={cn(
-        "flex h-screen w-screen flex-col overflow-hidden rounded-[16px] bg-[color-mix(in_oklab,var(--surface),transparent_42%)] font-medium text-foreground dark:bg-[color-mix(in_oklab,var(--card),transparent_45%)] dark:ring-1 dark:ring-inset dark:ring-white/[0.07] dark:[text-shadow:0_1px_2px_rgb(0_0_0_/_0.35)] [&_[data-slot=select-trigger]]:!h-7 [&_[data-slot=select-trigger]]:!text-xs [&_[data-slot=select-trigger]:hover]:!bg-black/5 dark:[&_[data-slot=select-trigger]:hover]:!bg-white/[0.08] [&_[data-slot=select-trigger]_svg]:!size-3 [&_kbd]:h-5 [&_kbd]:border-black/[0.06] [&_kbd]:bg-black/5 [&_kbd]:text-xs dark:[&_kbd]:border-white/[0.08] dark:[&_kbd]:bg-white/[0.06]",
+        "relative flex h-full w-full flex-col overflow-hidden rounded-[16px] shadow-[0_6px_20px_-4px_rgb(0_0_0_/_0.16),0_1px_3px_rgb(0_0_0_/_0.08)] dark:shadow-[0_6px_20px_-4px_rgb(0_0_0_/_0.45),0_1px_3px_rgb(0_0_0_/_0.3)] bg-[color-mix(in_oklab,var(--surface),transparent_70%)] font-medium text-foreground ring-1 ring-inset ring-black/[0.08] dark:bg-[color-mix(in_oklab,var(--card),transparent_65%)] dark:ring-white/[0.07] dark:[text-shadow:0_1px_2px_rgb(0_0_0_/_0.35)] [&_[data-slot=select-trigger]]:!h-7 [&_[data-slot=select-trigger]]:!text-xs [&_[data-slot=select-trigger]:hover]:!bg-black/5 dark:[&_[data-slot=select-trigger]:hover]:!bg-white/[0.08] [&_[data-slot=select-trigger]_svg]:!size-3 [&_kbd]:h-5 [&_kbd]:border-black/[0.06] [&_kbd]:bg-black/5 [&_kbd]:text-xs dark:[&_kbd]:border-white/[0.08] dark:[&_kbd]:bg-white/[0.06]",
         // Drop affordance: overrides the panel's own hairline ring in both
         // themes so the launcher reads as "release here".
         isDragging && "ring-2 ring-inset ring-primary dark:ring-2 dark:ring-primary",
       )}
     >
-     {/* 240px (CSS, pre-zoom) mirrors the native LAUNCHER_BASE floor so the
+     {/* 170px (CSS, pre-zoom) mirrors the native LAUNCHER_BASE floor so the
          reported height never shrinks the window below the default box; it
          only grows past it when the draft or attachments need to. The strip
          is pinned to the bottom edge of that box, Raycast-style. */}
-     <div ref={measureRef} className="flex min-h-[240px] shrink-0 flex-col">
+     <div ref={measureRef} className="flex min-h-[170px] shrink-0 flex-col">
       {/* The input owns the whole region above the action strip: the textarea
           grows with the text (capped, then scrolls) and the attachment chips
           (when present) tuck in under it. Clicking the empty space focuses. */}
@@ -966,6 +976,7 @@ export function QuickPanel() {
       </div>
      </div>
       {attachError && <div className="absolute bottom-12 left-4 text-xs text-destructive">{attachError}</div>}
+    </div>
     </div>
   );
 }

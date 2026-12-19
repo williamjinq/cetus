@@ -150,9 +150,8 @@ export function SlashMenu({
                 }}
                 className={cn(
                   "flex w-full items-start gap-2 rounded-lg px-3 py-1.5 text-left transition-colors motion-reduce:transition-none",
-                  // A brand inset bar marks the keyboard row unambiguously.
                   active
-                    ? "bg-foreground/[0.07] text-foreground shadow-[inset_2px_0_0_var(--brand)]"
+                    ? "bg-foreground/[0.07] text-foreground"
                     : "hover:bg-foreground/[0.04]",
                   editable && "pr-9",
                 )}
