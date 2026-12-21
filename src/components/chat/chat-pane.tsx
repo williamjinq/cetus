@@ -263,7 +263,9 @@ export function ChatPane({
   if (!showList) {
     return (
       <WallpaperFrame className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden px-6">
+        {/* Remounts per new chat, so the light rises again. */}
         <GlyphBackdrop
+          key={focusToken}
           className={opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""}
         />
         <div

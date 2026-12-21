@@ -886,7 +886,9 @@ export function renderHome({
                   renderChatPane(sidebarOpen && !sideWorkspace.open)
                 ) : (
                   <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6">
+                    {/* Remounts per new chat, so the light rises again. */}
                     <GlyphBackdrop
+                      key={focusToken}
                       className={
                         !sidebarOpen || sideWorkspace.open
                           ? ""
