@@ -44,6 +44,7 @@
 @import "@xterm/xterm/css/xterm.css";
 @import "../styles/cetus-tokens.css";
 @import "../styles/chat-wallpaper.css";
+@import "../styles/glyph-backdrop.css";
 @import "../styles/lift-tile.css";
 @import "../styles/onboarding.css";
 @plugin "@tailwindcss/typography";

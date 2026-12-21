@@ -1,0 +1,46 @@
+/* ── New-chat backdrop glow ─────────────────────────────────────────────────
+   The app icon's light, behind the empty state: lit from below, grainy, still.
+
+   glyph-glow.webp is the brand outline run through the same heatmap shader as
+   the icon (frame 200, scale 0.6), stored as alpha only. Used as a mask, it
+   takes its color from the theme and costs nothing once painted; a live shader
+   would keep the GPU awake behind an idle window. The outline SVG's 72vmin box
+   is 0.6 of this one, which is what keeps the two registered. */
+.glyph-glow {
+  --glyph-glow-opacity: 0.34;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120vmin;
+  height: 120vmin;
+  translate: -50% calc(-50% - 1.44vmin);
+  background: var(--primary);
+  opacity: var(--glyph-glow-opacity);
+  mask-image: url("./glyph-glow.webp"), url("./glyph-grain.webp");
+  mask-size: 100% 100%, 128px 128px;
+  mask-repeat: no-repeat, repeat;
+  mask-composite: intersect;
+  transition: opacity 400ms ease-out;
+}
+
+.dark .glyph-glow {
+  --glyph-glow-opacity: 0.38;
+  background: color-mix(in oklab, var(--primary) 72%, white);
+}
+
+/* Step back once there is a draft: the page belongs to the text now. */
+.glyph-backdrop:has(+ div textarea:not(:placeholder-shown)) .glyph-glow {
+  opacity: calc(var(--glyph-glow-opacity) * 0.4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glyph-glow {
+    animation: glyph-glow-rise 1.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+
+@keyframes glyph-glow-rise {
+  from {
+    opacity: 0;
+  }
+}
