@@ -36,6 +36,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Messages travel end-to-end encrypted through relay.cetus.run, which only forwards ciphertext. To revoke this iPhone from the Mac, use Cetus → Settings → Remote Access.")
                 }
+                if store.hosts.count >= 2 { LinkMacsSection() }
                 NotificationSettingsSection()
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
@@ -83,5 +84,48 @@ private struct NotificationSettingsSection: View {
             Text("Your Mac notifies this iPhone when an agent is waiting on you or a run finishes, unless Cetus is open here. Notification text is encrypted on your Mac; only this iPhone can read it.")
         }
         .task { await push.refreshAuthorization() }
+    }
+}
+
+/// Introduce the paired Macs to each other (see MacLinker).
+private struct LinkMacsSection: View {
+    @Environment(RemoteStore.self) private var store
+    @AppStorage(MacLinker.enabledKey) private var enabled = true
+    @State private var running = false
+    @State private var result: String?
+
+    var body: some View {
+        Section {
+            Toggle("Link My Macs", isOn: $enabled)
+            Button {
+                Task { await linkNow() }
+            } label: {
+                HStack {
+                    Label("Link Now", systemImage: "link")
+                    Spacer()
+                    if running { ProgressView() }
+                }
+            }
+            .disabled(running)
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let result { Text(result) }
+                Text("Every Mac paired with this iPhone also pairs with the others, so you can use one Mac's agents from another. Removing a Mac or revoking a device on any Mac removes it from all of them.")
+            }
+        }
+    }
+
+    private func linkNow() async {
+        running = true
+        defer { running = false }
+        guard let o = await MacLinker.link(store) else { return }
+        if o.reached < o.total {
+            let missing = o.total - o.reached
+            result = "\(missing) of \(o.total) Macs couldn't be reached. Open Cetus on them with Remote Access on, then try again."
+        } else if o.linked == 0 {
+            result = "All your Macs are already linked."
+        } else {
+            result = "Linked \(o.linked) new connection\(o.linked == 1 ? "" : "s")."
+        }
     }
 }

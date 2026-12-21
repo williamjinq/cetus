@@ -125,6 +125,11 @@ pub struct CliRunOpts {
     /// Resume token from a previous turn (`claude --resume <id>` /
     /// `codex exec resume <id>`) so a conversation keeps context across turns.
     pub resume: Option<String>,
+    /// Branch `resume` into a session of its own instead of continuing it
+    /// (claude `--fork-session`, codex `thread/fork`, ACP `session/fork`), so
+    /// a forked conversation never writes into its source's session. An ACP
+    /// agent without `session/fork` starts fresh on `cold_start_preamble`.
+    pub fork: bool,
     /// Skip permission/approval prompts and sandboxing. Required for unattended
     /// runs; the app should gate this behind an explicit user setting.
     pub bypass_approvals: bool,
@@ -202,6 +207,9 @@ impl CliBackend {
                 if let Some(r) = &opts.resume {
                     a.push("--resume".into());
                     a.push(r.clone());
+                    if opts.fork {
+                        a.push("--fork-session".into());
+                    }
                 }
                 if let Some(sp) = &opts.append_system_prompt {
                     a.push("--append-system-prompt".into());

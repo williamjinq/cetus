@@ -40,6 +40,22 @@ pub struct CoordinatorRegistry {
     /// Thread conversation id → the coordinator that started it.
     #[serde(default)]
     pub threads: HashMap<String, String>,
+    /// Earlier coordinators a folder has since replaced. Their threads are
+    /// still Cetus's.
+    #[serde(default)]
+    pub retired: Vec<String>,
+    /// Conversation id → the list the user put it in, overriding where it was
+    /// started (the rule lives in src/lib/coordinator.ts `threadTester`).
+    #[serde(default)]
+    pub placement: HashMap<String, Placement>,
+}
+
+/// Which list a conversation belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Placement {
+    Chat,
+    Threads,
 }
 
 pub fn load(store: &Store) -> CoordinatorRegistry {
@@ -132,7 +148,28 @@ pub async fn coordinator_register(
 ) -> Result<CoordinatorRegistry, String> {
     let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut reg = load(&state.store);
-    reg.coordinators.insert(workspace_dir, conversation_id);
+    if let Some(old) = reg
+        .coordinators
+        .insert(workspace_dir, conversation_id.clone())
+    {
+        if old != conversation_id && !reg.retired.contains(&old) {
+            reg.retired.push(old);
+        }
+    }
+    save(&state.store, &reg)?;
+    Ok(reg)
+}
+
+/// Put a conversation in the Chat or the Threads list.
+#[host::command]
+pub async fn coordinator_place(
+    state: State<'_, AppState>,
+    conversation_id: String,
+    placement: Placement,
+) -> Result<CoordinatorRegistry, String> {
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut reg = load(&state.store);
+    reg.placement.insert(conversation_id, placement);
     save(&state.store, &reg)?;
     Ok(reg)
 }
@@ -223,9 +260,14 @@ mod tests {
         let mut reg = CoordinatorRegistry::default();
         reg.coordinators.insert("/w".into(), "c1".into());
         reg.threads.insert("t1".into(), "c1".into());
+        reg.placement.insert("t1".into(), Placement::Chat);
         let back: CoordinatorRegistry =
             serde_json::from_str(&serde_json::to_string(&reg).unwrap()).unwrap();
         assert_eq!(back.coordinators["/w"], "c1");
         assert_eq!(back.threads["t1"], "c1");
+        assert_eq!(back.placement["t1"], Placement::Chat);
+        assert!(serde_json::to_string(&reg)
+            .unwrap()
+            .contains(r#""t1":"chat""#));
     }
 }

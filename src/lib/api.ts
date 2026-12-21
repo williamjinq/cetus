@@ -24,6 +24,7 @@ import type {
   BackendId,
   BashResult,
   Conversation,
+  ConversationPlacement,
   CoordinatorRegistry,
   CustomProvider,
   CustomProviderView,
@@ -481,6 +482,14 @@ export const api = {
     invoke<CoordinatorRegistry>("coordinator_link_thread", {
       threadId,
       coordinatorId,
+    }),
+  coordinatorPlace: (
+    conversationId: string,
+    placement: ConversationPlacement,
+  ) =>
+    invoke<CoordinatorRegistry>("coordinator_place", {
+      conversationId,
+      placement,
     }),
   listApiKeys: () => invoke<string[]>("list_api_keys"),
   getCliRuntimeStatus: () =>

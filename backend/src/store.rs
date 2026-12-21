@@ -16,6 +16,8 @@ mod search;
 mod tests;
 pub mod usage;
 
+pub use messages::PendingFork;
+
 use crate::automation::{Automation, AutomationSchedule};
 use crate::model::{ModelChoice, ModelRef, ReasoningLevel};
 use anyhow::{Context, Result};
@@ -420,6 +422,14 @@ impl Store {
             "conversations",
             "resume_tokens",
             "TEXT NOT NULL DEFAULT '{}'",
+        )?;
+        // A forked conversation's not-yet-branched source session (JSON
+        // `PendingFork`), consumed by its first turn. '' = none. Additive.
+        ensure_column(
+            &conn,
+            "conversations",
+            "pending_fork",
+            "TEXT NOT NULL DEFAULT ''",
         )?;
         // Persisted turn lifecycle (idle | running | aborted | interrupted) so
         // a restart can offer to resume turns that were cut down mid-run.

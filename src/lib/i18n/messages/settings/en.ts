@@ -158,7 +158,7 @@ export const en = {
     "Other Macs and iPhones on the same Wi-Fi connect straight to this Mac instead of through the relay. Traffic stays end-to-end encrypted.",
   "remote.macs.title": "Other Macs",
   "remote.macs.description":
-    "Use agents running on another Mac from here. On that Mac, turn on remote access above and copy its pairing link, then paste it below. Its chats appear in your sidebar under its name.",
+    "Use agents running on another Mac from here. Macs your iPhone is paired with link up on their own; otherwise turn on remote access on that Mac, copy its pairing link and paste it below. Its chats appear in your sidebar under its name. Removing a Mac or revoking a device removes it from all your Macs.",
   "remote.macs.pair": "Pair",
   "remote.macs.paired": "Paired with {name}",
   "remote.macs.remove": "Remove",

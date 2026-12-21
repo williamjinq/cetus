@@ -55,6 +55,18 @@ describe("workspace grouping", () => {
     expect(groupByWorkspace([], [], [], "")).toEqual([]);
   });
 
+  test("a thread sits under the chat that started it and lifts it", () => {
+    const chats = ["other", "late", "parent", "early", "stray"].map((id) => ({
+      id,
+      workspaceDir: DEFAULT,
+    }));
+    const startedBy = { late: "parent", early: "parent", stray: "archived" };
+    const groups = groupByWorkspace(chats, [], [], DEFAULT, true, startedBy);
+    expect(groups[0].items.map((c) => c.id)).toEqual([
+      "other", "parent", "late", "early", "stray",
+    ]);
+  });
+
   test("pinned chats occupy a global group, newest pin first", () => {
     const chats = [
       { id: "recent", workspaceDir: DEFAULT, createdAt: 4, pinnedAt: null },

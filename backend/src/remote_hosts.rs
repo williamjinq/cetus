@@ -303,10 +303,21 @@ pub async fn remote_hosts_list(app: AppHandle) -> Result<Vec<HostInfo>, String> 
 #[host::command]
 pub async fn remote_hosts_pair(app: AppHandle, link: String) -> Result<HostInfo, String> {
     let offer = parse_offer(&link)?;
-    let own = app
-        .state::<Arc<crate::remote_secure::SecureState>>()
-        .server_id
-        .clone();
+    // Paired by hand: welcome it back into the circle if it was forgotten.
+    crate::remote_mesh::revive_host(&app, &offer.sid);
+    pair_link(&app, &link).await
+}
+
+/// The server id in a pairing link, if it is one.
+pub(crate) fn link_server_id(link: &str) -> Result<String, String> {
+    parse_offer(link).map(|o| o.sid)
+}
+
+/// Pairs with the Mac behind `link` (by hand, or as the iPhone introduces it).
+pub(crate) async fn pair_link(app: &AppHandle, link: &str) -> Result<HostInfo, String> {
+    let app = app.clone();
+    let offer = parse_offer(link)?;
+    let own = own_server_id(&app);
     if offer.sid == own {
         return Err("That's this Mac's own pairing link. Open it on your other Mac.".into());
     }
@@ -323,7 +334,7 @@ pub async fn remote_hosts_pair(app: AppHandle, link: String) -> Result<HostInfo,
         last_seen_at: 0,
     };
     let (mut conn, _) = connect_any(&record, Candidates::All).await?;
-    let hello = hello_params(&hosts.device_id, Auth::Pair(&offer.ps));
+    let hello = hello_params(&hosts.device_id, &own, Auth::Pair(&offer.ps));
     let reply = conn.call("hello", hello).await?;
     let token = reply["deviceToken"]
         .as_str()
@@ -364,9 +375,17 @@ pub async fn remote_hosts_pair(app: AppHandle, link: String) -> Result<HostInfo,
 
 #[host::command]
 pub async fn remote_hosts_remove(app: AppHandle, id: String) -> Result<Vec<HostInfo>, String> {
+    forget_self_on(&app, &id).await;
+    // Forget it across the circle too, or the iPhone would link it back in.
+    crate::remote_mesh::forget_host(&app, &id);
+    drop_host(&app, &id);
+    Ok(app.state::<Arc<RemoteHosts>>().infos())
+}
+
+/// Best effort: ask a paired Mac to drop our device record.
+async fn forget_self_on(app: &AppHandle, id: &str) {
     let hosts = app.state::<Arc<RemoteHosts>>().inner().clone();
-    // Best effort: let the other Mac forget us too.
-    let tx = hosts.live.lock().unwrap().get(&id).map(|l| l.tx.clone());
+    let tx = hosts.live.lock().unwrap().get(id).map(|l| l.tx.clone());
     if let Some(tx) = tx {
         let (reply, rx) = oneshot::channel();
         let ok = tx
@@ -381,15 +400,95 @@ pub async fn remote_hosts_remove(app: AppHandle, id: String) -> Result<Vec<HostI
             let _ = tokio::time::timeout(Duration::from_secs(3), rx).await;
         }
     }
-    stop(&hosts, &id);
+}
+
+/// Removes a paired Mac's record and session. Returns whether it was there.
+pub(crate) fn drop_host(app: &AppHandle, id: &str) -> bool {
+    let hosts = app.state::<Arc<RemoteHosts>>().inner().clone();
+    stop(&hosts, id);
     let state = app.state::<AppState>();
-    hosts.hosts.lock().unwrap().retain(|h| h.id != id);
+    let existed = {
+        let mut list = hosts.hosts.lock().unwrap();
+        let before = list.len();
+        list.retain(|h| h.id != id);
+        list.len() != before
+    };
+    if !existed {
+        return false;
+    }
     hosts.save(&state.store);
-    hosts.drop_cache(&state.store, &id);
-    hosts.status.lock().unwrap().remove(&id);
-    let infos = hosts.infos();
-    let _ = app.emit("remote-hosts-changed", infos.clone());
-    Ok(infos)
+    hosts.drop_cache(&state.store, id);
+    hosts.status.lock().unwrap().remove(id);
+    let _ = app.emit("remote-hosts-changed", hosts.infos());
+    true
+}
+
+/// Paired Macs and their link state ("online", "offline", "unpaired", …).
+pub(crate) fn link_states(app: &AppHandle) -> Vec<(String, String)> {
+    app.state::<Arc<RemoteHosts>>()
+        .infos()
+        .into_iter()
+        .map(|h| (h.id, h.status))
+        .collect()
+}
+
+/// This Mac's id as a client of other Macs.
+pub(crate) fn client_device_id(app: &AppHandle) -> String {
+    app.state::<Arc<RemoteHosts>>().device_id.clone()
+}
+
+fn own_server_id(app: &AppHandle) -> String {
+    app.state::<Arc<crate::remote_secure::SecureState>>()
+        .server_id
+        .clone()
+}
+
+/// One request to a paired Mac over its live session.
+pub(crate) async fn call(
+    app: &AppHandle,
+    id: &str,
+    method: &str,
+    params: Value,
+) -> Result<Value, String> {
+    let tx = app
+        .state::<Arc<RemoteHosts>>()
+        .live
+        .lock()
+        .unwrap()
+        .get(id)
+        .map(|l| l.tx.clone())
+        .ok_or("offline")?;
+    let (reply, rx) = oneshot::channel();
+    tx.send(Request {
+        method: method.into(),
+        params,
+        reply,
+    })
+    .await
+    .map_err(|_| "offline".to_string())?;
+    match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
+        Ok(Ok(r)) => r,
+        _ => Err("offline".into()),
+    }
+}
+
+/// Fire-and-forget to every paired Mac that is online right now.
+pub(crate) fn notify_all(app: &AppHandle, method: &str, params: Value) {
+    let ids: Vec<String> = link_states(app)
+        .into_iter()
+        .filter(|(_, s)| s == "online")
+        .map(|(id, _)| id)
+        .collect();
+    for id in ids {
+        let app = app.clone();
+        let method = method.to_string();
+        let params = params.clone();
+        host::async_runtime::spawn(async move {
+            if let Err(e) = call(&app, &id, &method, params).await {
+                tracing::debug!("remote host {id}: {method} failed: {e}");
+            }
+        });
+    }
 }
 
 #[host::command]
@@ -512,11 +611,13 @@ enum Auth<'a> {
     Pair(&'a str),
 }
 
-fn hello_params(device_id: &str, auth: Auth<'_>) -> Value {
+fn hello_params(device_id: &str, server_id: &str, auth: Auth<'_>) -> Value {
     let mut p = json!({
         "deviceId": device_id,
         "deviceName": crate::remote_secure::mac_name(),
         "deviceKind": "mac",
+        // Our own server id, so the other Mac can name us in the circle.
+        "serverId": server_id,
     });
     match auth {
         Auth::Token(t) => p["token"] = json!(t),
@@ -747,7 +848,11 @@ async fn connect_authed(
     let reply = conn
         .call(
             "hello",
-            hello_params(&hosts.device_id, Auth::Token(&rec.token)),
+            hello_params(
+                &hosts.device_id,
+                &own_server_id(app),
+                Auth::Token(&rec.token),
+            ),
         )
         .await?;
     Ok((conn, reply))
@@ -794,6 +899,8 @@ async fn run_host(app: AppHandle, id: String, mut rx: mpsc::Receiver<Request>, k
                 });
                 // Whatever we missed while away: refetch.
                 emit_event(&app, &id, json!({"type": "resync"}));
+                // Trade forgotten / re-paired members with it.
+                crate::remote_mesh::sync_with(&app, &id);
                 let end = session(&app, &id, conn, &mut rx).await;
                 match end {
                     SessionEnd::Upgrade(next) => {
@@ -1072,7 +1179,7 @@ mod tests {
         let (mut conn, via) = connect_any(&rec, Candidates::All).await.unwrap();
         assert_eq!(via, Via::Lan);
         let reply = conn
-            .call("hello", hello_params("dev", Auth::Token("tok")))
+            .call("hello", hello_params("dev", "sid", Auth::Token("tok")))
             .await
             .unwrap();
         assert_eq!(reply["macName"], "Studio");

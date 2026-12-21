@@ -65,6 +65,11 @@ mock.module("@/lib/api", () => ({
       coordinators: { "/repo": coordId },
       threads: { [tid]: coordId },
     }),
+    coordinatorPlace: async (id, placement) => ({
+      coordinators: { "/repo": "cetus" },
+      threads: {},
+      placement: { [id]: placement },
+    }),
   },
   onAppEvent: async (fn) => {
     appListeners.push(fn);
@@ -146,5 +151,25 @@ describe("useCoordinator", () => {
 
     expect(sendPrompt).not.toHaveBeenCalled();
     expect(enqueueMessage).not.toHaveBeenCalled();
+  });
+
+  test("a session the user starts from Cetus's composer is a thread before it is sent", async () => {
+    const { useCoordinator } = await import("../app/home/use-coordinator.tsx");
+    const { threadTester, useCoordinatorStore } = await import("./coordinator.ts");
+    let placedFirst = false;
+    const { startDirect } = useCoordinator({
+      chatStore: { getState: () => ({}) },
+      conversationsRef: { current: [{ id: "cetus", workspaceDir: "/repo" }] },
+      setConversations: () => {},
+      createThread: async (_text, _att, _dir, opts) => {
+        await opts.beforeSend("mine");
+        placedFirst = threadTester(useCoordinatorStore.getState().registry)("mine");
+        return "mine";
+      },
+      enqueueMessage: () => {},
+      defaultBackendRef: { current: "codex" },
+    });
+    await startDirect("cetus", "do it", [], { backend: "codex" });
+    expect(placedFirst).toBe(true);
   });
 });

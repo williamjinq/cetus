@@ -232,6 +232,8 @@ final class RemoteStore {
         } else {
             selectedHostId = host.sid
         }
+        // A new Mac: introduce it to the others.
+        MacLinker.linkIfDue(self)
     }
 
     func forget(_ host: PairedHost) {
@@ -733,6 +735,7 @@ final class RemoteStore {
 
     func setForeground(_ on: Bool) {
         isForeground = on
+        if on { MacLinker.linkIfDue(self) }
         guard let connection else { return }
         // Going to the background: finish telling the Mac before iOS
         // suspends the socket, or it would keep skipping our pushes.

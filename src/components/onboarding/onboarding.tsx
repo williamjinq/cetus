@@ -267,7 +267,7 @@ export function Onboarding() {
             <header className="flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <CetusIcon className="size-6" />
-                <span className="font-serif text-[1.375rem] leading-none font-semibold italic">
+                <span className="font-serif text-[1.375rem] leading-none italic text-sidebar-foreground/75 [-webkit-text-stroke:0.35px_currentColor]">
                   cetus
                 </span>
               </span>

@@ -1,6 +1,11 @@
 "use client";
 
-import { listedConversations, useCoordinatorStore } from "@/lib/coordinator";
+import {
+  listedConversations,
+  threadTester,
+  useCoordinatorStore,
+  userConversations,
+} from "@/lib/coordinator";
 import { countActivity, useInputIds } from "@/lib/session-activity";
 import { ActivityBadges } from "@/components/threads/activity-badges";
 import {
@@ -124,6 +129,7 @@ interface Props {
   onToggleWorkspaceExpanded: (dir: string) => void;
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
+  onHandToCetus: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
   onOpenSettings: () => void;
   /** Version of a downloaded-but-not-yet-applied update, or null. When set, a
@@ -158,6 +164,7 @@ export const AppSidebar = memo(function AppSidebar({
   onToggleWorkspaceExpanded,
   onArchive,
   onTogglePin,
+  onHandToCetus,
   onRename,
   onOpenSettings,
   updateReadyVersion,
@@ -182,13 +189,26 @@ export const AppSidebar = memo(function AppSidebar({
   const { width, startResize, resetWidth } = useSidebarWidth();
   const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
   const autoSortConversations = useConversationAutoSort();
-  // Each folder's Cetus lives in the Threads view, where it is the folder's
-  // timeline; listing it as a chat too would add a "Cetus" row to every
-  // folder that was ever opened there.
+  // Chat lists chats; threads (and each folder's Cetus) live in the Threads
+  // view. The folder lists of Kanban and Threads cover every folder with a
+  // session of either kind.
   const registry = useCoordinatorStore((s) => s.registry);
   const listed = useMemo(
-    () => listedConversations(conversations, registry),
-    [conversations, registry],
+    () =>
+      mode === "chat"
+        ? listedConversations(conversations, registry)
+        : userConversations(conversations, registry),
+    [mode, conversations, registry],
+  );
+  // The sessions the mode's page shows: badges and "archive all" count these.
+  const pageSessions = useMemo(() => {
+    if (mode !== "threads") return listed;
+    const isThread = threadTester(registry);
+    return listed.filter((c) => isThread(c.id));
+  }, [mode, listed, registry]);
+  const dirsWithSessions = useMemo(
+    () => new Set(pageSessions.map((c) => c.workspaceDir)),
+    [pageSessions],
   );
   // Paired Macs: their folders (in their own order) join the list after
   // ours, so an empty folder over there can still start a chat.
@@ -210,6 +230,7 @@ export const AppSidebar = memo(function AppSidebar({
         hiddenWorkspaceDirs,
         defaultWorkspace,
         autoSortConversations,
+        registry.threads,
       ),
     [
       listed,
@@ -217,6 +238,7 @@ export const AppSidebar = memo(function AppSidebar({
       hiddenWorkspaceDirs,
       defaultWorkspace,
       autoSortConversations,
+      registry,
     ],
   );
   // The default workspace surfaces as the standalone "Chat" section, pinned
@@ -338,8 +360,8 @@ export const AppSidebar = memo(function AppSidebar({
   const inputIds = useInputIds();
   const workspaceActivity = useMemo(
     () =>
-      countActivity(listed, streamingIds, unreadCompletedIds, inputIds),
-    [listed, streamingIds, unreadCompletedIds, inputIds],
+      countActivity(pageSessions, streamingIds, unreadCompletedIds, inputIds),
+    [pageSessions, streamingIds, unreadCompletedIds, inputIds],
   );
 
   return (
@@ -530,7 +552,7 @@ export const AppSidebar = memo(function AppSidebar({
                     <WorkspaceFilterMenu
                       dir={defaultGroup.dir}
                       isDefault
-                      empty={defaultGroup.items.length === 0}
+                      empty={!dirsWithSessions.has(defaultGroup.dir)}
                       {...workspaceActions}
                     />
                   }
@@ -565,7 +587,7 @@ export const AppSidebar = memo(function AppSidebar({
                         <WorkspaceFilterMenu
                           dir={g.dir}
                           isDefault={false}
-                          empty={g.items.length === 0}
+                          empty={!dirsWithSessions.has(g.dir)}
                           {...workspaceActions}
                         />
                       }
@@ -614,6 +636,7 @@ export const AppSidebar = memo(function AppSidebar({
                     onSelect={onSelect}
                     onArchive={onArchive}
                     onTogglePin={onTogglePin}
+                    onHandToCetus={onHandToCetus}
                     onRename={onRename}
                   />
                 </SidebarGroup>
@@ -640,6 +663,7 @@ export const AppSidebar = memo(function AppSidebar({
                   onSelect={onSelect}
                   onArchive={onArchive}
                   onTogglePin={onTogglePin}
+                    onHandToCetus={onHandToCetus}
                   onRename={onRename}
                   onRevealWorkspace={onRevealWorkspace}
                   onArchiveWorkspaceChats={onArchiveWorkspaceChats}
@@ -668,6 +692,7 @@ export const AppSidebar = memo(function AppSidebar({
                     onSelect={onSelect}
                     onArchive={onArchive}
                     onTogglePin={onTogglePin}
+                    onHandToCetus={onHandToCetus}
                     onRename={onRename}
                     onRevealWorkspace={onRevealWorkspace}
                     onArchiveWorkspaceChats={onArchiveWorkspaceChats}
@@ -706,6 +731,7 @@ export const AppSidebar = memo(function AppSidebar({
                         onSelect={onSelect}
                         onArchive={onArchive}
                         onTogglePin={onTogglePin}
+                    onHandToCetus={onHandToCetus}
                         onRename={onRename}
                         onRevealWorkspace={onRevealWorkspace}
                         onArchiveWorkspaceChats={onArchiveWorkspaceChats}

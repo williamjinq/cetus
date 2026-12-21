@@ -37,7 +37,7 @@ interface Props {
 
 /** A folder as one conversation with Cetus, which answers, works, or runs
  *  threads (ordinary sessions on any runtime) and reports back. Beside it,
- *  every session in the folder; opening one docks it in that pane. */
+ *  every thread in the folder (chats stay in Chat); opening one docks it in that pane. */
 export const ThreadsView = memo(function ThreadsView({
   dir,
   defaultWorkspace,
@@ -52,10 +52,10 @@ export const ThreadsView = memo(function ThreadsView({
   const { t } = useTranslation("board");
   const inputIds = useInputIds();
   const sessions = useMemo(() => folderSessions(conversations, dir), [conversations, dir]);
-  // Cetus's pane doubles as the folder's timeline, the way the Threads feed
-  // read before Cetus: every session it didn't start itself (its own threads
-  // already sit in its transcript as tool cards or "Sent to" notes) shows
-  // where it began, so sessions opened from Chat appear here too.
+  // Cetus's pane doubles as the folder's timeline: every thread it didn't
+  // start itself (its own already sit in its transcript as tool cards or
+  // "Sent to" notes) shows where it began — ones the user started directly or
+  // handed over from Chat.
   const registry = useCoordinatorStore((s) => s.registry);
   const timelineSessions = useMemo(() => {
     const cetus = registry.coordinators[dir];

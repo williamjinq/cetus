@@ -806,6 +806,23 @@ fn claude_argv_shape() {
 }
 
 #[test]
+fn claude_fork_branches_the_resumed_session() {
+    let mut opts = CliRunOpts {
+        resume: Some("sess-1".into()),
+        ..Default::default()
+    };
+    let has_flag = |opts: &CliRunOpts| {
+        CliBackend::ClaudeCode
+            .turn_args("", opts)
+            .iter()
+            .any(|a| a == "--fork-session")
+    };
+    assert!(!has_flag(&opts));
+    opts.fork = true;
+    assert!(has_flag(&opts));
+}
+
+#[test]
 fn claude_prompt_suggestions_flag_is_opt_in() {
     let off = CliBackend::ClaudeCode.turn_args("", &CliRunOpts::default());
     assert!(!off.iter().any(|a| a == "--prompt-suggestions"));

@@ -95,7 +95,7 @@ export const zh = {
     "同一 Wi-Fi 下的其他 Mac 和 iPhone 会直接连到这台 Mac，不经过中继。通信依旧端到端加密。",
   "remote.macs.title": "其他 Mac",
   "remote.macs.description":
-    "在这里使用另一台 Mac 上运行的 Agent。在那台 Mac 上打开上方的远程访问并复制配对链接，粘贴到下面即可。它的对话会以它的名字出现在侧边栏里。",
+    "在这里使用另一台 Mac 上运行的 Agent。和你的 iPhone 配对过的 Mac 会自动互联；否则在那台 Mac 上打开上方的远程访问并复制配对链接，粘贴到下面即可。它的对话会以它的名字出现在侧边栏里。移除一台 Mac 或撤销一台设备，会把它从你所有的 Mac 上移除。",
   "remote.macs.pair": "配对",
   "remote.macs.paired": "已与 {name} 配对",
   "remote.macs.remove": "移除",

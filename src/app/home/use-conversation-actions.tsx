@@ -2,7 +2,7 @@
 
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import { useCallback } from "react";
-import type { SidebarView } from "@/components/sidebar/view-toggle";
+import type { ConversationMode, SidebarView } from "@/components/sidebar/view-toggle";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import {
@@ -15,7 +15,15 @@ import {
   hideWorkspace,
   reorderRecentWorkspaces,
 } from "@/lib/recent-workspaces";
+import {
+  threadTester,
+  useCoordinatorStore,
+  userConversations,
+} from "@/lib/coordinator";
 import { mergeConversation } from "./home-utils";
+
+const FORK_RUNNING_MESSAGE =
+  "This turn is still running. Fork from an earlier message, or wait for it to finish.";
 
 export function useConversationActions({
   archiveConversation,
@@ -39,6 +47,8 @@ export function useConversationActions({
   setModelChoice,
   setFocusToken,
   applyReviewedRow,
+  openInThreads,
+  mode,
 }: {
   archiveConversation: (c: Conversation) => Promise<void>;
   setConversations: Dispatch<SetStateAction<Conversation[]>>;
@@ -61,6 +71,9 @@ export function useConversationActions({
   setModelChoice: Dispatch<SetStateAction<ModelChoice>>;
   setFocusToken: Dispatch<SetStateAction<number>>;
   applyReviewedRow: (u: Conversation) => void;
+  /** Dock a thread in the Threads view, on its folder. */
+  openInThreads: (c: Conversation) => void;
+  mode: ConversationMode;
 }) {
   const onArchive = useCallback(
     async (c: Conversation) => {
@@ -126,7 +139,14 @@ export function useConversationActions({
   const onArchiveWorkspaceChats = useCallback(
     async (dir: string) => {
       if (archivingWorkspacesRef.current.has(dir)) return;
-      const targets = conversationsRef.current.filter(
+      // Only what the page lists: "archive all" in Chat must not take the
+      // folder's threads (or its Cetus and Owner runs) with it.
+      const { registry } = useCoordinatorStore.getState();
+      const isThread = threadTester(registry);
+      const shown = userConversations(conversationsRef.current, registry).filter(
+        (c) => mode === "board" || isThread(c.id) === (mode === "threads"),
+      );
+      const targets = shown.filter(
         (c) =>
           c.workspaceDir === dir &&
           !c.archivedAt &&
@@ -174,7 +194,7 @@ export function useConversationActions({
         archivingWorkspacesRef.current.delete(dir);
       }
     },
-    [chatStore, refreshList],
+    [chatStore, refreshList, mode],
   );
 
   const onRemoveWorkspace = useCallback(
@@ -211,9 +231,20 @@ export function useConversationActions({
       messageIndex?: number | null,
     ) => {
       const store = chatStore.getState();
-      if (store.chats[c.id]?.isStreaming) {
-        toast.error("Wait for the current run to finish before forking.");
-        return;
+      const chat = store.chats[c.id];
+      if (chat?.isStreaming || chat?.awaitingAssistant) {
+        // Earlier turns are settled and safe to fork mid-run; only the turn
+        // still being written (no user message after the target) has to wait.
+        const target = messageKey
+          ? chat.messages.findIndex((m) => m.key === messageKey)
+          : -1;
+        const settled =
+          target >= 0 &&
+          chat.messages.slice(target + 1).some((m) => m.role === "user");
+        if (!settled) {
+          toast.error(FORK_RUNNING_MESSAGE);
+          return;
+        }
       }
       try {
         const { conversation, messages } = await api.forkConversation(
@@ -221,6 +252,12 @@ export function useConversationActions({
           messageKey,
           messageIndex,
         );
+        // A thread's fork is a thread too.
+        const { registry, setRegistry } = useCoordinatorStore.getState();
+        const isThread = threadTester(registry)(c.id);
+        if (isThread) {
+          setRegistry(await api.coordinatorPlace(conversation.id, "threads"));
+        }
         setConversations((cs) => mergeConversation(cs, conversation));
 
         const liveCopy = store.cloneRendered(c.id, conversation.id, messageKey);
@@ -233,6 +270,10 @@ export function useConversationActions({
           }
         }
 
+        if (isThread) {
+          openInThreads(conversation);
+          return;
+        }
         pendingSelectRef.current = conversation.id;
         setView("chat");
         setActiveId(conversation.id);
@@ -241,10 +282,29 @@ export function useConversationActions({
         setFocusToken((t) => t + 1);
       } catch (e) {
         console.error("forkConversation failed", e);
-        toast.error("Couldn't fork that conversation.");
+        toast.error(
+          String(e).includes("fork target turn is still running")
+            ? FORK_RUNNING_MESSAGE
+            : "Couldn't fork that conversation.",
+        );
       }
     },
-    [chatStore],
+    [chatStore, openInThreads],
+  );
+
+  /** Move a chat to its folder's threads, where Cetus can pick it up. */
+  const onHandToCetus = useCallback(
+    async (c: Conversation) => {
+      try {
+        const registry = await api.coordinatorPlace(c.id, "threads");
+        useCoordinatorStore.getState().setRegistry(registry);
+        openInThreads(c);
+      } catch (e) {
+        console.error("hand to Cetus failed", e);
+        toast.error("Couldn't move that chat to Threads.");
+      }
+    },
+    [openInThreads],
   );
 
   // --- Human-in-the-loop review (request_review tool → "Needs review") ------
@@ -302,6 +362,7 @@ export function useConversationActions({
   return {
     maybeClearReview,
     onFork,
+    onHandToCetus,
     onRevealWorkspace,
     onArchiveWorkspaceChats,
     onRemoveWorkspace,

@@ -565,15 +565,8 @@ fn settings(_app: &AppHandle, state: &AppState, runtime: &RemoteRuntime) -> Remo
     let pairing_qr_svg = qr_svg(&pairing_url);
     let secure = _app.state::<Arc<crate::remote_secure::SecureState>>();
     let relay_url = secure.relay_url(&state.store);
-    let direct = tailscale_ready
-        .then(|| format!("{}/v1/direct", access_url.replacen("https://", "wss://", 1)));
     let lan = lan_urls(&state.store);
-    let app_pairing_link = secure.pairing_link(
-        &relay_url,
-        direct.as_deref(),
-        &lan,
-        &crate::remote_secure::mac_name(),
-    );
+    let app_pairing_link = build_pairing_link(&secure, &state.store, &access_url, tailscale_ready);
     let app_pairing_qr_svg = qr_svg(&app_pairing_link);
     let mut relay = secure.relay.lock().unwrap().clone();
     if relay.url.is_empty() {
@@ -595,6 +588,31 @@ fn settings(_app: &AppHandle, state: &AppState, runtime: &RemoteRuntime) -> Remo
         tailscale_ready,
         tailscale_message,
     }
+}
+
+fn build_pairing_link(
+    secure: &crate::remote_secure::SecureState,
+    store: &crate::store::Store,
+    access_url: &str,
+    tailscale_ready: bool,
+) -> String {
+    let direct = tailscale_ready
+        .then(|| format!("{}/v1/direct", access_url.replacen("https://", "wss://", 1)));
+    secure.pairing_link(
+        &secure.relay_url(store),
+        direct.as_deref(),
+        &lan_urls(store),
+        &crate::remote_secure::mac_name(),
+    )
+}
+
+/// This Mac's current `cetus://pair#…` link, as Settings shows it. Runs the
+/// Tailscale CLI, so call it off the async runtime.
+pub(crate) fn current_pairing_link(app: &AppHandle) -> String {
+    let state = app.state::<AppState>();
+    let secure = app.state::<Arc<crate::remote_secure::SecureState>>();
+    let (access_url, tailscale_ready, _) = tailscale_url();
+    build_pairing_link(&secure, &state.store, &access_url, tailscale_ready)
 }
 
 fn qr_svg(text: &str) -> String {
@@ -825,8 +843,9 @@ pub async fn revoke_remote_device(
     runtime: State<'_, RemoteRuntime>,
     id: String,
 ) -> Result<RemoteSettings, String> {
-    app.state::<Arc<crate::remote_secure::SecureState>>()
-        .revoke(&state.store, &id);
+    // Forgetting a device forgets it on every Mac in the circle, or the
+    // iPhone would just link it back in.
+    crate::remote_mesh::forget_device(&app, &id);
     Ok(settings(&app, &state, &runtime))
 }
 

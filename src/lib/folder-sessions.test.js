@@ -5,9 +5,10 @@ import { folderSessions, groupSessions, stepThreadId, threadWalkOrder } from "./
 const conv = (id, dir, updatedAt, extra = {}) => ({ id, workspaceDir: dir, updatedAt, archivedAt: null, ...extra });
 
 describe("folder sessions", () => {
-  test("one folder, newest first, without Cetus or archived rows", () => {
-    useCoordinatorStore.getState().setRegistry({ coordinators: { "/w": "cetus" }, threads: {} });
+  test("one folder, newest first, without chats, Cetus or archived rows", () => {
+    useCoordinatorStore.getState().setRegistry({ coordinators: { "/w": "cetus" }, threads: { a: "cetus", b: "cetus", old: "cetus", x: "cetus" } });
     const all = [
+      conv("chat", "/w", 8),
       conv("a", "/w", 1),
       conv("cetus", "/w", 9),
       conv("b", "/w", 3),
@@ -19,9 +20,9 @@ describe("folder sessions", () => {
 
   test("a new registry isn't served from the cache", () => {
     const all = [conv("a", "/w", 1), conv("c2", "/w", 2)];
-    useCoordinatorStore.getState().setRegistry({ coordinators: {}, threads: {} });
+    useCoordinatorStore.getState().setRegistry({ coordinators: {}, threads: {}, placement: { a: "threads", c2: "threads" } });
     expect(folderSessions(all, "/w").map((c) => c.id)).toEqual(["c2", "a"]);
-    useCoordinatorStore.getState().setRegistry({ coordinators: { "/w": "c2" }, threads: {} });
+    useCoordinatorStore.getState().setRegistry({ coordinators: { "/w": "c2" }, threads: { a: "c2" } });
     expect(folderSessions(all, "/w").map((c) => c.id)).toEqual(["a"]);
   });
 
@@ -37,7 +38,7 @@ describe("folder sessions", () => {
   });
 
   test("the docked thread walks the cards oldest-first and wraps", () => {
-    useCoordinatorStore.getState().setRegistry({ coordinators: {}, threads: {} });
+    useCoordinatorStore.getState().setRegistry({ coordinators: {}, threads: {}, placement: { mid: "threads", new: "threads", old: "threads" } });
     const all = [
       conv("mid", "/w", 9, { createdAt: 2 }),
       conv("new", "/w", 1, { createdAt: 3 }),

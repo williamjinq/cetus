@@ -263,7 +263,9 @@ export function ChatPane({
   if (!showList) {
     return (
       <WallpaperFrame className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden px-6">
-        <GlyphBackdrop />
+        <GlyphBackdrop
+          className={opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""}
+        />
         <div
           className={`relative z-10 w-full max-w-2xl space-y-4 panel-motion transition-[translate] ${
             opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""

@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Folder,
   MessageSquare,
+  MessageSquareShare,
   X,
   Inbox,
   PanelBottom,
@@ -51,6 +52,10 @@ interface DetailProps {
   conversation: Conversation | null;
   /** Switch the main chat view to this conversation and close the dialog. */
   onOpenInChat: (id: string) => void;
+  /** Dock this thread in the Threads view instead; set when it is a thread. */
+  onOpenInThreads?: (id: string) => void;
+  /** Take this thread out of Threads and continue it as a chat. */
+  onMoveToChat: (id: string) => void;
   /** Whether the parent has finished its lazy history fetch. */
   loading?: boolean;
   modelChoice: ModelChoice;
@@ -125,6 +130,8 @@ export function SessionDetailPanel({
   onPrevious,
   onNext,
   onOpenInChat,
+  onOpenInThreads,
+  onMoveToChat,
   loading,
   modelChoice,
   onModelChange,
@@ -446,7 +453,20 @@ export function SessionDetailPanel({
               </Button>
             </>
           )}
-          {/* Docked in Threads the header stays minimal: step + close. */}
+          {docked && (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              onClick={() => conversation && onMoveToChat(conversation.id)}
+              disabled={!conversation}
+              title={t("session.moveToChat")}
+              aria-label={t("session.moveToChat")}
+            >
+              <MessageSquareShare className="size-4" />
+            </Button>
+          )}
+          {/* Docked in Threads the header stays minimal: step, move, close. */}
           {!docked && (
             <>
               <Button
@@ -472,10 +492,13 @@ export function SessionDetailPanel({
               <Button
                 type="button"
                 size="sm"
-                onClick={() => conversation && onOpenInChat(conversation.id)}
+                onClick={() =>
+                  conversation &&
+                  (onOpenInThreads ?? onOpenInChat)(conversation.id)
+                }
                 disabled={!conversation}
               >
-                {t("session.openInChat")}
+                {t(onOpenInThreads ? "session.openInThreads" : "session.openInChat")}
                 <ArrowRight className="ml-1 size-3.5" />
               </Button>
             </>

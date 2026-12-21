@@ -133,8 +133,8 @@ export function useCoordinator({
 
   /** The user sent from Cetus's composer with another runtime picked: start
    *  that runtime's session on their message as-is. Cetus stays out of it (no
-   *  link, no note): it's an ordinary session of the folder, which the
-   *  timeline shows as its card. */
+   *  link, no note): it's one of the folder's threads, which the timeline
+   *  shows as its card. */
   const startDirect = useCallback(
     async (
       coordId: string,
@@ -148,7 +148,9 @@ export function useCoordinator({
         backend: runtime.backend,
         cliModel: runtime.cliModel || undefined,
         cliEffort: runtime.cliEffort || undefined,
-        beforeSend: async () => {},
+        beforeSend: async (id) => {
+          setRegistry(await api.coordinatorPlace(id, "threads"));
+        },
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

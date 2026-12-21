@@ -77,6 +77,7 @@ import {
   isCoordinatorId,
   listedConversations,
   OPEN_THREAD_EVENT,
+  threadTester,
   useCoordinatorStore,
 } from "@/lib/coordinator";
 
@@ -738,12 +739,6 @@ export default function Home() {
     };
   }, [chatStore]);
 
-  // Persist last-active id whenever it changes, so the *next* cold start
-  // knows what to hydrate.
-  useEffect(() => {
-    if (activeId) saveLastActive(activeId);
-  }, [activeId]);
-
   // Tell the backend which conversation is actually visible in the chat pane.
   // Auto-archive uses this to avoid removing a stale-but-open chat while the
   // user is reading it. Other surfaces clear the marker so old chats can still
@@ -869,11 +864,16 @@ export default function Home() {
   }, []);
 
   // The detail session is a modal on Kanban but a docked pane in Threads;
-  // crossing between them drops it so neither surface inherits the other's.
+  // crossing between them drops it so neither surface inherits the other's —
+  // unless the crossing was made to open it (openInThreads).
+  const keepDetailRef = useRef(false);
   const prevViewRef = useRef(view);
   useEffect(() => {
     const prev = prevViewRef.current;
     prevViewRef.current = view;
+    const keep = keepDetailRef.current;
+    keepDetailRef.current = false;
+    if (keep) return;
     // Entering Threads from anywhere but Kanban keeps a thread opened on the
     // way in (onSelectChat from Automations or Settings).
     if (
@@ -995,33 +995,89 @@ export default function Home() {
   // ConversationRow / Card. They read the live view via viewRef so none of them
   // need a `view` dependency that would break memoization on every view switch.
   // Every "open this conversation" path (⌃⇥ switcher, ⌘1…⌘9, ⌥⌘↑/↓,
-  // notifications, the palette, Automations) keeps the mode the user picked:
-  // Threads docks it in its folder's feed, Kanban opens its card, and only
-  // Chat mode shows it in the chat pane.
+  // notifications, the palette, Automations) goes where the conversation
+  // lives: a thread docks in its folder's feed, a chat opens in the chat pane.
+  // Kanban covers both, so there it opens as a card.
+  /** Dock a thread in its folder's feed. */
+  const openInThreads = useCallback((c: { id: string; workspaceDir?: string }) => {
+    if (viewRef.current !== "threads") {
+      keepDetailRef.current = true;
+      setView("threads");
+    }
+    if (c.workspaceDir) setBoardWorkspaceFilter(c.workspaceDir);
+    setDetailId(c.id);
+  }, []);
   const onSelectChat = useCallback(
     (id: string) => {
       markUnread(id, false);
       const m = modeRef.current;
-      if (m === "threads") {
-        const dir = conversationsRef.current.find(
-          (c) => c.id === id,
-        )?.workspaceDir;
-        setView("threads");
-        if (dir) setBoardWorkspaceFilter(dir);
-        setDetailId(id);
-        return;
-      }
       if (m === "board") {
         setView("board");
         setDetailId(id);
         return;
       }
+      const { registry } = useCoordinatorStore.getState();
+      const c = conversationsRef.current.find((x) => x.id === id);
+      if (threadTester(registry)(id)) {
+        // An archived thread has no row here; it still opens docked.
+        openInThreads(c ?? { id });
+        return;
+      }
+      if (c && isCoordinatorId(registry, id)) {
+        // A folder's Cetus is its feed, with nothing docked over it.
+        setView("threads");
+        setBoardWorkspaceFilter(c.workspaceDir);
+        setDetailId(null);
+        return;
+      }
       setView("chat");
       onSelect(id);
     },
-    [onSelect, markUnread],
+    [onSelect, markUnread, openInThreads],
   );
   selectChatRef.current = onSelectChat;
+  /** Take a thread out of Threads and continue it as a chat. */
+  const onMoveToChat = useCallback(
+    async (id: string) => {
+      try {
+        const registry = await api.coordinatorPlace(id, "chat");
+        useCoordinatorStore.getState().setRegistry(registry);
+      } catch (e) {
+        console.error("move to chat failed", e);
+        toast.error("Couldn't move that thread to Chat.");
+        return;
+      }
+      setDetailId(null);
+      setView("chat");
+      void onSelect(id);
+    },
+    [onSelect],
+  );
+  // Threads makes the folder's Cetus the active chat. Coming back to Chat,
+  // return to the last chat instead of showing Cetus (or a thread) there.
+  const coordinatorRegistry = useCoordinatorStore((s) => s.registry);
+  useEffect(() => {
+    if (!activeId) return;
+    const inChat = (id: string) =>
+      !isCoordinatorId(coordinatorRegistry, id) &&
+      !threadTester(coordinatorRegistry)(id);
+    if (inChat(activeId)) {
+      saveLastActive(activeId);
+      return;
+    }
+    if (view !== "chat") return;
+    const last = loadLastActive();
+    if (
+      last &&
+      inChat(last) &&
+      conversationsRef.current.some((c) => c.id === last)
+    ) {
+      void onSelect(last);
+    } else {
+      onNew();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, activeId, coordinatorRegistry, onSelect]);
   // ⇧⌘T — like reopening a closed browser tab: restore and open the chat
   // archived most recently, stepping further back on each press. Only
   // archives from the last REOPEN_ARCHIVED_WINDOW_MS count, so a stray press
@@ -1391,7 +1447,7 @@ export default function Home() {
       cliModel?: string;
       cliEffort?: string;
       title?: string;
-      /** Runs after the row exists, before the prompt goes out. */
+      /** Runs after the row exists, before it is listed or the prompt goes out. */
       beforeSend?: (id: string) => Promise<void>;
     },
   ): Promise<string> {
@@ -1428,6 +1484,9 @@ export default function Home() {
         console.error("[create-task] set backend failed", e);
       }
     }
+    // Before the row shows up or anything can fail, so it lands in the right
+    // list from the start.
+    if (opts?.beforeSend) await opts.beforeSend(id);
     // Show the new card immediately via a local insert (no IPC); the .finally
     // refreshList below re-sorts once the run starts bumping updated_at.
     setConversations((cs) => mergeConversation(cs, c));
@@ -1441,7 +1500,6 @@ export default function Home() {
       chatStore.getState().setError(id, `attachment failed: ${e}`);
       return id;
     }
-    if (opts?.beforeSend) await opts.beforeSend(id);
     store.userSent(id, text, out.localImages, out.savedFiles);
     // Don't await — let the agent stream in the background. The kanban card
     // shows a live "streaming" dot via streamingIds.
@@ -1580,6 +1638,7 @@ export default function Home() {
   const {
     maybeClearReview,
     onFork,
+    onHandToCetus,
     onRevealWorkspace,
     onArchiveWorkspaceChats,
     onRemoveWorkspace,
@@ -1590,6 +1649,8 @@ export default function Home() {
     onApproveReview,
     onRequestChanges,
   } = useConversationActions({
+    openInThreads,
+    mode,
     archiveConversation,
     setConversations,
     archivingWorkspacesRef,
@@ -1721,13 +1782,12 @@ export default function Home() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coordinatorOn, piReady, coordinatorDir]);
-  // A thread card in a coordinator transcript asks to open its thread.
+  // A thread card in a transcript asks to open its thread, wherever it lives.
   useEffect(() => {
     const open = (e: Event) => {
       const id = (e as CustomEvent<{ id: string }>).detail?.id;
       if (!id) return;
-      if (viewRef.current !== "threads") setView("threads");
-      setDetailId(id);
+      selectChatRef.current(id);
     };
     window.addEventListener(OPEN_THREAD_EVENT, open);
     return () => window.removeEventListener(OPEN_THREAD_EVENT, open);
@@ -1823,6 +1883,9 @@ export default function Home() {
     toggleWorkspaceExpanded,
     onArchive,
     onTogglePin,
+    onHandToCetus,
+    onMoveToChat,
+    openInThreads,
     onRename,
     openSettings,
     updateReadyVersion,

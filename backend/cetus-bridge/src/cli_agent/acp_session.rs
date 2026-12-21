@@ -882,7 +882,13 @@ pub fn spawn_acp_session(
             }
         }
         let resume_requested = opts.resume.is_some();
-        let resume_method = if can_load {
+        let can_fork = init
+            .pointer("/agentCapabilities/sessionCapabilities/fork")
+            .is_some_and(|fork| !fork.is_null());
+        let resume_method = if opts.fork {
+            // Never fall back to loading: that would continue the source.
+            can_fork.then_some("session/fork")
+        } else if can_load {
             Some("session/load")
         } else if can_resume {
             Some("session/resume")
@@ -906,7 +912,9 @@ pub fn spawn_acp_session(
                 tracing::warn!("{} ACP {method} failed: {error}", backend.as_str());
                 error
             })
-            .ok(),
+            .ok()
+            // A fork is only usable under the new id it was given.
+            .filter(|value| !opts.fork || value.get("sessionId").is_some_and(Value::is_string)),
             _ => None,
         };
         let loaded_existing = loaded.is_some();

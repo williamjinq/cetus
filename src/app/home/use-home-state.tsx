@@ -57,7 +57,11 @@ import {
   reconcileTemporaryWorkspaces,
   rememberRecentWorkspace,
 } from "@/lib/recent-workspaces";
-import { listedConversations, useCoordinatorStore } from "@/lib/coordinator";
+import {
+  listedConversations,
+  useCoordinatorStore,
+  userConversations,
+} from "@/lib/coordinator";
 import {
   type FolderAvatarStyle,
   useFolderAvatarStyles,
@@ -576,6 +580,7 @@ export function useHomeState({
         hiddenWorkspaces.filter((dir) => !temporaryWorkspaces.includes(dir)),
         defaultWorkspace,
         autoSortConversations,
+        coordinatorRegistry.threads,
       ),
     [
       conversations,
@@ -587,21 +592,39 @@ export function useHomeState({
       autoSortConversations,
     ],
   );
+  // Every folder with a session, threads included: what the Threads sidebar
+  // and the phone (one list for both) show.
+  const allWorkspaceDirs = useMemo(
+    () =>
+      groupByWorkspace(
+        userConversations(conversations, coordinatorRegistry),
+        [...recentWorkspaces, ...temporaryWorkspaces],
+        hiddenWorkspaces.filter((dir) => !temporaryWorkspaces.includes(dir)),
+        defaultWorkspace,
+      ).map((g) => g.dir),
+    [
+      conversations,
+      coordinatorRegistry,
+      recentWorkspaces,
+      hiddenWorkspaces,
+      temporaryWorkspaces,
+      defaultWorkspace,
+    ],
+  );
   // The phone app groups chats exactly like this sidebar, so hand the backend
   // the folder order (minus the Pinned pseudo-group) whenever it changes.
   const folderAvatarStyles = useFolderAvatarStyles();
   // Chats on other paired Macs (`rh:` refs) are theirs to list, not ours.
   const remoteSidebarKey = JSON.stringify([
     defaultWorkspace,
-    workspaceGroups
-      .map((g) => g.dir)
-      .filter((d) => d !== PINNED_GROUP_DIR && !isRemote(d)),
+    allWorkspaceDirs.filter((d) => d !== PINNED_GROUP_DIR && !isRemote(d)),
     hiddenWorkspaces,
     [...collapsedWorkspaceDirs].filter((d) => !isRemote(d)),
-    // Sessions the sidebar leaves out (Cetus coordinators).
+    // Cetus coordinators and Owner runs. Threads stay: the phone has no
+    // Threads view, so its chat list is the only way to them.
     (() => {
       const listed = new Set(
-        listedConversations(conversations, coordinatorRegistry).map(
+        userConversations(conversations, coordinatorRegistry).map(
           (c) => c.id,
         ),
       );
@@ -666,11 +689,8 @@ export function useHomeState({
   const orderedWorkspaceDirsRef = useRef<string[]>([]);
   orderedWorkspaceDirsRef.current = useMemo(
     () =>
-      threadWorkspaceOrder(
-        workspaceGroups.map((g) => g.dir),
-        defaultWorkspace,
-      ),
-    [workspaceGroups, defaultWorkspace],
+      threadWorkspaceOrder(allWorkspaceDirs, defaultWorkspace),
+    [allWorkspaceDirs, defaultWorkspace],
   );
   const selectChatRef = useRef<(id: string) => void>(() => {});
 

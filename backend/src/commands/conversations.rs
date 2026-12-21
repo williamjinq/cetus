@@ -144,7 +144,15 @@ pub async fn fork_conversation(
         .join(format!("{new_id}.{ext}"))
         .to_string_lossy()
         .to_string();
-    std::fs::copy(&source_session, &fork_session).map_err(err)?;
+    // The source may be mid-run and appending: keep only complete JSONL lines,
+    // or the fork's next entry would be glued onto a torn one.
+    let mut session_bytes = std::fs::read(&source_session).map_err(err)?;
+    let complete = session_bytes
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .map_or(session_bytes.len(), |i| i + 1);
+    session_bytes.truncate(complete);
+    std::fs::write(&fork_session, session_bytes).map_err(err)?;
 
     let now = now_ms();
     let c = Conversation {
@@ -191,30 +199,45 @@ pub async fn fork_conversation(
     })
 }
 
+/// Matched by the frontend (use-conversation-actions.tsx) to explain the refusal.
+const FORK_TURN_RUNNING: &str = "fork target turn is still running";
+
 /// Fork a claude-code/codex conversation: mint a sibling row (same backend and
 /// workspace), copy the transcript — truncated at the next user turn after the
-/// fork target, mirroring the pi fork contract — and pick the resume token the
-/// fork continues from. claude's `--resume` forks server-side sessions cheaply,
-/// so any row's `resume_before` token is a valid branch point; codex threads
-/// are single-lined, so a codex fork keeps the visual history but starts its
-/// context fresh (empty token) rather than cross-contaminating the source
-/// conversation's thread.
+/// fork target, mirroring the pi fork contract. The fork never resumes the
+/// source's token: the runtimes keep ONE session id across turns, so both
+/// conversations would write into the same session. A full copy records a
+/// `PendingFork` and its first turn branches the runtime's session natively. A
+/// truncated one can't (the token doesn't address an earlier point), so it gets
+/// its context from the copied transcript (see `handoff_preamble`).
+///
+/// The source may be mid-turn. Its settled turns are already persisted, so
+/// forking from those is safe; the in-flight turn itself is refused.
 async fn fork_cli_conversation(
     state: &State<'_, AppState>,
     source: &Conversation,
     message_id: Option<String>,
     message_index: Option<usize>,
 ) -> CmdResult<SwitchResponse> {
+    // Read before the rows: a turn settling in between only makes us refuse.
+    let running = state.cli_turn_active(&source.id);
     let rows = state.store.list_cli_rows(&source.id).map_err(err)?;
-    let messages: Vec<Value> = rows.iter().map(|(_, m, _)| m.clone()).collect();
+    let source_last_row = rows.last().map(|(id, _, _)| *id);
+    let messages: Vec<Value> = rows.into_iter().map(|(_, m, _)| m).collect();
 
     // Where to cut: the first user row after the target message (its turn and
     // everything later stay out of the fork). No target → full copy.
     let mut copy_limit: Option<usize> = None;
-    let mut fork_resume = source.session_file.clone();
     if message_id.is_some() || message_index.is_some() {
         let target_idx = find_fork_target_index(&messages, message_id.as_deref(), message_index)
-            .ok_or_else(|| "fork target message not found".to_string())?;
+            .ok_or_else(|| {
+                // In-flight replies aren't persisted until the turn settles.
+                if running {
+                    FORK_TURN_RUNNING.to_string()
+                } else {
+                    "fork target message not found".to_string()
+                }
+            })?;
         let cut = messages
             .iter()
             .enumerate()
@@ -223,13 +246,10 @@ async fn fork_cli_conversation(
             .map(|(i, _)| i);
         if let Some(cut_idx) = cut {
             copy_limit = Some(cut_idx);
-            // The cut user row's resume_before is the token in effect at the
-            // cut point — exactly what the fork should resume from.
-            fork_resume = rows[cut_idx].2.clone().unwrap_or_default();
         }
     }
-    if source.backend == "codex" {
-        fork_resume = String::new();
+    if running && copy_limit.is_none() {
+        return Err(FORK_TURN_RUNNING.to_string());
     }
 
     let new_id = Uuid::new_v4().to_string();
@@ -241,7 +261,7 @@ async fn fork_cli_conversation(
         } else {
             format!("{} (fork)", source.title)
         },
-        session_file: fork_resume,
+        session_file: String::new(),
         workspace_dir: source.workspace_dir.clone(),
         model: source.model.clone(),
         created_at: now,
@@ -264,6 +284,24 @@ async fn fork_cli_conversation(
         .store
         .copy_cli_messages(&source.id, &new_id, copy_limit)
         .map_err(err)?;
+    if let (None, Some(source_last_row), false) =
+        (copy_limit, source_last_row, source.session_file.is_empty())
+    {
+        let copied_rows = state.store.list_cli_rows(&new_id).map_err(err)?.len() as i64;
+        state
+            .store
+            .set_pending_fork(
+                &new_id,
+                Some(&crate::store::PendingFork {
+                    backend: source.backend.clone(),
+                    token: source.session_file.clone(),
+                    source_id: source.id.clone(),
+                    source_last_row,
+                    copied_rows,
+                }),
+            )
+            .map_err(err)?;
+    }
 
     // Seed the fork's worktree from the source's branch when the source runs
     // isolated, so the fork continues from the source's file state instead of

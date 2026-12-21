@@ -76,6 +76,10 @@ pub struct Device {
     /// Where to send this phone's notifications (see `remote_push.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub push: Option<crate::remote_push::PushRegistration>,
+    /// For another Mac's Cetus: its own server id, so the circle can name it
+    /// (see `remote_mesh.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
 }
 
 /// What Settings shows for a paired phone.
@@ -238,6 +242,52 @@ impl SecureState {
         let _ = self.revoked.send(id.to_string());
     }
 
+    /// The server id a paired Mac reported for itself, if this device is one.
+    pub(crate) fn device_server_id(&self, id: &str) -> Option<String> {
+        self.devices
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|d| d.id == id)
+            .and_then(|d| d.server_id.clone())
+    }
+
+    /// The device id a paired Mac uses here, found by its server id.
+    pub(crate) fn device_for_server(&self, server_id: &str) -> Option<String> {
+        self.devices
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|d| d.server_id.as_deref() == Some(server_id))
+            .map(|d| d.id.clone())
+    }
+
+    /// Revokes every device matching a circle member: by device id, or by
+    /// the server id a Mac reported. Returns whether anything was removed.
+    pub(crate) fn revoke_member(
+        &self,
+        store: &crate::store::Store,
+        member: &str,
+        device: Option<&str>,
+    ) -> bool {
+        let gone: Vec<String> = self
+            .devices
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|d| {
+                d.id == member
+                    || Some(d.id.as_str()) == device
+                    || d.server_id.as_deref() == Some(member)
+            })
+            .map(|d| d.id.clone())
+            .collect();
+        for id in &gone {
+            self.revoke(store, id);
+        }
+        !gone.is_empty()
+    }
+
     /// Store (or, with `None`, drop) a device's push registration.
     pub(crate) fn set_push(
         &self,
@@ -325,6 +375,10 @@ impl SecureState {
             .take(80)
             .collect::<String>();
         let now = chrono::Utc::now().timestamp_millis();
+        let server_id = params["serverId"]
+            .as_str()
+            .filter(|s| s.len() == 32)
+            .map(str::to_string);
         if let Some(token) = params["token"].as_str() {
             let hash = sha256_hex(token);
             let mut devices = self.devices.lock().unwrap();
@@ -337,6 +391,9 @@ impl SecureState {
             d.last_seen_at = now;
             if !name.is_empty() {
                 d.name = name;
+            }
+            if server_id.is_some() {
+                d.server_id = server_id;
             }
             drop(devices);
             self.save_devices(store);
@@ -362,6 +419,7 @@ impl SecureState {
                 paired_at: now,
                 last_seen_at: now,
                 push: None,
+                server_id,
             });
         }
         self.save_devices(store);
@@ -453,6 +511,12 @@ pub fn spawn_session(
                                 let state = app.state::<AppState>();
                                 let reply = match secure.authenticate(&state.store, &params) {
                                     Ok((dev, token)) => {
+                                        if token.is_some() {
+                                            // Paired by hand (QR or link):
+                                            // welcome it back into the circle
+                                            // if it had been forgotten.
+                                            crate::remote_mesh::revive_device(&app, &dev);
+                                        }
                                         if device.is_none() {
                                             *secure.online.lock().unwrap().entry(dev.clone()).or_default() += 1;
                                         }
@@ -521,7 +585,12 @@ pub fn spawn_session(
                             let web = web.clone();
                             let tx = reply_tx.clone();
                             host::async_runtime::spawn(async move {
-                                let reply = match crate::remote::rpc(&web, &method, params).await {
+                                let result = if method.starts_with("mesh.") {
+                                    crate::remote_mesh::rpc(&web.app, &method, params).await
+                                } else {
+                                    crate::remote::rpc(&web, &method, params).await
+                                };
+                                let reply = match result {
                                     Ok(result) => json!({"id": id, "result": result}),
                                     Err(error) => json!({"id": id, "error": error}),
                                 };

@@ -107,6 +107,43 @@ fn conversation_search_trigram_like_fallback_and_archived_filter() {
 }
 
 #[test]
+fn pending_fork_holds_only_while_source_and_fork_are_untouched() {
+    let (store, path) = temp_store();
+    for id in ["src", "fork"] {
+        store.insert(&search_conv(id, "", false)).unwrap();
+    }
+    let user = json!({"role":"user","content":[]});
+    store.append_cli_message("src", &user, None, 1).unwrap();
+    store.copy_cli_messages("src", "fork", None).unwrap();
+    let fork = PendingFork {
+        backend: "claude-code".into(),
+        token: "sess".into(),
+        source_id: "src".into(),
+        source_last_row: store.list_cli_rows("src").unwrap()[0].0,
+        copied_rows: 1,
+    };
+    store.set_pending_fork("fork", Some(&fork)).unwrap();
+    let pending = |backend: &str| store.pending_fork("fork", backend).unwrap();
+
+    assert_eq!(pending("claude-code"), Some(fork));
+    assert_eq!(pending("codex"), None, "another runtime can't branch it");
+
+    // The fork's own first turn uses it up; retrying that turn restores it.
+    store.append_cli_message("fork", &user, None, 2).unwrap();
+    assert_eq!(pending("claude-code"), None);
+    let (row, _, _) = store.last_cli_user_message("fork").unwrap().unwrap();
+    store.delete_cli_messages_from("fork", row).unwrap();
+    assert!(pending("claude-code").is_some());
+
+    // The source moved past the fork point.
+    store.append_cli_message("src", &user, None, 3).unwrap();
+    assert_eq!(pending("claude-code"), None);
+
+    drop(store);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn cli_messages_round_trip_retry_and_fork_copy() {
     let (store, path) = temp_store();
 

@@ -54,6 +54,7 @@ mod provider;
 mod quick;
 mod remote;
 mod remote_hosts;
+mod remote_mesh;
 mod remote_push;
 mod remote_secure;
 mod resources;
@@ -317,6 +318,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         coordinator::coordinator_registry,
         coordinator::coordinator_register,
         coordinator::coordinator_link_thread,
+        coordinator::coordinator_place,
         coordinator::coordinator_instructions,
         coordinator::set_coordinator_instructions,
         coordinator::coordinator_cli_respond,
@@ -597,6 +599,10 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let remote_runtime = remote::RemoteRuntime::new(&app.state::<AppState>().store);
     app.manage(remote_runtime);
     remote::initialize(app.handle().clone());
+    // Forgotten / re-paired members of the trust circle.
+    app.manage(std::sync::Arc::new(remote_mesh::Mesh::load(
+        &app.state::<AppState>().store,
+    )));
     // Other Macs this one is paired to as a client.
     app.manage(std::sync::Arc::new(remote_hosts::RemoteHosts::load(
         &app.state::<AppState>().store,

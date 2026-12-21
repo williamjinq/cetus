@@ -6,7 +6,7 @@ export const board = {
   en: {
     // Threads view
     "coordinator.overview": "Threads",
-    "coordinator.overview.empty": "Sessions in this folder show up here, including the threads Cetus starts.",
+    "coordinator.overview.empty": "Threads you or Cetus start in this folder show up here. Chats stay in Chat.",
     "coordinator.group.input": "Waiting on you",
     "coordinator.group.working": "Working",
     "coordinator.group.recent": "Recent",
@@ -81,6 +81,8 @@ export const board = {
     "session.toggleArtifacts": "Toggle artifacts",
     "session.artifacts": "Artifacts",
     "session.openInChat": "Open in chat",
+    "session.openInThreads": "Open in Threads",
+    "session.moveToChat": "Move to Chat",
     "session.close": "Close (Esc)",
     "session.previousThread": "Previous thread",
     "session.nextThread": "Next thread",
@@ -94,7 +96,7 @@ export const board = {
   zh: {
     // Threads view
     "coordinator.overview": "Threads",
-    "coordinator.overview.empty": "这个文件夹里的会话会显示在这里，包括 Cetus 开的 thread。",
+    "coordinator.overview.empty": "你或 Cetus 在这个文件夹里开的 thread 会显示在这里，普通对话留在 Chat。",
     "coordinator.group.input": "等你处理",
     "coordinator.group.working": "运行中",
     "coordinator.group.recent": "最近",
@@ -165,6 +167,8 @@ export const board = {
     "session.toggleArtifacts": "切换产物",
     "session.artifacts": "产物",
     "session.openInChat": "在对话中打开",
+    "session.openInThreads": "在 Threads 中打开",
+    "session.moveToChat": "移到 Chat",
     "session.close": "关闭（Esc）",
     "session.previousThread": "上一个 thread",
     "session.nextThread": "下一个 thread",

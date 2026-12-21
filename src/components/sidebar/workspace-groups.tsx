@@ -52,6 +52,7 @@ import {
   visibleGroupItems,
   WORKSPACE_VISIBLE_LIMIT,
 } from "@/lib/collapsed-workspaces";
+import { useCoordinatorStore } from "@/lib/coordinator";
 import type { Conversation } from "@/lib/types";
 import { PINNED_GROUP_DIR } from "./workspace-grouping";
 import { ConversationRow, SIDEBAR_ROW_STATE_CLASS } from "./conversation-row";
@@ -296,6 +297,7 @@ export function PinnedGroupView({
   onSelect,
   onArchive,
   onTogglePin,
+  onHandToCetus,
   onRename,
 }: {
   items: Conversation[];
@@ -311,6 +313,7 @@ export function PinnedGroupView({
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
+  onHandToCetus: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
 }) {
   const { t } = useTranslation("sidebar");
@@ -359,6 +362,7 @@ export function PinnedGroupView({
               onSelect={onSelect}
               onArchive={onArchive}
               onTogglePin={onTogglePin}
+              onHandToCetus={onHandToCetus}
               onRename={onRename}
               archiveShortcut={archiveShortcut}
               inPinnedGroup
@@ -407,6 +411,7 @@ interface WorkspaceGroupViewProps {
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
+  onHandToCetus: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
   onRevealWorkspace: (dir: string) => void;
   onArchiveWorkspaceChats: (dir: string) => void;
@@ -437,12 +442,19 @@ export function WorkspaceGroupView({
   onSelect,
   onArchive,
   onTogglePin,
+  onHandToCetus,
   onRename,
   onRevealWorkspace,
   onArchiveWorkspaceChats,
   onRemoveWorkspace,
 }: WorkspaceGroupViewProps) {
   const { t } = useTranslation("sidebar");
+  // Threads a chat in this group started sit indented under it.
+  const startedBy = useCoordinatorStore((s) => s.registry.threads);
+  const ids = useMemo(
+    () => new Set(group.items.map((c) => c.id)),
+    [group.items],
+  );
   const missing = useMissingFolders().has(group.dir) && !isDefault && !remote;
   return (
     <>
@@ -606,8 +618,10 @@ export function WorkspaceGroupView({
                   onSelect={onSelect}
                   onArchive={onArchive}
                   onTogglePin={onTogglePin}
+                  onHandToCetus={onHandToCetus}
                   onRename={onRename}
                   archiveShortcut={archiveShortcut}
+                  nested={ids.has(startedBy[c.id])}
                 />
               ))}
               {group.items.length > WORKSPACE_VISIBLE_LIMIT && (

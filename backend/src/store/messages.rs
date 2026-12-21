@@ -1,4 +1,19 @@
 use super::{params, OptionalExtension, Result, Store};
+use serde::{Deserialize, Serialize};
+
+/// The runtime session a forked conversation branches from on its first turn.
+/// The vendor CLIs branch a session as it is at that moment, so the fork is
+/// only faithful while the source hasn't moved past the fork point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PendingFork {
+    pub backend: String,
+    pub token: String,
+    pub source_id: String,
+    /// The source's newest transcript row when it was forked.
+    pub source_last_row: i64,
+    /// Rows copied into the fork; more means the fork already had a turn.
+    pub copied_rows: i64,
+}
 
 impl Store {
     // ---- cli_messages (claude-code / codex transcripts) ---------------------
@@ -102,6 +117,47 @@ impl Store {
         Ok(row.and_then(|(id, json, resume)| {
             serde_json::from_str(&json).ok().map(|v| (id, v, resume))
         }))
+    }
+
+    /// Remember (or with None, forget) the session `conv_id` branches from.
+    pub fn set_pending_fork(&self, conv_id: &str, fork: Option<&PendingFork>) -> Result<()> {
+        let raw = fork
+            .and_then(|f| serde_json::to_string(f).ok())
+            .unwrap_or_default();
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE conversations SET pending_fork = ?1 WHERE id = ?2",
+            params![raw, conv_id],
+        )?;
+        Ok(())
+    }
+
+    /// The session `conv_id`'s next turn should branch from. None when it isn't
+    /// an unstarted fork on `backend`, or when the source has moved on since
+    /// (the caller then replays the copied transcript instead). The source
+    /// being mid-turn shows up here too: its user row is written up front.
+    pub fn pending_fork(&self, conv_id: &str, backend: &str) -> Result<Option<PendingFork>> {
+        let conn = self.read_conn.lock().unwrap();
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT pending_fork FROM conversations WHERE id = ?1",
+                params![conv_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(fork) = raw.and_then(|raw| serde_json::from_str::<PendingFork>(&raw).ok()) else {
+            return Ok(None);
+        };
+        let (rows, source_last): (i64, Option<i64>) = conn.query_row(
+            "SELECT (SELECT COUNT(*) FROM cli_messages WHERE conversation_id = ?1),
+                    (SELECT MAX(id) FROM cli_messages WHERE conversation_id = ?2)",
+            params![conv_id, fork.source_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((fork.backend == backend
+            && rows == fork.copied_rows
+            && source_last == Some(fork.source_last_row))
+        .then_some(fork))
     }
 
     /// Drop transcript rows from `from_id` (inclusive) on — the retry rollback.

@@ -647,10 +647,10 @@ pub fn spawn_codex_session(
             } else {
                 "on-request"
             };
-            let method = if opts.resume.is_some() {
-                "thread/resume"
-            } else {
-                "thread/start"
+            let method = match (&opts.resume, opts.fork) {
+                (Some(_), true) => "thread/fork",
+                (Some(_), false) => "thread/resume",
+                (None, _) => "thread/start",
             };
             let mut params = json!({
                 "cwd": cwd_string.clone(),

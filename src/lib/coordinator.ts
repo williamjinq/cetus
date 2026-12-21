@@ -41,18 +41,59 @@ export function isCoordinatorId(registry: CoordinatorRegistry, id: string): bool
   return Object.values(registry.coordinators).includes(id);
 }
 
-/** The conversations the chat list shows: everything but the folders' Cetus
- *  sessions, which live in the Threads view as the folder's timeline, and
- *  Owner runs, which live on the Owners page. The sidebar and the keys that
- *  walk it (⌘1…⌘9, ⌥⌘↑/↓) must share this, or the slots land on hidden rows. */
-export function listedConversations<
-  T extends { id: string; ownerId?: string | null },
->(conversations: T[], registry: CoordinatorRegistry): T[] {
+type Listable = { id: string; ownerId?: string | null };
+
+const testers = new WeakMap<CoordinatorRegistry, (id: string) => boolean>();
+
+/** Whether a conversation id belongs to the Threads list rather than Chat.
+ *  Where the user put it wins. Otherwise it follows whoever started it: Cetus's
+ *  threads (and what those start) are Threads; a thread a chat or a scheduled
+ *  run started stays in Chat with it, as does everything else. */
+export function threadTester(registry: CoordinatorRegistry): (id: string) => boolean {
+  const hit = testers.get(registry);
+  if (hit) return hit;
+  const cetus = new Set([
+    ...Object.values(registry.coordinators),
+    ...(registry.retired ?? []),
+  ]);
+  const test = (id: string): boolean => {
+    const seen = new Set<string>();
+    for (let at: string | undefined = id; at && !seen.has(at); at = registry.threads[at]) {
+      seen.add(at);
+      const placed = registry.placement?.[at];
+      if (placed) return placed === "threads";
+      if (cetus.has(at)) return at !== id;
+    }
+    return false;
+  };
+  testers.set(registry, test);
+  return test;
+}
+
+/** Every session the user can open from a list, Chat's and Threads' alike:
+ *  all but the folders' Cetus sessions, which are the Threads view's timeline,
+ *  and Owner runs, which live on the Owners page. */
+export function userConversations<T extends Listable>(
+  conversations: T[],
+  registry: CoordinatorRegistry,
+): T[] {
   const cetus = new Set(Object.values(registry.coordinators));
   const hidden = (c: T) => cetus.has(c.id) || c.ownerId != null;
   return conversations.some(hidden)
     ? conversations.filter((c) => !hidden(c))
     : conversations;
+}
+
+/** The conversations the chat list shows: the above minus Threads'. The
+ *  sidebar and the keys that walk it (⌘1…⌘9, ⌥⌘↑/↓) must share this, or the
+ *  slots land on hidden rows. */
+export function listedConversations<T extends Listable>(
+  conversations: T[],
+  registry: CoordinatorRegistry,
+): T[] {
+  const all = userConversations(conversations, registry);
+  const isThread = threadTester(registry);
+  return all.some((c) => isThread(c.id)) ? all.filter((c) => !isThread(c.id)) : all;
 }
 
 /** Thread ids a coordinator started, in insertion order. */

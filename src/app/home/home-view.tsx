@@ -38,6 +38,11 @@ import {
   SessionDetailPanel,
 } from "@/components/board/session-detail-dialog";
 import { ThreadsView } from "@/components/threads/threads-view";
+import {
+  threadTester,
+  useCoordinatorStore,
+  userConversations,
+} from "@/lib/coordinator";
 import { stepThreadId, threadWalkOrder } from "@/lib/folder-sessions";
 import { ArtifactsDialog } from "@/components/board/artifacts-dialog";
 import { DialogHost } from "@/components/extension-ui/dialog-host";
@@ -180,6 +185,9 @@ export function renderHome({
   toggleWorkspaceExpanded,
   onArchive,
   onTogglePin,
+  onHandToCetus,
+  onMoveToChat,
+  openInThreads,
   onRename,
   openSettings,
   updateReadyVersion,
@@ -334,6 +342,9 @@ export function renderHome({
   toggleWorkspaceExpanded: (dir: string) => void;
   onArchive: (c: Conversation) => Promise<void>;
   onTogglePin: (c: Conversation) => Promise<void>;
+  onHandToCetus: (c: Conversation) => Promise<void>;
+  onMoveToChat: (id: string) => Promise<void>;
+  openInThreads: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => Promise<void>;
   openSettings: () => void;
   updateReadyVersion: string | null;
@@ -379,13 +390,22 @@ export function renderHome({
   renderMainTabStrip: (chatTitle: string) => ReactNode;
   renderMainTabs: (content: ReactNode) => ReactNode;
 }) {
+  const registry = useCoordinatorStore((s) => s.registry);
+  const isThread = threadTester(registry);
+  const detailConversation =
+    conversations.find((c) => c.id === detailId) ?? null;
   // One session surface, two hosts: the Kanban detail dialog and the Threads
   // view's side pane. Both drive the same detailId state.
   const detailProps: Omit<
     ComponentProps<typeof SessionDetailDialog>,
     "open" | "onOpenChange"
   > = {
-    conversation: conversations.find((c) => c.id === detailId) ?? null,
+    conversation: detailConversation,
+    onOpenInThreads:
+      detailConversation && isThread(detailConversation.id)
+        ? () => openInThreads(detailConversation)
+        : undefined,
+    onMoveToChat,
     onOpenInChat: (id) => {
       setDetailId(null);
       setView("chat");
@@ -660,6 +680,7 @@ export function renderHome({
         onToggleWorkspaceExpanded={toggleWorkspaceExpanded}
         onArchive={onArchive}
         onTogglePin={onTogglePin}
+        onHandToCetus={onHandToCetus}
         onRename={onRename}
         onOpenSettings={openSettings}
         updateReadyVersion={updateReadyVersion}
@@ -844,7 +865,7 @@ export function renderHome({
               />
             ) : view === "board" ? (
               <BoardView
-                conversations={conversations.filter((c) => !c.ownerId)}
+                conversations={userConversations(conversations, registry)}
                 workspaceFilter={boardWorkspaceFilter}
                 defaultWorkspace={defaultWorkspace}
                 streamingIds={activityIds}
@@ -865,7 +886,13 @@ export function renderHome({
                   renderChatPane(sidebarOpen && !sideWorkspace.open)
                 ) : (
                   <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6">
-                    <GlyphBackdrop />
+                    <GlyphBackdrop
+                      className={
+                        !sidebarOpen || sideWorkspace.open
+                          ? ""
+                          : "xl:-translate-x-10 2xl:-translate-x-12"
+                      }
+                    />
                     <div
                       className={`relative z-10 w-full max-w-2xl space-y-4 panel-motion transition-[translate] ${
                         !sidebarOpen || sideWorkspace.open

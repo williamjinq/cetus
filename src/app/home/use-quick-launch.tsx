@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComposerAttachment } from "@/components/chat/composer";
 import type { SidebarView } from "@/components/sidebar/view-toggle";
+import { listedConversations, useCoordinatorStore } from "@/lib/coordinator";
 import { api } from "@/lib/api";
 import { useChatStore } from "@/lib/chat-store";
 import {
@@ -96,10 +97,15 @@ export function useQuickLaunch({
 
     let target: string | null = null;
     if (p.sessionMode === "last") {
-      // The open conversation, else the most-recently-updated one (owner
-      // runs aside — they belong to the Owners page).
+      // The open conversation, else the most-recently-updated chat (owner
+      // runs and threads aside — they live on their own pages).
       target =
-        activeId ?? conversations.find((c) => !c.ownerId)?.id ?? null;
+        activeId ??
+        listedConversations(
+          conversations,
+          useCoordinatorStore.getState().registry,
+        )[0]?.id ??
+        null;
       if (target && target !== activeId) await onSelect(target);
     }
     if (!target) {

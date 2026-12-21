@@ -16,6 +16,7 @@ import {
   Cpu,
   Folder,
   Gauge,
+  MessagesSquare,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -55,6 +56,7 @@ import type {
   Conversation,
 } from "@/lib/types";
 import { cliDefaults } from "@/lib/cli-defaults";
+import { isRemote } from "@/lib/remote-hosts";
 
 // A single app-wide minute clock. Rows subscribe individually via
 // useSyncExternalStore, so a tick re-renders only the conversation rows (whose
@@ -274,9 +276,11 @@ export const ConversationRow = memo(function ConversationRow({
   onSelect,
   onArchive,
   onTogglePin,
+  onHandToCetus,
   onRename,
   archiveShortcut,
   inPinnedGroup,
+  nested = false,
 }: {
   conversation: Conversation;
   active: boolean;
@@ -288,12 +292,16 @@ export const ConversationRow = memo(function ConversationRow({
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
+  /** Move the chat to its folder's threads. */
+  onHandToCetus: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
   archiveShortcut: string;
   /** Rendered inside the global "Pinned" section: drop the redundant pin glyph
    *  (the section label already says "pinned") so the row reads like any other
    *  chat. */
   inPinnedGroup?: boolean;
+  /** Started by the chat above it: indent one more step. */
+  nested?: boolean;
 }) {
   const { t } = useTranslation("sidebar");
   // Read the minute clock here rather than as a prop, so a tick re-renders only
@@ -411,6 +419,7 @@ export const ConversationRow = memo(function ConversationRow({
               // the primitive's own `group-has-…:pr-8` variant so
               // tailwind-merge replaces it instead of the two fighting.
               "relative pl-[30px] group-has-data-[sidebar=menu-action]/menu-item:pr-9",
+              nested && "pl-[44px]",
               SIDEBAR_ROW_STATE_CLASS,
               // Hovering the row's own action buttons leaves the button's
               // :hover, so mirror the hover tone off the whole item.
@@ -634,6 +643,13 @@ export const ConversationRow = memo(function ConversationRow({
             <Copy />
             <span>{t("action.copyName")}</span>
           </DropdownMenuItem>
+          {/* Another Mac's chats belong to its own Cetus. */}
+          {!isRemote(conversation.id) && (
+            <DropdownMenuItem onSelect={() => onHandToCetus(conversation)}>
+              <MessagesSquare />
+              <span>{t("action.handToCetus")}</span>
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <Tooltip>

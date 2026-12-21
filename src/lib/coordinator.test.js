@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { latestReply, listedConversations, parseReport, resolveCliModel, runtimeToBackend, threadsOf } from "./coordinator.ts";
+import { latestReply, listedConversations, parseReport, resolveCliModel, runtimeToBackend, threadsOf, threadTester, userConversations } from "./coordinator.ts";
 
 describe("legacy thread reports", () => {
   test("reports in older transcripts still parse for their cards", () => {
@@ -68,6 +68,40 @@ describe("resolveCliModel", () => {
     expect(r.error).toContain("unknown model");
     expect(r.error).toContain("opus (Opus 5.5)");
     expect(resolveCliModel("gpt-7", codex).error).toContain("gpt-6-sol (GPT-6-Sol)");
+  });
+});
+
+describe("threadTester", () => {
+  const registry = {
+    coordinators: { "/w": "cetus" },
+    retired: ["oldCetus"],
+    threads: { t: "cetus", sub: "t", past: "oldCetus", fromChat: "chat", fromRun: "automationRun", moved: "cetus", movedSub: "moved" },
+    placement: { direct: "threads", moved: "chat" },
+  };
+  const isThread = threadTester(registry);
+
+  test("Cetus's threads, what they start, and the user's own threads", () => {
+    for (const id of ["t", "sub", "past", "direct"]) expect(isThread(id)).toBe(true);
+  });
+
+  test("chats, scheduled runs and the threads those start stay in Chat", () => {
+    for (const id of ["chat", "automationRun", "fromChat", "fromRun"]) expect(isThread(id)).toBe(false);
+  });
+
+  test("a thread moved to Chat takes what it started along", () => {
+    expect(isThread("moved")).toBe(false);
+    expect(isThread("movedSub")).toBe(false);
+  });
+
+  test("every conversation is in exactly one of the two lists", () => {
+    const all = ["chat", "t", "direct", "moved", "fromRun", "cetus"].map((id) => ({ id }));
+    const chats = listedConversations(all, registry).map((c) => c.id);
+    expect(chats).toEqual(["chat", "moved", "fromRun"]);
+    expect(userConversations(all, registry).map((c) => c.id)).toEqual(["chat", "t", "direct", "moved", "fromRun"]);
+  });
+
+  test("a loop in the registry ends", () => {
+    expect(threadTester({ coordinators: {}, threads: { a: "b", b: "a" } })("a")).toBe(false);
   });
 });
 

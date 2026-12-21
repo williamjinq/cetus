@@ -34,9 +34,9 @@ const SESSION_HEIGHT = 64;
 // Previews warmed from IDB around the rendered window, each side.
 const WARM_AROUND = 30;
 
-/** Every session in the folder beside Cetus: what's waiting on the user,
- *  then what's running, then the rest by recency. Threads Cetus started and
- *  sessions started anywhere else sit together; the runtime icon tells them
+/** Every thread in the folder beside Cetus: what's waiting on the user, then
+ *  what's running, then the rest by recency. Threads Cetus started and ones
+ *  the user started or handed over sit together; the runtime icon tells them
  *  apart. Virtualized, so a folder with thousands of sessions stays cheap.
  *  Opening one docks it in place of this pane. */
 export const SessionsPanel = memo(function SessionsPanel({

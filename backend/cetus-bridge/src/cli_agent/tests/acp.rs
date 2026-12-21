@@ -814,3 +814,151 @@ fn acp_tool_kinds_map_to_cetus_tool_names() {
         "tool"
     );
 }
+
+/// Fork a session on a fake agent that can load, and forks only if `can_fork`.
+/// Returns the fork's session id and its reply (which echoes the prompt).
+async fn fork_on_fake_acp(can_fork: bool) -> (Option<String>, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!(
+        "cetus-acp-fork-{}-{}",
+        std::process::id(),
+        ARTIFACT_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("fake-acp-fork.py");
+    std::fs::write(
+        &script,
+        r#"#!/usr/bin/env python3
+import json, sys
+def reply(msg, result):
+    print(json.dumps({"jsonrpc":"2.0","id":msg["id"],"result":result}), flush=True)
+for raw in sys.stdin:
+    msg = json.loads(raw)
+    method = msg.get("method")
+    if method == "initialize":
+        reply(msg, {"protocolVersion":1,"agentCapabilities":{
+            "loadSession":True,"sessionCapabilities":CAPS}})
+    elif method == "session/load":
+        reply(msg, {})
+    elif method == "session/fork":
+        reply(msg, {"sessionId":"fork-of-" + msg["params"]["sessionId"]})
+    elif method == "session/new":
+        reply(msg, {"sessionId":"fresh"})
+    elif method == "session/prompt":
+        print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{
+            "sessionId":msg["params"]["sessionId"],
+            "update":{"sessionUpdate":"agent_message_chunk","content":{
+                "type":"text","text":"saw:" + msg["params"]["prompt"][0]["text"]}}
+        }}), flush=True)
+        reply(msg, {"stopReason":"end_turn"})
+    elif "id" in msg:
+        reply(msg, {})
+"#
+        .replace("CAPS", if can_fork { r#"{"fork":{}}"# } else { "{}" }),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let sink = Arc::new(TestSink(std::sync::Mutex::new(Vec::new())));
+    let session = spawn_acp_session(
+        CliBackend::Kimi,
+        &script.to_string_lossy(),
+        &dir,
+        None,
+        Some("conv-fork".into()),
+        Vec::new(),
+        CliRunOpts {
+            resume: Some("source".into()),
+            fork: true,
+            cold_start_preamble: Some("HANDOFF_MARKER".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let turn = session
+        .start_turn("hi".into(), Vec::new(), sink as Arc<dyn EventSink>)
+        .unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(10), turn)
+        .await
+        .expect("ACP fork turn timed out")
+        .unwrap();
+    session.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+    (
+        outcome.resume_id,
+        serde_json::to_string(&outcome.messages).unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn acp_fork_branches_natively_or_replays_but_never_loads_the_source() {
+    let (id, reply) = fork_on_fake_acp(true).await;
+    assert_eq!(id.as_deref(), Some("fork-of-source"));
+    assert!(!reply.contains("HANDOFF_MARKER"), "{reply}");
+
+    let (id, reply) = fork_on_fake_acp(false).await;
+    assert_eq!(id.as_deref(), Some("fresh"));
+    assert!(reply.contains("HANDOFF_MARKER"), "{reply}");
+}
+
+/// Real fork check against installed CLIs (two tiny prompts each). Run with:
+/// `cargo test -p cetus-bridge live_fork -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore]
+async fn live_fork_keeps_context_in_a_new_session() {
+    let dir = std::env::temp_dir().join("cetus-live-fork");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut failures = Vec::new();
+    for backend in [CliBackend::Codex, CliBackend::OpenCode, CliBackend::Kimi] {
+        let mut source: Option<String> = None;
+        for prompt in [
+            "Remember the codeword WALRUS. Reply only OK. Do not use tools.",
+            "Reply with only the codeword I gave you. Do not use tools.",
+        ] {
+            let sink: Arc<dyn EventSink> = Arc::new(TestSink(std::sync::Mutex::new(Vec::new())));
+            let opts = CliRunOpts {
+                resume: source.clone(),
+                fork: source.is_some(),
+                ..Default::default()
+            };
+            let bin = backend.default_bin();
+            let turn = async {
+                if backend == CliBackend::Codex {
+                    let s =
+                        spawn_codex_session(sink.clone(), bin, &dir, None, None, Vec::new(), opts)?;
+                    let outcome = s.start_turn(prompt.into(), Vec::new(), sink)?.await?;
+                    s.shutdown();
+                    anyhow::Ok(outcome)
+                } else {
+                    let s = spawn_acp_session(backend, bin, &dir, None, None, Vec::new(), opts)?;
+                    let outcome = s.start_turn(prompt.into(), Vec::new(), sink)?.await?;
+                    s.shutdown();
+                    anyhow::Ok(outcome)
+                }
+            };
+            let outcome = match tokio::time::timeout(Duration::from_secs(90), turn).await {
+                Ok(Ok(outcome)) => outcome,
+                other => {
+                    failures.push(format!("{backend:?}: {:?}", other.map(|r| r.map(|_| ()))));
+                    break;
+                }
+            };
+            let text = serde_json::to_string(&outcome.messages).unwrap();
+            eprintln!(
+                "{backend:?} {:?} err={:?} {text}",
+                outcome.resume_id, outcome.error
+            );
+            if source.is_none() && outcome.error.is_some() {
+                eprintln!("{backend:?} unavailable; skipping");
+                break;
+            }
+            if source.is_some() && (outcome.resume_id == source || !text.contains("WALRUS")) {
+                failures.push(format!(
+                    "{backend:?}: fork lost context or reused the session"
+                ));
+            }
+            source = outcome.resume_id;
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(failures.is_empty(), "{failures:?}");
+}

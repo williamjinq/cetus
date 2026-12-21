@@ -877,13 +877,21 @@ export type AppEvent =
       params: Record<string, unknown> | null;
     };
 
+/** Which list a conversation belongs to. */
+export type ConversationPlacement = "chat" | "threads";
+
 /** Which conversation coordinates each folder, and which threads it started.
  *  Mirrors backend/src/coordinator.rs. */
 export interface CoordinatorRegistry {
   /** Folder → coordinator conversation id. */
   coordinators: Record<string, string>;
-  /** Thread conversation id → coordinator id. */
+  /** Thread conversation id → the conversation that started it (a coordinator,
+   *  or any session that ran `cetus thread start`). */
   threads: Record<string, string>;
+  /** Coordinators their folder has since replaced. */
+  retired?: string[];
+  /** Conversation id → the list the user put it in. */
+  placement?: Record<string, ConversationPlacement>;
 }
 
 // Extension UI sub-protocol (pi RPC docs: "Extension UI Protocol").

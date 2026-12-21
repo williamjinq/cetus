@@ -321,7 +321,19 @@ pub fn dispatch_turn(
     // this first turn so the new runtime continues with the old context. One-
     // time cost: this turn establishes the new runtime's own session, and
     // every later turn resumes it normally.
-    let resume_before = conv.session_file.clone();
+    //
+    // A fresh fork is the exception: it branches its source's session.
+    let pending_fork = if conv.session_file.is_empty() {
+        state
+            .store
+            .pending_fork(&conv.id, &conv.backend)
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    let is_fork = pending_fork.is_some();
+    let resume_before = pending_fork.map_or_else(|| conv.session_file.clone(), |fork| fork.token);
     let mut prompt = if resume_before.is_empty() {
         let history = state.store.list_cli_messages(&conv.id).unwrap_or_default();
         match handoff_preamble(&history) {
@@ -386,6 +398,7 @@ pub fn dispatch_turn(
         // Reuse session_file as the CLI resume token (claude session_id /
         // codex thread_id) so a conversation keeps context across turns.
         resume: (!resume_before.is_empty()).then(|| resume_before.clone()),
+        fork: is_fork,
         bypass_approvals: settings.bypass_approvals,
         images: image_paths.clone(),
         image_blocks: image_blocks.clone(),
@@ -668,6 +681,7 @@ pub async fn compact_codex_conversation(
                 effort: (!conv.cli_effort.trim().is_empty())
                     .then(|| conv.cli_effort.trim().to_string()),
                 resume: Some(conv.session_file.clone()),
+                fork: false,
                 bypass_approvals: settings.bypass_approvals,
                 images: Vec::new(),
                 image_blocks: Vec::new(),
@@ -721,6 +735,7 @@ fn persist_cli_outcome(
     }
     if outcome.resume_rejected {
         store.set_session_file(conv_id, "").ok();
+        store.set_pending_fork(conv_id, None).ok();
     } else if outcome.streamed {
         if let Some(resume) = &outcome.resume_id {
             store.set_session_file(conv_id, resume).ok();

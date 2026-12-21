@@ -1,9 +1,9 @@
-// The sessions of one folder as the Threads view lists them beside Cetus:
+// The threads of one folder as the Threads view lists them beside Cetus:
 // what's waiting on the user, then what's running, then everything else by
 // recency. Shared by the list, the docked thread's ↑/↓ buttons and the
 // keyboard stepping so all three walk the same order.
 
-import { useCoordinatorStore } from "./coordinator";
+import { threadTester, userConversations, useCoordinatorStore } from "./coordinator";
 import type { Conversation } from "./types";
 
 export type SessionGroup = "input" | "working" | "recent";
@@ -17,8 +17,8 @@ export interface GroupedSession {
 type Cached = { registry: object; list: Conversation[] };
 const byRecency = new WeakMap<Conversation[], Map<string, Cached>>();
 
-/** A folder's sessions, newest activity first. Cetus itself (the folder's
- *  coordinator) and archived rows are left out. */
+/** A folder's threads, newest activity first. Chat's sessions, Cetus itself
+ *  (the folder's coordinator) and archived rows are left out. */
 export function folderSessions(conversations: Conversation[], dir: string): Conversation[] {
   const { registry } = useCoordinatorStore.getState();
   let byDir = byRecency.get(conversations);
@@ -28,9 +28,9 @@ export function folderSessions(conversations: Conversation[], dir: string): Conv
   }
   const hit = byDir.get(dir);
   if (hit && hit.registry === registry) return hit.list;
-  const coordinators = new Set(Object.values(registry.coordinators));
-  const list = conversations
-    .filter((c) => c.workspaceDir === dir && !c.archivedAt && !coordinators.has(c.id))
+  const isThread = threadTester(registry);
+  const list = userConversations(conversations, registry)
+    .filter((c) => c.workspaceDir === dir && !c.archivedAt && isThread(c.id))
     .sort((a, b) => b.updatedAt - a.updatedAt);
   byDir.set(dir, { registry, list });
   return list;
