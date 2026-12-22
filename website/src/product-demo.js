@@ -9,7 +9,7 @@ const names = { home: '', chat: 'Launch next steps', threads: '', board: '', own
 const storyNames = { notes: 'Turn notes into next steps', screen: 'Find what I was looking at', briefing: 'Start my day with a briefing' };
 let scale = 1;
 // The layout (Chats, Kanban, Threads) is sticky; Automations and Owners leave it untouched.
-let mode = 'threads';
+let mode = 'home';
 const sidebar = demo.querySelector('.demo-sidebar');
 const modeToggle = document.getElementById('demo-mode-toggle');
 const modeMenu = document.getElementById('demo-mode-menu');
@@ -51,7 +51,6 @@ function showView(view, story = 'notes') {
   if (view === 'threads') { const list = demo.querySelector('.demo-threads-list'); list.scrollTop = list.scrollHeight; }
   closePicker();
 }
-{ const list = demo.querySelector('.demo-threads-list'); requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; }); }
 demo.querySelectorAll('[data-demo-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.demoView)));
 sidebar.dataset.mode = mode;
 modeToggle.addEventListener('click', () => { modeMenu.hidden = !modeMenu.hidden; modeToggle.setAttribute('aria-expanded', String(!modeMenu.hidden)); });
