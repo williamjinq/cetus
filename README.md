@@ -46,7 +46,7 @@ Cetus is built for the human side of the loop: a real desktop app where every ag
 
 ## One client for every runtime
 
-![Cetus runtime picker — Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, and Kimi CLI in one macOS app](docs/screenshot-runtime-picker.png)
+![Cetus runtime picker — Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, Kimi CLI, and Antigravity in one macOS app](docs/screenshot-runtime-picker.png)
 
 - **Every runtime in one window.** Use the CLI you already have installed and signed in to. Cetus reuses its login, model, and tools, so there is no second account to set up.
 - **One place to respond.** Permission prompts, questions, and plans from any runtime show up as cards in the conversation. Steer a running turn or queue the next message without waiting for it to finish.
@@ -94,8 +94,6 @@ Free on the [App Store](https://apps.apple.com/app/cetus-remote/id6832189457).
 The less context you have to type, the faster you get back out of the loop.
 
 - **Screen context.** Cetus captures frames, dedupes them, and OCRs them on-device with Apple Vision, so the agent can recall what was on screen. Opt-in, with retention controls and an excluded-apps list.
-- **Meeting memory.** Calls are transcribed on-device into searchable notes — text only, no audio stored. Ask "what did we decide about the launch date?" and the agent searches your meetings locally. Off by default.
-- **Dictation.** Hold a hotkey in any app and talk; Cetus types the cleaned-up text wherever your cursor is.
 
 ### And more
 

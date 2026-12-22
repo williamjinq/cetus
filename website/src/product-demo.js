@@ -5,10 +5,10 @@ const app = demo.querySelector('.demo-app');
 const menu = document.getElementById('demo-runtime-menu');
 const picker = document.getElementById('demo-runtime-toggle');
 const sceneTabs = [...demo.querySelectorAll('[data-demo-scene]')];
-const names = { home: '', chat: 'Launch meeting recap', threads: '', board: '', automations: '', quick: '' };
-const storyNames = { meeting: 'Turn a meeting into next steps', screen: 'Find what I was looking at', briefing: 'Start my day with a briefing' };
+const names = { home: '', chat: 'Launch next steps', threads: '', board: '', owners: '', automations: '', quick: '' };
+const storyNames = { notes: 'Turn notes into next steps', screen: 'Find what I was looking at', briefing: 'Start my day with a briefing' };
 let scale = 1;
-// The layout (Chats, Kanban, Threads) is sticky; Automations leaves it untouched.
+// The layout (Chats, Kanban, Threads) is sticky; Automations and Owners leave it untouched.
 let mode = 'threads';
 const sidebar = demo.querySelector('.demo-sidebar');
 const modeToggle = document.getElementById('demo-mode-toggle');
@@ -19,7 +19,7 @@ function closePicker(focus = false) {
   picker.setAttribute('aria-expanded', 'false');
   if (focus) picker.focus();
 }
-function showView(view, story = 'meeting') {
+function showView(view, story = 'notes') {
   if (!(view in names)) return;
   const scene = view === 'chat' ? 'home' : view;
   demo.querySelectorAll('[data-demo-panel]').forEach(panel => { panel.hidden = panel.dataset.demoPanel !== view; });
@@ -28,7 +28,7 @@ function showView(view, story = 'meeting') {
   // Threads draws its own header row, like the app's shell shrinking to a sliver.
   demo.querySelector('.demo-toolbar').hidden = view === 'threads';
   demo.querySelectorAll('[data-demo-view][aria-pressed]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.demoView === scene)));
-  if (scene !== 'automations' && scene !== 'quick') mode = scene;
+  if (scene !== 'automations' && scene !== 'owners' && scene !== 'quick') mode = scene;
   sidebar.dataset.mode = mode;
   modeToggle.querySelectorAll('[data-demo-mode]').forEach(label => { label.hidden = label.dataset.demoMode !== mode; });
   modeMenu.querySelectorAll('[data-demo-view]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.demoView === mode)));
@@ -87,8 +87,8 @@ picker.addEventListener('click', () => {
   positionPicker(); menu.hidden = !menu.hidden;
   picker.setAttribute('aria-expanded', String(!menu.hidden));
 });
-const models = { cetus: 'Built-in · Balanced', 'claude-code': 'Opus · Medium', codex: 'GPT-6-Astra · Medium', dsh: 'DeepSeek · High', opencode: 'Default model', grok: 'Grok · Default', kimi: 'Kimi · Default' };
-const colors = { cetus: 'var(--app-brand)', 'claude-code': '#d97757', codex: '#10a37f', dsh: 'var(--app-ink)', opencode: '#7f7f7f', grok: '#71717a', kimi: '#1783ff' };
+const models = { cetus: 'Built-in · Balanced', 'claude-code': 'Opus · Medium', codex: 'GPT-6-Astra · Medium', dsh: 'DeepSeek · High', opencode: 'Default model', grok: 'Grok · Default', kimi: 'Kimi · Default', antigravity: 'Gemini · Default' };
+const colors = { cetus: 'var(--app-brand)', 'claude-code': '#d97757', codex: '#10a37f', dsh: 'var(--app-ink)', opencode: '#7f7f7f', grok: '#71717a', kimi: '#1783ff', antigravity: '#4285f4' };
 menu.querySelectorAll('[data-demo-runtime]').forEach(button => button.addEventListener('click', () => {
   const key = button.dataset.demoRuntime;
   app.style.setProperty('--demo-runtime', colors[key]);
@@ -109,7 +109,7 @@ demo.addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.
   if (event.key === 'Escape' && !modeMenu.hidden) { event.preventDefault(); closeModes(); modeToggle.focus(); } });
 demo.querySelector('[data-demo-approve]').addEventListener('click', event => {
   const card = event.currentTarget.closest('.demo-task');
-  card.querySelector('.demo-review-note').remove(); card.querySelector('.demo-review-actions').remove();
+  card.querySelector('.demo-review-note').remove();
   demo.querySelector('[data-column=done] .demo-column-cards').append(card);
   demo.querySelectorAll('.demo-column').forEach(column => { column.querySelector('header small').textContent = column.querySelectorAll('.demo-task').length; });
 });
@@ -133,7 +133,7 @@ function setThreadStatus(id, status, label, line) {
   demo.querySelectorAll('.demo-thread-badges > span').forEach(item => {
     const key = item.className, n = counts[key];
     item.hidden = n === 0;
-    item.lastChild.textContent = `${n} ${key === 'input' ? 'needs you' : key}`;
+    item.lastChild.textContent = `${n} ${{ input: 'Needs input', working: 'Working', done: 'Done' }[key]}`;
   });
 }
 demo.addEventListener('click', event => {
@@ -153,26 +153,61 @@ demo.addEventListener('keydown', event => {
   if (card && event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openThread(card.dataset.demoOpenThread); }
 });
 
+// Owners: pick an owner, switch its tabs, answer its open request in place.
+const owners = demo.querySelector('.demo-owners');
+owners.addEventListener('click', event => {
+  const row = event.target.closest('[data-owner]');
+  if (row) {
+    owners.querySelectorAll('[data-owner]').forEach(item => item.setAttribute('aria-pressed', String(item === row)));
+    owners.querySelectorAll('[data-owner-detail]').forEach(item => { item.hidden = item.dataset.ownerDetail !== row.dataset.owner; });
+    return;
+  }
+  const detail = event.target.closest('[data-owner-detail]');
+  const tab = event.target.closest('[data-owner-tab]');
+  if (tab) {
+    detail.querySelectorAll('.demo-owner-tabs button').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.ownerTab === tab.dataset.ownerTab)));
+    detail.querySelectorAll('[data-owner-pane]').forEach(pane => { pane.hidden = pane.dataset.ownerPane !== tab.dataset.ownerTab; });
+    detail.scrollTop = 0;
+    return;
+  }
+  const decision = event.target.closest('[data-owner-decision]');
+  if (!decision) return;
+  const ask = detail.querySelector('.demo-owner-ask');
+  const item = document.createElement('li');
+  for (const [tag, text] of [['span', decision.dataset.ownerDecision], ['p', ask.querySelector('strong').textContent], ['small', 'Not yet seen']]) {
+    const element = document.createElement(tag); element.textContent = text; item.append(element);
+  }
+  detail.querySelector('[data-owner-resolved]').prepend(item);
+  ask.remove(); detail.querySelector('.demo-owner-waiting').remove();
+  detail.querySelector('.demo-owner-empty').hidden = false;
+  owners.querySelectorAll('.demo-owner-badge').forEach(badge => badge.remove());
+  demo.querySelector('[data-owner-count]').remove();
+  owners.querySelector(`[data-owner="${detail.dataset.ownerDetail}"] .demo-owner-dot`).className = 'demo-owner-dot active';
+  const pill = detail.querySelector('.demo-owner-pill');
+  pill.className = 'demo-owner-pill active'; pill.querySelector('b').textContent = 'Active';
+  detail.querySelector('[data-owner-tab="inbox"]').focus({ preventScroll: true });
+});
+
 // Real document browsing over the sample files shown in the preview.
 const fileDialog = demo.querySelector('.demo-file-dialog:not(.demo-artifacts-dialog)');
 const artifactsDialog = demo.querySelector('.demo-artifacts-dialog');
 const fileCard = demo.querySelector('[data-demo-open-file]');
-const meetingBody = fileCard.querySelector('.demo-file-markdown').cloneNode(true);
-const meetingMarkdown = "# Launch next steps\n\nDecisions from the launch planning meeting.\n\n## Next steps\n\n- **Website** \u2014 finish the product walkthrough.\n- **Feedback** \u2014 group early user notes by workflow.\n- **Release** \u2014 review the checklist before publishing.\n\n## Ready for review\n\nShare the updated walkthrough with the team and collect final feedback.\n";
-const briefingMarkdown = '# Morning briefing\n\n## Today’s priorities\n\n- Review the updated product walkthrough.\n- Confirm the feedback window for launch.\n- Prepare for product planning at 10:30 AM.\n\nBased on recent conversations and meeting notes.\n';
+const notesBody = fileCard.querySelector('.demo-file-markdown').cloneNode(true);
+const notesMarkdown = "# Launch next steps\n\nDecisions from the launch notes.\n\n## Next steps\n\n- **Website** \u2014 finish the product walkthrough.\n- **Feedback** \u2014 group early user notes by workflow.\n- **Release** \u2014 review the checklist before publishing.\n\n## Ready for review\n\nShare the updated walkthrough with the team and collect final feedback.\n";
+const briefingMarkdown = '# Morning briefing\n\n## Today’s priorities\n\n- Review the updated product walkthrough.\n- Confirm the feedback window for launch.\n- Send the updated next steps for product planning.\n\nBased on recent conversations and project notes.\n';
 const briefingBody = document.createElement('div');
 briefingBody.className = 'demo-file-markdown';
-for (const [tag, text] of [['h4','Morning briefing'],['h5','Today’s priorities'],['p','Review the updated product walkthrough.'],['p','Confirm the feedback window for launch.'],['p','Prepare for product planning at 10:30 AM.'],['p','Based on recent conversations and meeting notes.']]) {
+for (const [tag, text] of [['h4','Morning briefing'],['h5','Today’s priorities'],['p','Review the updated product walkthrough.'],['p','Confirm the feedback window for launch.'],['p','Send the updated next steps for product planning.'],['p','Based on recent conversations and project notes.']]) {
   const element = document.createElement(tag); element.textContent = text;
   if (tag === 'h4') element.className = 'demo-md-title';
   briefingBody.append(element);
 }
 const files = {
-  meeting: { name: 'launch-next-steps.md', text: meetingMarkdown, body: meetingBody },
+  notes: { name: 'launch-next-steps.md', text: notesMarkdown, body: notesBody },
   briefing: { name: 'morning-briefing.md', text: briefingMarkdown, body: briefingBody },
 };
-const storyFiles = { meeting: ['meeting'], screen: [], briefing: ['briefing'] };
-let currentFile = 'meeting';
+const storyFiles = { notes: ['notes'], screen: [], briefing: ['briefing'] };
+let currentFile = 'notes';
 let fileTrigger = fileCard;
 let artifactsTrigger;
 function metadata(file) { return `Markdown · ${new TextEncoder().encode(file.text).length} B`; }

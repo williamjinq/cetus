@@ -19,7 +19,7 @@ const docs = resolve(site, '../docs');
 const { chromium } = createRequire(resolve(site, '../package.json'))('@playwright/test');
 
 const WIDTH = 1040, HEIGHT = 640, SCALE = 1.5, FRAME_MS = 60;
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const server = createServer((request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   try {
@@ -37,9 +37,18 @@ const stageCss = `
 html,body{overflow:hidden!important;background:#17171a!important}
 .demo-app{position:fixed!important;inset:0!important;width:${WIDTH}px!important;height:${HEIGHT}px!important;zoom:1!important;border-radius:0!important;z-index:9000;margin:0!important}
 .demo-app,.demo-app *{scrollbar-width:none}
-.demo-welcome{transform:translate(-40px,-45px)!important}
-.demo-app .demo-glyph{width:500px!important;height:500px!important;top:calc(50% - 45px)!important}
+.demo-welcome{transform:translate(0,-80px)!important}
+.demo-app .demo-glyph{width:500px!important;height:500px!important;top:calc(50% - 80px)!important}
+.demo-app .demo-glow{width:834px!important;height:834px!important;top:calc(50% - 80px)!important}
 .demo-threads-docked .demo-composer-bar .demo-model{display:none}
+#demo-runtime-menu{max-height:none!important}
+.demo-threads{grid-template-columns:46% minmax(0,1fr)!important}
+.demo-thread-card{max-width:100%!important}
+.demo-thread-badges .done{display:none!important}
+.demo-thread-agent{padding:0 16px!important}
+.demo-automations{padding:10px 24px!important}
+.demo-kanban{gap:8px!important;padding:12px!important}
+.demo-review-actions>*{font-size:11px!important;padding:4px 2px!important;gap:3px!important}
 #rec-cursor{position:fixed;left:0;top:0;z-index:9999;width:22px;height:22px;pointer-events:none;transition:transform .5s cubic-bezier(.45,.05,.25,1)}
 #rec-cursor svg{display:block;transition:transform .09s}
 #rec-cursor.down svg{transform:scale(.82)}
@@ -107,7 +116,7 @@ async function record(name, output, play) {
     await hold(350);
   }
   // Hide a story's reply, then bring it back block by block like a stream.
-  const replyBlocks = story => `[data-demo-story="${story}"] > .demo-tool, [data-demo-story="${story}"] > .demo-agent-message > *, [data-demo-story="${story}"] > .demo-completion`;
+  const replyBlocks = story => `[data-demo-story="${story}"] > .demo-activity, [data-demo-story="${story}"] > .demo-agent-message > *`;
   const hide = selector => run(target => document.querySelectorAll(target).forEach(item => item.classList.add('rec-fade', 'rec-off')), selector);
   async function stream(story) {
     const total = await page.locator(replyBlocks(story)).count();
@@ -143,24 +152,31 @@ const scenes = {
   demo: ['cetus-demo.gif', async ({ run, hold, moveTo, click, type, hide, stream }) => {
     await run(() => {
       document.querySelector('[data-demo-view="home"]').click();
-      document.querySelector('.demo-conversation[data-demo-chat="meeting"]').hidden = true;
+      document.querySelector('.demo-conversation[data-demo-chat="notes"]').hidden = true;
     });
-    await hide('[data-demo-story="meeting"] > .demo-tool, [data-demo-story="meeting"] > .demo-agent-message > *, [data-demo-story="meeting"] > .demo-completion');
+    await hide('[data-demo-story="notes"] > .demo-activity, [data-demo-story="notes"] > .demo-agent-message > *');
     await hold(700);
     await click('#demo-runtime-toggle', { after: 450 });
     await click('[data-demo-runtime="claude-code"]', { after: 600 });
-    await type('.demo-home .demo-prompt', 'Summarize today’s launch meeting and draft the next steps.');
+    await type('.demo-home .demo-prompt', 'Read launch-notes.md and draft the next steps.');
     await run(() => document.querySelector('.demo-home .demo-send').removeAttribute('disabled'));
     await click('.demo-home .demo-send', { after: 60, act: false });
     await run(() => {
-      const conversation = document.querySelector('.demo-conversation[data-demo-chat="meeting"]');
+      const conversation = document.querySelector('.demo-conversation[data-demo-chat="notes"]');
       conversation.hidden = false; conversation.querySelector('small').textContent = 'now';
       conversation.click();
     });
-    await stream('meeting');
+    await stream('notes');
     await hold(1300);
     await click('#demo-mode-toggle', { after: 400 });
     await click('#demo-mode-menu [data-demo-view="threads"]', { after: 1100 });
+    // The feed opens at its newest message; bring the pending approval into view.
+    await run(() => {
+      const list = document.querySelector('.demo-threads-list');
+      const card = document.querySelector('[data-thread="migrate"]');
+      list.scrollTo({ top: list.scrollTop + card.getBoundingClientRect().top - list.getBoundingClientRect().top - 16, behavior: 'smooth' });
+    });
+    await hold(700);
     await click('[data-demo-open-thread="migrate"] .demo-thread-head', { after: 900 });
     await click('.demo-thread-card [data-demo-thread-approve]', { after: 1500 });
     await click('#demo-mode-toggle', { after: 400 });
@@ -211,9 +227,9 @@ const scenes = {
       card.querySelector('.demo-auto-history button').hidden = true;
       card.querySelector('[data-demo-next]').textContent = 'Next: 9:00 AM';
     });
-    await hide('[data-demo-story="briefing"] > .demo-tool, [data-demo-story="briefing"] > .demo-agent-message > *, [data-demo-story="briefing"] > .demo-completion');
+    await hide('[data-demo-story="briefing"] > .demo-activity, [data-demo-story="briefing"] > .demo-agent-message > *');
     await hold(700);
-    await type('.demo-home .demo-prompt', 'Every weekday at 9 AM, summarize my meetings and priorities. Keep it short and tell me what needs my attention.');
+    await type('.demo-home .demo-prompt', 'Every weekday at 9 AM, summarize my open work and priorities. Keep it short and tell me what needs my attention.');
     await run(() => document.querySelector('.demo-home .demo-send').removeAttribute('disabled'));
     await click('.demo-home .demo-send', { after: 60, act: false });
     await run(() => document.querySelector('.demo-nav-item[data-demo-view="automations"]').click());
@@ -223,7 +239,7 @@ const scenes = {
     // The 9:00 run: the card picks up its first run and the conversation appears.
     await run(() => {
       const card = document.querySelector('.demo-automation');
-      card.querySelector('.demo-auto-history').firstChild.data = '1 run · Last run just now ';
+      card.querySelector('.demo-auto-history').firstChild.data = '1 run · just now ';
       card.querySelector('.demo-auto-history button').hidden = false;
       card.querySelector('[data-demo-next]').textContent = 'Next: tomorrow';
       document.querySelector('.demo-conversation[data-demo-chat="briefing"]').hidden = false;

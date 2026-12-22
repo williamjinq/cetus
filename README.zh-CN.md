@@ -46,7 +46,7 @@ Cetus 是为环里"人"这一侧做的：一个真正的桌面 app，让每个 a
 
 ## 一个客户端，接住所有 runtime
 
-![Cetus runtime 选择器 —— Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI 都在同一个 macOS app 里](docs/screenshot-runtime-picker.png)
+![Cetus runtime 选择器 —— Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI、Antigravity 都在同一个 macOS app 里](docs/screenshot-runtime-picker.png)
 
 - **所有 runtime 在一个窗口里。** 直接用你已经装好、登录好的 CLI。Cetus 复用它的登录、模型和工具，不用再配第二个账号。
 - **在一个地方响应。** 任何 runtime 的权限请求、提问和计划，都以卡片形式出现在对话里。turn 还在跑也能插话引导，或者把下一条消息排进队列。
@@ -94,8 +94,6 @@ iPhone 端和 Mac 上看到的是同一批对话，按同样的文件夹分组�
 需要你手动交代的上下文越少，你就越快能离开这个环。
 
 - **屏幕上下文。** Cetus 采集画面、去重，并用 Apple Vision 在本地做 OCR，agent 能回忆屏幕上出现过什么。需手动开启，提供保留时长设置和排除 app 列表。
-- **会议记忆。** 通话在本地转写成可搜索的笔记 —— 只存文字，不存音频。问一句"发布日期最后怎么定的？"，agent 就会在本地检索会议历史。默认关闭。
-- **听写。** 在任何 app 里按住快捷键说话，Cetus 会把整理好的文字输入到光标所在位置。
 
 ### 还有更多
 

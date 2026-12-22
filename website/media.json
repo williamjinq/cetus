@@ -3,17 +3,9 @@
     "src": "",
     "alt": "Quick Launcher over another app"
   },
-  "voice": {
-    "src": "",
-    "alt": "Voice input"
-  },
   "screen-memory": {
     "src": "",
     "alt": "Screen memory settings"
-  },
-  "meetings": {
-    "src": "",
-    "alt": "Meeting memory"
   },
   "automations": {
     "src": "",

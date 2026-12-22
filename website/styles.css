@@ -127,3 +127,16 @@
 .dark .hero-phone-card{background:#2c2c33;box-shadow:0 1px 1px #0006,0 24px 48px -16px #000c}
 @media(max-width:1260px){.hero-phone{right:18px;width:168px}}
 @media(max-width:900px){.hero-phone{display:none}}
+
+/* Owners (beta) */
+.beta-tag{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:99px;background:#827be624;color:#6259cf;font-size:10px;line-height:1;font-weight:500;letter-spacing:.01em}
+.dark .beta-tag{background:#827be633;color:#b3adf5}
+.demo-scene-tabs button:has(.beta-tag){display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.demo-scene-tabs .beta-tag{position:relative;top:-.75px}
+.dark .demo-scene-tabs .beta-tag{background:#ffffff24;color:#dcd9ff}
+.demo-scene-tabs button[aria-selected=true] .beta-tag,.dark .demo-scene-tabs button[aria-selected=true] .beta-tag{background:color-mix(in srgb,var(--paper) 18%,transparent);color:inherit}
+.section .owners-label{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:14px;color:var(--ink)}
+.section .owners-label+h2{margin-top:0}
+@media(min-width:701px){
+ .owners-section{grid-template-columns:1fr 1.32fr}
+}
