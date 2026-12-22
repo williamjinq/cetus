@@ -132,7 +132,7 @@
 .beta-tag{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:99px;background:#827be624;color:#6259cf;font-size:10px;line-height:1;font-weight:500;letter-spacing:.01em}
 .dark .beta-tag{background:#827be633;color:#b3adf5}
 .demo-scene-tabs button:has(.beta-tag){display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.demo-scene-tabs .beta-tag{position:relative;top:-.75px}
+.demo-scene-tabs button{line-height:20px}
 .dark .demo-scene-tabs .beta-tag{background:#ffffff24;color:#dcd9ff}
 .demo-scene-tabs button[aria-selected=true] .beta-tag,.dark .demo-scene-tabs button[aria-selected=true] .beta-tag{background:color-mix(in srgb,var(--paper) 18%,transparent);color:inherit}
 .section .owners-label{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:14px;color:var(--ink)}
