@@ -80,6 +80,7 @@ import {
   threadTester,
   useCoordinatorStore,
 } from "@/lib/coordinator";
+import { useOwnersStore } from "@/lib/owners-store";
 
 /** How far back ⇧⌘T reaches for archived chats, and how many it remembers. */
 const REOPEN_ARCHIVED_WINDOW_MS = 10 * 60 * 1000;
@@ -878,7 +879,9 @@ export default function Home() {
     // way in (onSelectChat from Automations or Settings).
     if (
       prev !== view &&
-      (prev === "threads" || (prev === "board" && view === "threads"))
+      (prev === "threads" ||
+        prev === "owners" ||
+        (prev === "board" && view === "threads"))
     ) {
       setDetailId(null);
     }
@@ -889,9 +892,9 @@ export default function Home() {
     setPaletteOpen,
     automationDialogOpen,
     newTaskOpen,
-    // The Threads view docks the detail session instead of a modal, so it
+    // Threads and Owners dock the detail session instead of a modal, so it
     // mustn't trip the keyboard's modal guard.
-    detailId: view === "threads" ? null : detailId,
+    detailId: view === "threads" || view === "owners" ? null : detailId,
     onNewThread,
     openNewTask,
     mode,
@@ -1010,6 +1013,15 @@ export default function Home() {
   const onSelectChat = useCallback(
     (id: string) => {
       markUnread(id, false);
+      const owned = conversationsRef.current.find((x) => x.id === id)?.ownerId;
+      if (owned) {
+        // Owner runs have no row in Chat: open them docked on their owner's
+        // page (notifications, palette, anywhere else).
+        useOwnersStore.getState().select(owned);
+        setView("owners");
+        setDetailId(id);
+        return;
+      }
       const m = modeRef.current;
       if (m === "board") {
         setView("board");

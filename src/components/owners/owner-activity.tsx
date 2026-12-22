@@ -55,16 +55,16 @@ export function OwnerActivity({
                 {relativeTime(r.startedAt)}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2">
                   <Badge>{kindLabel(r.kind)}</Badge>
-                  <span className="truncate text-sm text-foreground">
+                  <span className="min-w-0 truncate text-sm text-foreground">
                     {r.title ?? t("activity.deleted")}
                   </span>
                 </span>
                 {r.report ? (
                   <span
                     className={cn(
-                      "mt-1 line-clamp-2 block text-xs leading-snug",
+                      "mt-1 line-clamp-2 text-xs leading-snug",
                       r.report.progressed ? "text-muted-foreground" : "text-destructive",
                     )}
                   >

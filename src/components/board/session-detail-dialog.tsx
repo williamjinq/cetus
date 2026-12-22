@@ -55,7 +55,8 @@ interface DetailProps {
   /** Dock this thread in the Threads view instead; set when it is a thread. */
   onOpenInThreads?: (id: string) => void;
   /** Take this thread out of Threads and continue it as a chat. */
-  onMoveToChat: (id: string) => void;
+  /** Docked only. Omitted where a session can't become a chat (owner runs). */
+  onMoveToChat?: (id: string) => void;
   /** Whether the parent has finished its lazy history fetch. */
   loading?: boolean;
   modelChoice: ModelChoice;
@@ -453,7 +454,7 @@ export function SessionDetailPanel({
               </Button>
             </>
           )}
-          {docked && (
+          {docked && onMoveToChat && (
             <Button
               type="button"
               size="icon-sm"

@@ -64,7 +64,7 @@ export function OwnerSettings({ owner }: { owner: Owner }) {
   }
 
   return (
-    <div className="grid max-w-2xl gap-5">
+    <div className="grid max-w-2xl grid-cols-1 gap-5">
       <Card asChild className="gap-0 py-0">
         <section>
           <CardContent className="grid gap-4 py-4">

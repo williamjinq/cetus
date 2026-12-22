@@ -252,6 +252,11 @@
   --edge-floating: color-mix(in oklab, var(--ink) calc(10% * var(--k)), transparent);
   --selection: color-mix(in oklab, var(--brand) 32%, transparent);
   --focus-ring: color-mix(in oklab, var(--ring) 55%, transparent);
+  /* Text fields on focus: the border steps toward the brand and a faint halo
+     rings it — the chat composer's treatment, calm enough to sit on while
+     typing. Shared by Input / Textarea / Select and composite fields. */
+  --field-focus-border: color-mix(in oklab, var(--brand) 32%, var(--border));
+  --field-focus-halo: color-mix(in oklab, var(--brand) 10%, transparent);
   --scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
   --scrollbar-thumb-hover: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
 

@@ -48,6 +48,8 @@ export const owners = {
     "meta.runsToday": "Runs today",
     "meta.runtime": "Runtime",
     "meta.home": "Home",
+    "goal.more": "Show more",
+    "goal.less": "Show less",
 
     "onboarding.inProgress":
       "Onboarding: the owner is auditing and will ask you what it needs in the chat.",
@@ -241,6 +243,8 @@ export const owners = {
     "meta.runsToday": "今日运行",
     "meta.runtime": "运行时",
     "meta.home": "家目录",
+    "goal.more": "展开",
+    "goal.less": "收起",
 
     "onboarding.inProgress": "入职中：负责人正在审计现状，会在对话里问你需要的信息。",
     "onboarding.charterReady": "章程已提交，等待你审阅。",

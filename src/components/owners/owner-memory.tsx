@@ -59,7 +59,7 @@ export function OwnerMemory({ owner, version }: { owner: Owner; version: string 
   }
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl
           size="sm"

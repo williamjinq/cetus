@@ -591,7 +591,7 @@ export function renderHome({
       <SessionDetailDialog
         {...detailProps}
         // The Threads view docks the same session beside its feed instead.
-        open={detailId !== null && view !== "threads"}
+        open={detailId !== null && view !== "threads" && view !== "owners"}
         onOpenChange={(o) => {
           if (!o) setDetailId(null);
         }}
@@ -812,7 +812,26 @@ export function renderHome({
               )}
             </header>
             {view === "owners" ? (
-              <OwnersView onOpenConversation={onSelectChat} />
+              // Owner runs live only here (the chat lists hide them), so a
+              // run opens docked in the Owners page, never in Chat.
+              <OwnersView
+                onOpenConversation={onOpenDetail}
+                sessionOpen={detailId !== null}
+                onCloseSession={() => setDetailId(null)}
+                session={
+                  detailId !== null ? (
+                    <SessionDetailPanel
+                      {...detailProps}
+                      onMoveToChat={undefined}
+                      onOpenInThreads={undefined}
+                      active
+                      onClose={() => setDetailId(null)}
+                      runtimeShortcuts={false}
+                      docked
+                    />
+                  ) : null
+                }
+              />
             ) : view === "automations" ? (
               <AutomationsView
                 // Owners' schedules live on the Owners page.

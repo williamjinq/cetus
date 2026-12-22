@@ -31,11 +31,11 @@ export function OwnerInbox({
   const open = items.filter((i) => i.status === "open");
   const done = items.filter((i) => i.status !== "open").slice(0, 20);
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {open.length === 0 ? (
         <EmptyNote>{t("inbox.empty")}</EmptyNote>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {open.map((i) => (
             <OpenItem key={i.id} item={i} onOpenConversation={onOpenConversation} />
           ))}
@@ -47,19 +47,22 @@ export function OwnerInbox({
           <Card asChild className="gap-0 py-0">
             <ul className="divide-y divide-border">
               {done.map((i) => (
-                <li key={i.id} className="flex items-start gap-3 px-4 py-2 text-sm">
-                  <span className="w-24 shrink-0 pt-px text-xs text-muted-foreground">
+                <li key={i.id} className="flex items-start gap-3 px-4 py-2.5 text-sm">
+                  <span className="w-20 shrink-0 pt-px text-xs text-muted-foreground">
                     {t(`inbox.status.${i.status}`)}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-foreground/90">{i.title}</span>
+                    <span className="block truncate text-foreground/90" title={i.title}>{i.title}</span>
                     {i.response && (
-                      <span className="block truncate text-xs text-muted-foreground">
+                      <span
+                        className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted-foreground"
+                        title={i.response}
+                      >
                         “{i.response}”
                       </span>
                     )}
                   </span>
-                  <span className="shrink-0 pt-px text-xs text-muted-foreground">
+                  <span className="shrink-0 whitespace-nowrap pt-px text-xs text-muted-foreground">
                     {i.deliveredAt ? t("inbox.delivered") : t("inbox.pending")}
                   </span>
                 </li>
@@ -137,8 +140,8 @@ function OpenItem({
               {schedules.map((s, idx) => (
                 <li key={idx} className="flex items-center gap-2 px-3 py-1.5 text-xs">
                   <Badge>{kindLabel(s.kind)}</Badge>
-                  <span className="text-foreground">{s.name}</span>
-                  <span className="ml-auto text-muted-foreground">
+                  <span className="min-w-0 truncate text-foreground">{s.name}</span>
+                  <span className="ml-auto shrink-0 text-muted-foreground">
                     {describeSchedule(s.schedule)}
                   </span>
                 </li>

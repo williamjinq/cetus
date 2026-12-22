@@ -93,7 +93,7 @@ export function SlashCommandDialog({
         </div>
 
         <div className="space-y-2 px-5 pt-3 pb-5">
-          <div className="tactile-inset flex h-9 items-center gap-1.5 rounded-md border-input bg-well pl-2.5 transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25 motion-reduce:transition-none">
+          <div className="tactile-inset flex h-9 items-center gap-1.5 rounded-md border-input bg-well pl-2.5 transition-[border-color,box-shadow] focus-within:border-(--field-focus-border) focus-within:ring-2 focus-within:ring-(--field-focus-halo) motion-reduce:transition-none">
             <span className="font-mono text-sm text-muted-foreground/70">/</span>
             <Input
               placeholder={t("slashCmd.editor.namePlaceholder")}

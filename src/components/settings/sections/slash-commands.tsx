@@ -244,7 +244,7 @@ function SlashCommandEditor({
           ? t("slashCmd.editor.editTitle")
           : t("slashCmd.editor.newTitle")}
       </Label>
-      <div className="flex items-center gap-1.5 rounded-md border border-input bg-well pl-2.5 shadow-[inset_0_1px_2px_var(--well-shade)] transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25">
+      <div className="flex items-center gap-1.5 rounded-md border border-input bg-well pl-2.5 shadow-[inset_0_1px_2px_var(--well-shade)] transition-[border-color,box-shadow] focus-within:border-(--field-focus-border) focus-within:ring-2 focus-within:ring-(--field-focus-halo)">
         <span className="font-mono text-sm text-muted-foreground">/</span>
         <Input
           placeholder={t("slashCmd.editor.namePlaceholder")}

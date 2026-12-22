@@ -368,7 +368,7 @@ export function FilesPanel({
         </Button>
       </div>
       <div className="flex items-center gap-1 px-2 py-1.5">
-        <label className="tactile-inset flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border-border bg-well pr-1 pl-2 transition-[border-color,box-shadow] focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25 motion-reduce:transition-none">
+        <label className="tactile-inset flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border-border bg-well pr-1 pl-2 transition-[border-color,box-shadow] focus-within:border-(--field-focus-border) focus-within:ring-2 focus-within:ring-(--field-focus-halo) motion-reduce:transition-none">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             value={query}

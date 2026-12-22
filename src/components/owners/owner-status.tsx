@@ -96,6 +96,19 @@ export function useRunKindLabel() {
   return (kind: OwnerRunKind | string) => t(`run.kind.${kind}`);
 }
 
+/** List-row next run, short enough to leave the name room: "10:00" when it
+ *  is within a day, otherwise the weekday ("Thu") or date ("Jan 4"). The
+ *  row's tooltip carries the full time. */
+export function compactNextRun(ms: number): string {
+  const d = new Date(ms);
+  const diff = ms - Date.now();
+  if (diff < 86_400_000) {
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  if (diff < 6 * 86_400_000) return d.toLocaleDateString([], { weekday: "short" });
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 /** "~/Developer/site" for display. */
 export function shortPath(p: string): string {
   const home = p.match(/^\/Users\/[^/]+/)?.[0];

@@ -277,7 +277,7 @@ export function renderComposer({
         // the elevation shadow instead of replacing it.
         !bashMode &&
           !isDragging &&
-          "focus-within:border-[color-mix(in_oklab,var(--brand)_32%,var(--border))] focus-within:ring-[3px] focus-within:ring-[color-mix(in_oklab,var(--brand)_10%,transparent)]",
+          "focus-within:border-(--field-focus-border) focus-within:ring-2 focus-within:ring-(--field-focus-halo)",
         // Inset (no offset band): an offset ring paints a background-coloured
         // gap that reads as a seam on the glass.
         isDragging && "ring-2 ring-inset ring-primary/60",

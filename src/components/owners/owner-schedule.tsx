@@ -84,7 +84,7 @@ export function OwnerSchedule({
   if (items === null) return null;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <p className="text-xs text-muted-foreground">{t("schedule.explainer")}</p>
       {items.length === 0 && !adding && (
         <EmptyNote>
@@ -102,7 +102,7 @@ export function OwnerSchedule({
                 <div className={cn("min-w-0 flex-1", !a.enabled && "opacity-60")}>
                   <div className="flex items-center gap-2">
                     <Badge>{kindLabel(a.runKind || "work")}</Badge>
-                    <span className="truncate text-sm font-medium text-foreground">{a.name}</span>
+                    <span className="min-w-0 truncate text-sm font-medium text-foreground" title={a.name}>{a.name}</span>
                   </div>
                   {a.prompt && (
                     <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{a.prompt}</p>

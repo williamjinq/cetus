@@ -3,7 +3,7 @@
 // right (overview, activity, inbox, schedule, memory, settings). State comes
 // from the shared owners store, so agent-driven changes land live.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   FolderOpen,
@@ -43,6 +43,7 @@ import { OwnerOverview } from "./owner-overview";
 import { OwnerSchedule } from "./owner-schedule";
 import { OwnerSettings } from "./owner-settings";
 import {
+  compactNextRun,
   ownerDisplayState,
   relativeTime,
   shortPath,
@@ -51,13 +52,22 @@ import {
 } from "./owner-status";
 
 interface Props {
-  /** Open a conversation (an owner run) in the chat. */
+  /** Open a conversation (an owner run); it docks in this page's right pane. */
   onOpenConversation: (id: string) => void;
+  /** The docked run session, shown in place of the owner detail. */
+  session?: React.ReactNode;
+  sessionOpen?: boolean;
+  onCloseSession?: () => void;
 }
 
 type Tab = "overview" | "activity" | "inbox" | "schedule" | "memory" | "settings";
 
-export function OwnersView({ onOpenConversation }: Props) {
+export function OwnersView({
+  onOpenConversation,
+  session,
+  sessionOpen = false,
+  onCloseSession,
+}: Props) {
   useOwnersBootstrap();
   const { t } = useTranslation("owners");
   const owners = useOwnersStore((s) => s.owners);
@@ -75,6 +85,27 @@ export function OwnersView({ onOpenConversation }: Props) {
   }, [owners, selectedId, select]);
 
   const selected = owners.find((o) => o.id === selectedId) ?? null;
+
+  // Esc closes the docked run — unless something layered on top (a menu,
+  // popover, dialog) or a text selection should take it first.
+  useEffect(() => {
+    if (!sessionOpen || !onCloseSession) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (
+        document.querySelector(
+          "[data-radix-popper-content-wrapper], [role=dialog], [role=listbox]",
+        )
+      )
+        return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+      e.preventDefault();
+      onCloseSession();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sessionOpen, onCloseSession]);
 
   const dialog = (
     <NewOwnerDialog
@@ -122,11 +153,17 @@ export function OwnersView({ onOpenConversation }: Props) {
               key={o.id}
               owner={o}
               active={o.id === selectedId}
-              onClick={() => select(o.id)}
+              onClick={() => {
+                select(o.id);
+                if (sessionOpen) onCloseSession?.();
+              }}
             />
           ))}
         </nav>
       </aside>
+      {sessionOpen && session ? (
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">{session}</section>
+      ) : (
       <section className="scrollbar-slim min-w-0 flex-1 overflow-y-auto">
         {selected && (
           <OwnerDetail
@@ -136,6 +173,7 @@ export function OwnersView({ onOpenConversation }: Props) {
           />
         )}
       </section>
+      )}
       {dialog}
     </div>
   );
@@ -164,7 +202,7 @@ function OwnerRow({
     <button
       type="button"
       onClick={onClick}
-      title={status}
+      title={`${owner.name} · ${status}`}
       aria-current={active ? "true" : undefined}
       className={cn(
         "flex h-[30px] w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-(--motion-fast) motion-reduce:transition-none",
@@ -181,8 +219,8 @@ function OwnerRow({
           {owner.openInbox}
         </Badge>
       ) : owner.status !== "paused" && owner.nextRunAt ? (
-        <span aria-hidden className="max-w-[45%] shrink-0 truncate text-2xs font-normal tabular-nums text-muted-foreground">
-          {formatNextRun(owner.nextRunAt)}
+        <span aria-hidden className="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground">
+          {compactNextRun(owner.nextRunAt)}
         </span>
       ) : null}
     </button>
@@ -276,18 +314,16 @@ function OwnerDetail({
   const onboarding = owner.status === "onboarding";
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-8 pb-12 pt-6">
-      <header className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight text-foreground">
+    <div className="mx-auto w-full min-w-0 max-w-4xl px-8 pb-12 pt-5">
+      <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-[1_1_20rem]">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight text-foreground" title={owner.name}>
               {owner.name}
             </h1>
             <StatusPill owner={owner} />
           </div>
-          <p className="mt-1 line-clamp-3 max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
-            {owner.goal}
-          </p>
+          <OwnerGoal goal={owner.goal} />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {!onboarding && (
@@ -359,7 +395,8 @@ function OwnerDetail({
         <Meta label={t("meta.home")}>
           <button
             type="button"
-            className="font-mono hover:text-foreground hover:underline"
+            className="block max-w-[48ch] truncate font-mono hover:text-foreground hover:underline"
+            title={owner.homeDir}
             onClick={() => api.openPath(owner.homeDir)}
           >
             {shortPath(owner.homeDir)}
@@ -404,7 +441,7 @@ function OwnerDetail({
         </Card>
       )}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 flex-col gap-0">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 min-w-0 flex-col gap-0">
         <TabsList variant="line" className="h-auto w-full justify-start gap-4 rounded-none border-b border-border p-0 [&>button]:-mb-px [&>button]:flex-none [&>button]:rounded-none [&>button]:border-0 [&>button]:border-b-2 [&>button]:border-transparent [&>button]:px-0.5 [&>button]:pb-2 [&>button]:pt-1 [&>button[data-state=active]]:border-foreground [&>button[data-state=active]]:text-foreground">
           <TabsTrigger value="overview">{t("tab.overview")}</TabsTrigger>
           <TabsTrigger value="activity">{t("tab.activity")}</TabsTrigger>
@@ -453,11 +490,55 @@ function OwnerDetail({
   );
 }
 
+/** The goal, clamped to three lines with a toggle once it overflows. */
+function OwnerGoal({ goal }: { goal: string }) {
+  const { t } = useTranslation("owners");
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [clamped, setClamped] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      if (!expanded) setClamped(el.scrollHeight > el.clientHeight + 1);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [goal, expanded]);
+
+  if (!goal.trim()) return null;
+  return (
+    <div className="mt-1 max-w-[70ch]">
+      <p
+        ref={ref}
+        className={cn(
+          "whitespace-pre-line text-sm leading-relaxed text-muted-foreground",
+          !expanded && "line-clamp-3",
+        )}
+      >
+        {goal}
+      </p>
+      {(clamped || expanded) && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          {expanded ? t("goal.less") : t("goal.more")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Meta({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <dt>{label}</dt>
-      <dd className="tabular-nums text-foreground/80">{children}</dd>
+    <div className="flex min-w-0 items-center gap-1.5">
+      <dt className="shrink-0">{label}</dt>
+      <dd className="min-w-0 tabular-nums text-foreground/80">{children}</dd>
     </div>
   );
 }

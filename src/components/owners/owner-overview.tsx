@@ -77,7 +77,7 @@ export function OwnerOverview({
   const report = owner.lastReport;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {openInbox > 0 && (
         <Card variant="interactive" size="sm" asChild>
           <button
@@ -145,7 +145,7 @@ export function OwnerOverview({
 
       <section>
         <SectionLabel>{t("message.title")}</SectionLabel>
-        <Card className="gap-0 py-0 focus-within:border-ring/70 focus-within:ring-3 focus-within:ring-ring/25">
+        <Card className="gap-0 py-0 focus-within:border-(--field-focus-border) focus-within:ring-2 focus-within:ring-(--field-focus-halo)">
           <Textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
