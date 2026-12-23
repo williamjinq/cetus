@@ -15,8 +15,8 @@ settings:
     DEVELOPMENT_TEAM: 65N4VF5643
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.1.15"
-    CURRENT_PROJECT_VERSION: "17"
+    MARKETING_VERSION: "0.1.16"
+    CURRENT_PROJECT_VERSION: "18"
 targets:
   Cetus:
     type: application
