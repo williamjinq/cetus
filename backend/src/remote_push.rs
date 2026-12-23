@@ -13,6 +13,12 @@
 //! Phones with the app on screen (`push.presence {foreground: true}`) are
 //! skipped — their live session already shows the card.
 //!
+//! While the user is at this Mac (see [`crate::mac_presence`]) pushes to
+//! phones that opted in (`quietWhenMacActive`, default on) are held for
+//! [`HOLD`]. If the thing is still waiting after that — the approval or
+//! question unanswered, the finished chat still unread — the push goes out
+//! then; otherwise it is dropped. Like a desktop chat client that only rings
+//! the phone when the desktop didn't get your attention.
 //!
 //! Approvals and questions are pushed straight off the `app-event` stream.
 //! "Finished" is not: whether a run is really done (no queued follow-up about
@@ -20,7 +26,9 @@
 //! working) is known only to the UI, which already decides that for the
 //! desktop banner — so the UI calls [`push_finished`] at the same moment.
 
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use base64::Engine;
 use chacha20poly1305::{
@@ -38,6 +46,12 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 /// Keeps the encrypted payload well under APNs' 4 KB limit.
 const BODY_MAX: usize = 240;
 const TITLE_MAX: usize = 80;
+/// How long a push waits while the user is at the Mac.
+const HOLD: Duration = Duration::from_secs(120);
+
+/// Held approval/question pushes still awaiting an answer: `conv \0 requestId`.
+/// Cleared by `cli_control_resolved` / `agent_end`.
+static HELD: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +66,9 @@ pub struct PushRegistration {
     pub approvals: bool,
     #[serde(default = "yes")]
     pub finished: bool,
+    /// Hold pushes while the user is at this Mac.
+    #[serde(default = "yes")]
+    pub quiet_when_mac_active: bool,
 }
 
 fn yes() -> bool {
@@ -78,6 +95,7 @@ impl PushRegistration {
             key,
             approvals: params["approvals"].as_bool().unwrap_or(true),
             finished: params["finished"].as_bool().unwrap_or(true),
+            quiet_when_mac_active: params["quietWhenMacActive"].as_bool().unwrap_or(true),
         })
     }
 }
@@ -107,6 +125,8 @@ struct Notice {
     body: String,
     conversation_id: String,
     request_id: Option<Value>,
+    /// Owner inbox item behind a question push (to see if it was answered).
+    inbox_id: Option<String>,
 }
 
 fn clip(s: &str, max: usize) -> String {
@@ -142,6 +162,7 @@ fn notice(payload: &Value, title: impl Fn(&str) -> String) -> Option<Notice> {
             },
             conversation_id: conv.to_string(),
             request_id: None,
+            inbox_id: item.get("id").and_then(Value::as_str).map(str::to_string),
         });
     }
     if payload.get("type").and_then(Value::as_str) != Some("pi_event") {
@@ -183,6 +204,7 @@ fn notice(payload: &Value, title: impl Fn(&str) -> String) -> Option<Notice> {
                 body,
                 conversation_id: conv.to_string(),
                 request_id: event.get("requestId").cloned(),
+                inbox_id: None,
             })
         }
         _ => None,
@@ -265,6 +287,10 @@ pub fn on_app_event(app: &AppHandle, payload: &Value) {
     // Fast path: most events are token deltas.
     let ty = payload.pointer("/event/type").and_then(Value::as_str);
     let owner_ask = payload.get("type").and_then(Value::as_str) == Some("owner_inbox_added");
+    if matches!(ty, Some("cli_control_resolved" | "agent_end")) {
+        release_held(payload);
+        return;
+    }
     if !owner_ask && ty != Some("cli_control_request") {
         return;
     }
@@ -295,16 +321,67 @@ pub async fn push_finished(
         body,
         conversation_id,
         request_id: None,
+        inbox_id: None,
     };
     send(&app, n);
     Ok(())
 }
 
-/// Encrypt `n` for every phone that wants its kind and hand it to the relay.
-fn send(app: &AppHandle, n: Notice) {
+fn held_key(conv: &str, request_id: &Value) -> String {
+    format!("{conv}\0{request_id}")
+}
+
+/// An approval was answered (anywhere) or the run ended: its held push is moot.
+fn release_held(payload: &Value) {
+    let Some(conv) = payload.get("conversationId").and_then(Value::as_str) else {
+        return;
+    };
+    let mut held = HELD.lock().unwrap();
+    if held.is_empty() {
+        return;
+    }
+    match payload.pointer("/event/requestId") {
+        Some(r)
+            if payload.pointer("/event/type").and_then(Value::as_str)
+                == Some("cli_control_resolved") =>
+        {
+            held.remove(&held_key(conv, r));
+        }
+        _ => {
+            let prefix = format!("{conv}\0");
+            held.retain(|k| !k.starts_with(&prefix));
+        }
+    }
+}
+
+/// After the hold: is this still waiting on the user?
+fn still_waiting(app: &AppHandle, n: &Notice) -> bool {
     let state = app.state::<AppState>();
-    let secure = app.state::<Arc<SecureState>>().inner().clone();
-    let targets: Vec<_> = secure
+    match (&n.kind, &n.request_id, &n.inbox_id) {
+        (Kind::Done, _, _) => state
+            .store
+            .get(&n.conversation_id)
+            .ok()
+            .flatten()
+            .is_some_and(|c| c.unread_at.is_some()),
+        (_, _, Some(item)) => state
+            .store
+            .get_owner_inbox(item)
+            .ok()
+            .flatten()
+            .is_some_and(|i| i.status == "open"),
+        (_, Some(r), _) => HELD
+            .lock()
+            .unwrap()
+            .remove(&held_key(&n.conversation_id, r)),
+        // Nothing to check against: better a late push than none.
+        _ => true,
+    }
+}
+
+/// The phones that want this kind of notice.
+fn targets_for(secure: &SecureState, n: &Notice) -> Vec<(String, PushRegistration)> {
+    secure
         .push_targets()
         .into_iter()
         .filter(|(_, p)| {
@@ -314,10 +391,58 @@ fn send(app: &AppHandle, n: Notice) {
                 p.approvals
             }
         })
-        .collect();
+        .collect()
+}
+
+/// Push `n` now, or — for phones that asked to stay quiet while the user is at
+/// the Mac — after [`HOLD`], and only if it still needs the user.
+fn send(app: &AppHandle, n: Notice) {
+    let secure = app.state::<Arc<SecureState>>().inner().clone();
+    let targets = targets_for(&secure, &n);
     if targets.is_empty() {
         return;
     }
+    let (held, now): (Vec<_>, Vec<_>) = if crate::mac_presence::user_at_mac() {
+        targets
+            .into_iter()
+            .partition(|(_, p)| p.quiet_when_mac_active)
+    } else {
+        (Vec::new(), targets)
+    };
+    if !held.is_empty() {
+        if let (Kind::Approval | Kind::Question, Some(r), None) =
+            (&n.kind, &n.request_id, &n.inbox_id)
+        {
+            HELD.lock().unwrap().insert(held_key(&n.conversation_id, r));
+        }
+        let app = app.clone();
+        let n = n.clone();
+        let devices: HashSet<String> = held.into_iter().map(|(d, _)| d).collect();
+        host::async_runtime::spawn(async move {
+            tokio::time::sleep(HOLD).await;
+            if !still_waiting(&app, &n) {
+                return;
+            }
+            // Re-read registrations: a phone may have unpaired or changed its
+            // preferences during the hold.
+            let secure = app.state::<Arc<SecureState>>().inner().clone();
+            let targets: Vec<_> = targets_for(&secure, &n)
+                .into_iter()
+                .filter(|(d, _)| devices.contains(d))
+                .collect();
+            deliver(&app, n, targets);
+        });
+    }
+    deliver(app, n, now);
+}
+
+/// Encrypt `n` for each target and hand it to the relay.
+fn deliver(app: &AppHandle, n: Notice, targets: Vec<(String, PushRegistration)>) {
+    if targets.is_empty() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let secure = app.state::<Arc<SecureState>>().inner().clone();
     let url = format!(
         "{}/v1/push?sid={}",
         relay_http(&secure.relay_url(&state.store)),
@@ -449,13 +574,41 @@ mod tests {
     fn registration_validates() {
         let ok = json!({"token": "ab".repeat(32), "env": "sandbox", "key": B64.encode([1u8; 32])});
         let reg = PushRegistration::from_params(&ok).unwrap();
-        assert!(reg.approvals && reg.finished);
+        assert!(reg.approvals && reg.finished && reg.quiet_when_mac_active);
+        let mut off = ok.clone();
+        off["quietWhenMacActive"] = json!(false);
+        assert!(
+            !PushRegistration::from_params(&off)
+                .unwrap()
+                .quiet_when_mac_active
+        );
         let mut bad = ok.clone();
         bad["env"] = json!("dev");
         assert!(PushRegistration::from_params(&bad).is_err());
         let mut bad = ok;
         bad["key"] = json!("short");
         assert!(PushRegistration::from_params(&bad).is_err());
+    }
+
+    #[test]
+    fn held_approvals_release_on_answer_or_run_end() {
+        let k1 = held_key("hc", &json!("r1"));
+        let k2 = held_key("hc", &json!(2));
+        HELD.lock().unwrap().extend([k1.clone(), k2.clone()]);
+        release_held(&event(
+            "hc",
+            json!({"type": "cli_control_resolved", "requestId": "r1"}),
+        ));
+        assert!(!HELD.lock().unwrap().contains(&k1));
+        assert!(HELD.lock().unwrap().contains(&k2));
+        release_held(&event("hc", json!({"type": "agent_end"})));
+        assert!(!HELD.lock().unwrap().contains(&k2));
+    }
+
+    #[test]
+    #[ignore = "reads this machine's live input state"]
+    fn print_presence() {
+        println!("user_at_mac = {}", crate::mac_presence::user_at_mac());
     }
 
     #[test]

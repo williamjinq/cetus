@@ -607,6 +607,11 @@ export function CliTuningMenu({
             <DropdownMenuLabel className="text-2xs font-medium text-muted-foreground">
               Model
             </DropdownMenuLabel>
+            {models.length === 0 && (
+              <DropdownMenuItem disabled className="text-xs">
+                {defaults ? "Couldn't load models. Reopen to retry." : "Loading models…"}
+              </DropdownMenuItem>
+            )}
             {models.map((m) => (
               <DropdownMenuItem
                 key={m.id}

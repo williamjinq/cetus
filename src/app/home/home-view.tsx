@@ -815,6 +815,7 @@ export function renderHome({
               // Owner runs live only here (the chat lists hide them), so a
               // run opens docked in the Owners page, never in Chat.
               <OwnersView
+                conversations={conversations}
                 onOpenConversation={onOpenDetail}
                 sessionOpen={detailId !== null}
                 onCloseSession={() => setDetailId(null)}

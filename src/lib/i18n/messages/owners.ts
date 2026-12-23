@@ -54,6 +54,8 @@ export const owners = {
     "onboarding.inProgress":
       "Onboarding: the owner is auditing and will ask you what it needs in the chat.",
     "onboarding.charterReady": "The charter is ready for your review.",
+    "onboarding.asking": "The owner has a question and is waiting for your answer.",
+    "onboarding.answer": "Answer",
     "onboarding.review": "Review charter",
     "onboarding.continue": "Open onboarding chat",
     "onboarding.start": "Start onboarding",
@@ -68,7 +70,7 @@ export const owners = {
     "tab.memory": "Memory",
     "tab.settings": "Settings",
 
-    "overview.waiting": "{count} open request(s) waiting on you",
+    "overview.viewAll": "View all {count}",
     "overview.latestReport": "Latest report",
     "overview.progressed": "Made progress",
     "overview.noProgress": "No progress",
@@ -103,6 +105,7 @@ export const owners = {
     "run.kind.inbox": "Inbox",
 
     "inbox.empty": "Nothing waiting on you.",
+    "inbox.live": "Needs your reply",
     "inbox.resolved": "Resolved",
     "inbox.status.approved": "Approved",
     "inbox.status.rejected": "Rejected",
@@ -248,6 +251,8 @@ export const owners = {
 
     "onboarding.inProgress": "入职中：负责人正在审计现状，会在对话里问你需要的信息。",
     "onboarding.charterReady": "章程已提交，等待你审阅。",
+    "onboarding.asking": "负责人有问题要问你，正在等你回答。",
+    "onboarding.answer": "去回答",
     "onboarding.review": "审阅章程",
     "onboarding.continue": "打开入职对话",
     "onboarding.start": "开始入职",
@@ -261,7 +266,7 @@ export const owners = {
     "tab.memory": "记忆",
     "tab.settings": "设置",
 
-    "overview.waiting": "有 {count} 个请求等你处理",
+    "overview.viewAll": "查看全部 {count} 条",
     "overview.latestReport": "最新汇报",
     "overview.progressed": "有进展",
     "overview.noProgress": "无进展",
@@ -294,6 +299,7 @@ export const owners = {
     "run.kind.inbox": "收件箱",
 
     "inbox.empty": "没有等你处理的事。",
+    "inbox.live": "等你回应",
     "inbox.resolved": "已处理",
     "inbox.status.approved": "已批准",
     "inbox.status.rejected": "已拒绝",

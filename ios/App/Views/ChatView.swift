@@ -738,10 +738,10 @@ struct MarkdownText: View {
             } else if let m = line.firstMatch(of: /^(\s*)[-*+]\s+/) {
                 line.replaceSubrange(m.range, with: "\(m.1)•  ")
             }
-            var piece = (try? AttributedString(
-                markdown: line,
+            var piece = InlineMarkdown.attributed(
+                line,
                 options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-            )) ?? AttributedString(line)
+            )
             for run in piece.runs where run.inlinePresentationIntent?.contains(.code) == true {
                 piece[run.range].font = .system(size: 14, design: .monospaced)
                 piece[run.range].backgroundColor = Theme.surface
@@ -766,7 +766,7 @@ private struct TableBox: View {
     private static let maxColumn: CGFloat = 240
 
     private static func cellText(_ cell: String) -> AttributedString {
-        (try? AttributedString(markdown: cell)) ?? AttributedString(cell)
+        InlineMarkdown.attributed(cell)
     }
 
     /// Each column gets an explicit width (its widest single-line cell,

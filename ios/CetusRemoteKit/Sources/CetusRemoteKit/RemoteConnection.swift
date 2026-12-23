@@ -114,7 +114,9 @@ public actor RemoteConnection {
             urls.append(u)
         }
         if let d = direct, let u = URL(string: d) { urls.append(u) }
-        var last: Error = RemoteError.timeout
+        // Report the relay's failure: the direct URL is a fallback that fails
+        // with a misleading TLS or DNS error on a phone outside the tailnet.
+        var first: Error?
         for url in urls {
             do {
                 try await open(url: url, publicKey: pk)
@@ -122,10 +124,10 @@ public actor RemoteConnection {
             } catch let e as RemoteError where e == .handshakeFailed {
                 throw e
             } catch {
-                last = error
+                first = first ?? error
             }
         }
-        throw last
+        throw first ?? RemoteError.timeout
     }
 
     private func open(url: URL, publicKey: Data) async throws {

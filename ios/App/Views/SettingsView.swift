@@ -77,11 +77,12 @@ private struct NotificationSettingsSection: View {
             } else {
                 Toggle("Approvals & questions", isOn: $push.approvals)
                 Toggle("Finished tasks", isOn: $push.finished)
+                Toggle("Quiet While I'm at My Mac", isOn: $push.quietWhenMacActive)
             }
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Your Mac notifies this iPhone when an agent is waiting on you or a run finishes, unless Cetus is open here. Notification text is encrypted on your Mac; only this iPhone can read it.")
+            Text("Your Mac notifies this iPhone when an agent is waiting on you or a run finishes, unless Cetus is open here. While you're using your Mac, it waits two minutes and only notifies this iPhone if you haven't handled it there. Notification text is encrypted on your Mac; only this iPhone can read it.")
         }
         .task { await push.refreshAuthorization() }
     }

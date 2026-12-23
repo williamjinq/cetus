@@ -28,7 +28,12 @@ import {
   Settings as SettingsIcon,
   Target,
 } from "lucide-react";
-import { useOpenOwnerInboxCount, useOwnersBootstrap } from "@/lib/owners-store";
+import { useOwnerAsks } from "@/lib/owner-asks";
+import {
+  useOpenOwnerInboxCount,
+  useOwnersBootstrap,
+  useOwnersStore,
+} from "@/lib/owners-store";
 import { BetaBadge } from "@/components/owners/beta-badge";
 import {
   Sidebar,
@@ -176,13 +181,21 @@ export const AppSidebar = memo(function AppSidebar({
   // the page being shown, so no row reads as selected.
   const onAutomations = view === "automations" || view === "owners";
   useOwnersBootstrap();
-  const ownerInbox = useOpenOwnerInboxCount();
+  // Filed inbox items plus runs blocked mid-turn on a question or permission.
+  const openOwnerInbox = useOpenOwnerInboxCount();
+  const owners = useOwnersStore((s) => s.owners);
+  const ownerAsks = useOwnerAsks(conversations);
+  const ownerInbox = owners.reduce(
+    (n, o) => n + ownerAsks(o.id).length,
+    openOwnerInbox,
+  );
   const shortcutLabels = useMemo(
     () => ({
       newChat: shortcutDisplay(shortcuts.newChat),
       archiveChat: shortcutDisplay(shortcuts.archiveChat),
       toggleSidebar: shortcutDisplay(shortcuts.toggleSidebar),
       openAutomations: shortcutDisplay(shortcuts.openAutomations),
+      openOwners: shortcutDisplay(shortcuts.openOwners),
     }),
     [shortcuts],
   );
@@ -469,7 +482,8 @@ export const AppSidebar = memo(function AppSidebar({
           </SidebarMenuItem>
           <SidebarMenuItem>
             {/* Owners: long-running agents that own a goal. The count is
-                requests from owners waiting on the user. */}
+                requests from owners waiting on the user; it takes the shortcut
+                hint's place, as the row has no room for both. */}
             <SidebarMenuButton
               tooltip={t("nav.owners")}
               isActive={view === "owners"}
@@ -479,10 +493,14 @@ export const AppSidebar = memo(function AppSidebar({
               <Target />
               <span>{t("nav.owners")}</span>
               <BetaBadge />
-              {ownerInbox > 0 && (
+              {ownerInbox > 0 ? (
                 <span className="ml-auto rounded-full bg-amber-500/15 px-1.5 text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
                   {ownerInbox}
                 </span>
+              ) : (
+                <Kbd className="ml-auto border-transparent">
+                  {shortcutLabels.openOwners}
+                </Kbd>
               )}
             </SidebarMenuButton>
           </SidebarMenuItem>

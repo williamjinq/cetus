@@ -32,11 +32,7 @@ import { DiagramBlock, MarkdownStreamingContext, detectDiagramLanguage } from ".
 import { artifactsFromDetails, formatBytes } from "@/lib/artifact";
 import { findMentionSpans } from "@/lib/mentions";
 import { formatTimeHM, formatFullDateTime } from "@/lib/format";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ImageLightbox } from "@/components/chat/image-lightbox";
 import { cn } from "@/lib/utils";
 import { HLJS_THEME_CLASS } from "@/lib/highlight";
 import { useTranslation } from "@/lib/i18n";
@@ -516,7 +512,7 @@ function ImageBlock({ dataUrl, name }: { dataUrl: string; name?: string }) {
   const [open, setOpen] = useState(false);
   const label = name ?? t("bubble.attachment");
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <>
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -529,18 +525,13 @@ function ImageBlock({ dataUrl, name }: { dataUrl: string; name?: string }) {
           className="max-h-72 object-contain"
         />
       </button>
-      <DialogContent
-        className="grid max-h-[90vh] max-w-[90vw] place-items-center border-none bg-transparent p-0 ring-0 sm:max-w-[90vw]"
-        showCloseButton={false}
-      >
-        <DialogTitle className="sr-only">{label}</DialogTitle>
-        <img
-          src={dataUrl}
-          alt={label}
-          className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain shadow-xl"
-        />
-      </DialogContent>
-    </Dialog>
+      <ImageLightbox
+        src={dataUrl}
+        label={label}
+        open={open}
+        onClose={() => setOpen(false)}
+      />
+    </>
   );
 }
 

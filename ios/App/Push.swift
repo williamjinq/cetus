@@ -28,6 +28,11 @@ final class PushCenter {
     var finished: Bool = UserDefaults.standard.object(forKey: "push.finished") as? Bool ?? true {
         didSet { UserDefaults.standard.set(finished, forKey: "push.finished"); changed() }
     }
+    /// The Mac holds pushes for two minutes while you're using it, and sends
+    /// them only if you didn't deal with them there.
+    var quietWhenMacActive: Bool = UserDefaults.standard.object(forKey: "push.quietWhenMacActive") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(quietWhenMacActive, forKey: "push.quietWhenMacActive"); changed() }
+    }
 
     /// Called when the token or a preference changes, so the connected Mac
     /// gets the new registration.
@@ -110,6 +115,7 @@ final class PushCenter {
             "key": .string(PushKeys.keyCreating(for: sid).base64EncodedString()),
             "approvals": .bool(approvals),
             "finished": .bool(finished),
+            "quietWhenMacActive": .bool(quietWhenMacActive),
         ]
     }
 

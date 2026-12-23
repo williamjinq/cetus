@@ -11,6 +11,7 @@ export type ShortcutId =
   | "reopenArchivedChat"
   | "openSettings"
   | "openAutomations"
+  | "openOwners"
   | "previousThread"
   | "nextThread"
   | "switchPreviousView"
@@ -151,6 +152,12 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     label: "Open automations",
     description: "Open the Automations page, or go back to where you were",
     defaultAccelerator: "Shift+Cmd+A",
+  },
+  {
+    id: "openOwners",
+    label: "Open owners",
+    description: "Open the Owners page, or go back to where you were",
+    defaultAccelerator: "Shift+Cmd+O",
   },
   {
     id: "previousThread",

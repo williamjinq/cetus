@@ -110,14 +110,20 @@ case "$TARGET" in
     APP="${TARGET%/}"
     MAIN_BIN_DIR="$APP/Contents/MacOS"
     # Every Mach-O file under the bundle, EXCLUDING the main binary in
-    # Contents/MacOS/ (sealed when we sign the .app itself below). Found by
-    # magic number (one `file` per file took minutes over ~10k files), and
-    # signed in parallel: they're all plain files, so order doesn't matter —
-    # only the bundle seals below have to come after their contents. Each
+    # Contents/MacOS/ (sealed when we sign the .app itself below) and those of
+    # the nested frameworks and helper apps, for the same reason: codesign
+    # treats a bundle's main binary as the whole bundle, so signing one here
+    # seals files other workers are still rewriting ("No such file or
+    # directory"). Found by magic number (one `file` per file took minutes over
+    # ~10k files), and signed in parallel: what's left are plain files, so order
+    # doesn't matter — only the seals below come after their contents. Each
     # --timestamp signature waits on Apple's timestamp server.
     export APPLE_SIGNING_IDENTITY HARDEN PI_ENTITLEMENTS APP
     find "$APP" -type f ! -path "$MAIN_BIN_DIR/*" -print0 |
-      perl -0ne 'chomp; open(my $h, "<", $_) or next; read($h, my $m, 8) == 8 or next;
+      perl -0ne 'chomp;
+        next if m{/Contents/Frameworks/(?:.*/)?([^/]+)\.framework/(?:Versions/[^/]+/)?\1$}
+          || m{/Contents/Frameworks/(?:.*/)?([^/]+)\.app/Contents/MacOS/\1$};
+        open(my $h, "<", $_) or next; read($h, my $m, 8) == 8 or next;
         my ($magic, $n) = unpack("a4 N", $m);
         print "$_\0" if $magic =~ /^(\xcf\xfa\xed\xfe|\xce\xfa\xed\xfe|\xfe\xed\xfa\xcf|\xfe\xed\xfa\xce)$/
           || ($magic eq "\xca\xfe\xba\xbe" && $n > 0 && $n < 20);' |

@@ -280,7 +280,7 @@ export function CommandPalette({
       { id: "board", label: t("action.switchBoard.label"), keywords: t("action.switchBoard.keywords"), icon: LayoutGrid, run: () => onViewChange("board") },
       { id: "threads", label: t("action.switchThreads.label"), keywords: t("action.switchThreads.keywords"), icon: MessagesSquare, run: () => onViewChange("threads") },
       { id: "automations", label: t("action.switchAutomations.label"), keywords: t("action.switchAutomations.keywords"), shortcut: shortcuts.openAutomations, icon: Clock, run: () => onViewChange("automations") },
-      { id: "owners", label: t("action.switchOwners.label"), keywords: t("action.switchOwners.keywords"), shortcut: "", icon: Target, run: () => onViewChange("owners") },
+      { id: "owners", label: t("action.switchOwners.label"), keywords: t("action.switchOwners.keywords"), shortcut: shortcuts.openOwners, icon: Target, run: () => onViewChange("owners") },
       { id: "settings", label: t("action.openSettings.label"), keywords: t("action.openSettings.keywords"), shortcut: shortcuts.openSettings, icon: Settings, run: onOpenSettings },
       { id: "screen-history", label: t("action.screenHistory.label"), keywords: t("action.screenHistory.keywords"), shortcut: "", icon: Monitor, run: () => onOpenScreenHistory() },
     ],

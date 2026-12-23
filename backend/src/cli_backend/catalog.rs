@@ -86,7 +86,8 @@ pub async fn get_cli_defaults(backend: String) -> Result<CliDefaults, String> {
 
 /// Read independent model and thinking options, including each model's levels.
 async fn probe_acp_defaults(opencode: bool) -> Option<CliDefaults> {
-    let result = tokio::time::timeout(Duration::from_secs(30), async {
+    let name = if opencode { "OpenCode" } else { "Antigravity" };
+    let result = match tokio::time::timeout(Duration::from_secs(30), async {
         if opencode {
             cetus_bridge::cli_agent::probe_opencode_catalog().await
         } else {
@@ -94,8 +95,17 @@ async fn probe_acp_defaults(opencode: bool) -> Option<CliDefaults> {
         }
     })
     .await
-    .ok()?
-    .ok()?;
+    {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => {
+            tracing::warn!("{name} model catalog probe failed: {error:#}");
+            return None;
+        }
+        Err(_) => {
+            tracing::warn!("{name} model catalog probe timed out");
+            return None;
+        }
+    };
     acp_defaults(&result, if opencode { "effort" } else { "thought_level" })
 }
 

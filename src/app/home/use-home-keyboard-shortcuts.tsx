@@ -432,6 +432,9 @@ export function useHomeKeyboardShortcuts({
       } else if (shortcut("openAutomations")) {
         e.preventDefault();
         setView((v) => (v === "automations" ? mode : "automations"));
+      } else if (shortcut("openOwners")) {
+        e.preventDefault();
+        setView((v) => (v === "owners" ? mode : "owners"));
       } else if (
         (view === "chat" || view === "threads") &&
         runtimeForShortcut(e, keyboardShortcuts, runtimeSlotsRef.current) !==

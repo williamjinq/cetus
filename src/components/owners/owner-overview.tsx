@@ -1,26 +1,34 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CornerDownLeft, Inbox } from "lucide-react";
+import { CornerDownLeft } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
-import type { Owner, OwnerMetricPoint } from "@/lib/types";
+import type { Conversation, Owner, OwnerInboxItem, OwnerMetricPoint } from "@/lib/types";
 import { MetricChart } from "./metric-chart";
+import { WaitingList } from "./owner-inbox";
 import { EmptyNote, relativeTime, SectionLabel } from "./owner-status";
+
+/** Requests shown in full before "View all"; more would bury the report. */
+const WAITING_LIMIT = 3;
 
 export function OwnerOverview({
   owner,
   version,
-  openInbox,
+  open,
+  asks,
   onShowInbox,
   onOpenConversation,
 }: {
   owner: Owner;
   version: string;
-  openInbox: number;
+  /** Open inbox items. */
+  open: OwnerInboxItem[];
+  /** Runs blocked mid-turn on a question or permission. */
+  asks: Conversation[];
   onShowInbox: () => void;
   onOpenConversation: (id: string) => void;
 }) {
@@ -78,20 +86,18 @@ export function OwnerOverview({
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      {openInbox > 0 && (
-        <Card variant="interactive" size="sm" asChild>
-          <button
-            type="button"
-            onClick={onShowInbox}
-            className="flex-row items-center gap-3 border-warning/35 bg-warning/5 px-4"
-          >
-            <Inbox className="size-4 shrink-0 text-warning" />
-            <span className="flex-1 text-sm text-foreground">
-              {t("overview.waiting", { count: openInbox })}
-            </span>
-            <ArrowRight className="size-4 text-muted-foreground" />
-          </button>
-        </Card>
+      {open.length + asks.length > 0 && (
+        <section>
+          <SectionLabel>{t("state.waiting")}</SectionLabel>
+          <WaitingList
+            open={open}
+            asks={asks}
+            limit={WAITING_LIMIT}
+            compact
+            onShowAll={onShowInbox}
+            onOpenConversation={onOpenConversation}
+          />
+        </section>
       )}
 
       <section>

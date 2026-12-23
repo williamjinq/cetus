@@ -33,7 +33,8 @@ import { formatNextRun } from "@/lib/automation";
 import { useTranslation } from "@/lib/i18n";
 import { useOwnersBootstrap, useOwnersStore } from "@/lib/owners-store";
 import { cn } from "@/lib/utils";
-import type { Owner } from "@/lib/types";
+import { useOwnerAsks } from "@/lib/owner-asks";
+import type { Conversation, Owner } from "@/lib/types";
 import { BetaBadge } from "./beta-badge";
 import { NewOwnerDialog } from "./new-owner-dialog";
 import { OwnerActivity } from "./owner-activity";
@@ -52,6 +53,8 @@ import {
 } from "./owner-status";
 
 interface Props {
+  /** Every loaded conversation; owner runs blocked on the user come from it. */
+  conversations: Conversation[];
   /** Open a conversation (an owner run); it docks in this page's right pane. */
   onOpenConversation: (id: string) => void;
   /** The docked run session, shown in place of the owner detail. */
@@ -63,6 +66,7 @@ interface Props {
 type Tab = "overview" | "activity" | "inbox" | "schedule" | "memory" | "settings";
 
 export function OwnersView({
+  conversations,
   onOpenConversation,
   session,
   sessionOpen = false,
@@ -75,6 +79,7 @@ export function OwnersView({
   const selectedId = useOwnersStore((s) => s.selectedId);
   const select = useOwnersStore((s) => s.select);
   const [newOpen, setNewOpen] = useState(false);
+  const asksOf = useOwnerAsks(conversations);
 
   // Keep a valid selection: fall back to the first owner.
   useEffect(() => {
@@ -152,6 +157,7 @@ export function OwnersView({
             <OwnerRow
               key={o.id}
               owner={o}
+              liveAsks={asksOf(o.id).length}
               active={o.id === selectedId}
               onClick={() => {
                 select(o.id);
@@ -169,6 +175,7 @@ export function OwnersView({
           <OwnerDetail
             key={selected.id}
             owner={selected}
+            asks={asksOf(selected.id)}
             onOpenConversation={onOpenConversation}
           />
         )}
@@ -181,18 +188,21 @@ export function OwnersView({
 
 function OwnerRow({
   owner,
+  liveAsks,
   active,
   onClick,
 }: {
   owner: Owner;
+  liveAsks: number;
   active: boolean;
   onClick: () => void;
 }) {
   const { t } = useTranslation("owners");
-  const state = ownerDisplayState(owner);
+  const state = ownerDisplayState(owner, liveAsks);
+  const waiting = owner.openInbox + liveAsks;
   const status =
-    owner.openInbox > 0
-      ? t("row.waiting", { count: owner.openInbox })
+    waiting > 0
+      ? t("row.waiting", { count: waiting })
       : owner.status === "paused"
         ? t("state.paused")
         : owner.nextRunAt
@@ -214,9 +224,9 @@ function OwnerRow({
       <StatusDot state={state} />
       <span className="min-w-0 flex-1 truncate">{owner.name}</span>
       <span className="sr-only">{status}</span>
-      {owner.openInbox > 0 ? (
+      {waiting > 0 ? (
         <Badge variant="warning" aria-hidden className="h-4 min-w-4 px-1">
-          {owner.openInbox}
+          {waiting}
         </Badge>
       ) : owner.status !== "paused" && owner.nextRunAt ? (
         <span aria-hidden className="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground">
@@ -263,9 +273,12 @@ function OwnersIntro({ onNew }: { onNew: () => void }) {
 
 function OwnerDetail({
   owner,
+  asks,
   onOpenConversation,
 }: {
   owner: Owner;
+  /** Runs blocked mid-turn on a question or permission. */
+  asks: Conversation[];
   onOpenConversation: (id: string) => void;
 }) {
   const { t } = useTranslation("owners");
@@ -274,7 +287,10 @@ function OwnerDetail({
     () => inbox.filter((i) => i.ownerId === owner.id),
     [inbox, owner.id],
   );
-  const [tab, setTab] = useState<Tab>(owner.openInbox > 0 ? "inbox" : "overview");
+  // Always the Overview: it leads with whatever is waiting on the user, next to
+  // the report and metrics needed to decide.
+  const [tab, setTab] = useState<Tab>("overview");
+  const waiting = owner.openInbox + asks.length;
   const [busy, setBusy] = useState(false);
   const backend = BACKENDS.find((b) => b.id === owner.backend);
   // Bumps whenever the owner changes in a way that may change its runs,
@@ -321,7 +337,7 @@ function OwnerDetail({
             <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight text-foreground" title={owner.name}>
               {owner.name}
             </h1>
-            <StatusPill owner={owner} />
+            <StatusPill owner={owner} liveAsks={asks.length} />
           </div>
           <OwnerGoal goal={owner.goal} />
         </div>
@@ -404,18 +420,23 @@ function OwnerDetail({
         </Meta>
       </dl>
 
-      {onboarding && (
+      {/* The Overview and Inbox already show the request itself. */}
+      {onboarding && !(waiting > 0 && (tab === "overview" || tab === "inbox")) && (
         <Card
           size="sm"
           className="mt-4 flex-row items-center gap-3 border-info/35 bg-info/5 px-4"
         >
           <MessagesSquare className="size-4 shrink-0 text-info" />
           <p className="min-w-0 flex-1 text-sm text-foreground">
-            {owner.openInbox > 0 ? t("onboarding.charterReady") : t("onboarding.inProgress")}
+            {asks.length > 0
+              ? t("onboarding.asking")
+              : owner.openInbox > 0
+                ? t("onboarding.charterReady")
+                : t("onboarding.inProgress")}
           </p>
-          {owner.openInbox > 0 ? (
-            <Button size="sm" onClick={() => setTab("inbox")}>
-              {t("onboarding.review")}
+          {waiting > 0 ? (
+            <Button size="sm" onClick={() => setTab("overview")}>
+              {asks.length > 0 ? t("onboarding.answer") : t("onboarding.review")}
             </Button>
           ) : owner.lastConversationId ? (
             <Button
@@ -447,9 +468,9 @@ function OwnerDetail({
           <TabsTrigger value="activity">{t("tab.activity")}</TabsTrigger>
           <TabsTrigger value="inbox">
             {t("tab.inbox")}
-            {owner.openInbox > 0 && (
+            {waiting > 0 && (
               <Badge variant="warning" className="ml-1 h-4 min-w-4 px-1">
-                {owner.openInbox}
+                {waiting}
               </Badge>
             )}
           </TabsTrigger>
@@ -461,7 +482,8 @@ function OwnerDetail({
           <OwnerOverview
             owner={owner}
             version={version}
-            openInbox={myInbox.filter((i) => i.status === "open").length}
+            open={myInbox.filter((i) => i.status === "open")}
+            asks={asks}
             onShowInbox={() => setTab("inbox")}
             onOpenConversation={onOpenConversation}
           />
@@ -474,7 +496,7 @@ function OwnerDetail({
           />
         </TabsContent>
         <TabsContent value="inbox" className="pt-5">
-          <OwnerInbox items={myInbox} onOpenConversation={onOpenConversation} />
+          <OwnerInbox items={myInbox} asks={asks} onOpenConversation={onOpenConversation} />
         </TabsContent>
         <TabsContent value="schedule" className="pt-5">
           <OwnerSchedule owner={owner} version={version} onOpenConversation={onOpenConversation} />

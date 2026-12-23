@@ -731,6 +731,24 @@ const RELAY_OPEN: u8 = 1;
 const RELAY_DATA: u8 = 2;
 const RELAY_CLOSE: u8 = 3;
 const CID_LEN: usize = 16;
+/// A proxy or a network change can leave a socket open that never answers.
+/// Bound the dial, and the silence between the relay's pongs, so the loop
+/// always gets to reconnect.
+const RELAY_CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+const RELAY_PING_EVERY: Duration = Duration::from_secs(25);
+const RELAY_SILENCE_LIMIT: Duration = Duration::from_secs(70);
+const RELAY_SEND_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Awaits one relay step, giving up after `limit` so it can't stall the loop.
+async fn bounded<T, E: std::fmt::Display>(
+    limit: Duration,
+    step: impl std::future::Future<Output = Result<T, E>>,
+) -> Result<T, String> {
+    match tokio::time::timeout(limit, step).await {
+        Ok(r) => r.map_err(|e| e.to_string()),
+        Err(_) => Err("timed out".into()),
+    }
+}
 
 /// Holds this Mac's room on the relay open, reconnecting with backoff, and
 /// runs one [`Session`] per phone the relay announces.
@@ -751,7 +769,12 @@ pub async fn run_relay(app: AppHandle, web: crate::remote::WebState) {
             connected: false,
             error: None,
         };
-        match tokio_tungstenite::connect_async(full.as_str()).await {
+        let dial = bounded(
+            RELAY_CONNECT_TIMEOUT,
+            tokio_tungstenite::connect_async(full.as_str()),
+        )
+        .await;
+        match dial {
             Ok((ws, _)) => {
                 tracing::info!("remote: relay connected ({url})");
                 secure.relay.lock().unwrap().connected = true;
@@ -769,7 +792,7 @@ pub async fn run_relay(app: AppHandle, web: crate::remote::WebState) {
                 *secure.relay.lock().unwrap() = RelayStatus {
                     url,
                     connected: false,
-                    error: Some(e.to_string()),
+                    error: Some(e),
                 };
             }
         }
@@ -789,10 +812,12 @@ async fn relay_loop(
     let (mut sink, mut stream) = ws.split();
     let (out_tx, mut out_rx) = mpsc::channel::<Vec<u8>>(256);
     let mut sessions: HashMap<[u8; CID_LEN], mpsc::Sender<Vec<u8>>> = HashMap::new();
-    let mut ping = tokio::time::interval(Duration::from_secs(25));
+    let mut ping = tokio::time::interval(RELAY_PING_EVERY);
+    let mut last_heard = Instant::now();
     loop {
         tokio::select! {
             msg = stream.next() => {
+                last_heard = Instant::now();
                 let bytes = match msg {
                     Some(Ok(Message::Binary(b))) => b,
                     Some(Ok(Message::Close(f))) => return format!("closed {:?}", f.map(|f| f.code)),
@@ -827,7 +852,10 @@ async fn relay_loop(
                     }
                     RELAY_DATA => {
                         if let Some(tx) = sessions.get(&cid) {
-                            if tx.send(bytes[1 + CID_LEN..].to_vec()).await.is_err() {
+                            // A session that stops reading loses its phone, not
+                            // the whole relay link.
+                            let data = bytes[1 + CID_LEN..].to_vec();
+                            if bounded(RELAY_SEND_TIMEOUT, tx.send(data)).await.is_err() {
                                 sessions.remove(&cid);
                             }
                         }
@@ -837,13 +865,16 @@ async fn relay_loop(
                 }
             }
             Some(frame) = out_rx.recv() => {
-                if let Err(e) = sink.send(Message::Binary(frame)).await {
-                    return e.to_string();
+                if let Err(e) = bounded(RELAY_SEND_TIMEOUT, sink.send(Message::Binary(frame))).await {
+                    return e;
                 }
             }
             _ = ping.tick() => {
-                if let Err(e) = sink.send(Message::Ping(Vec::new())).await {
-                    return e.to_string();
+                if last_heard.elapsed() > RELAY_SILENCE_LIMIT {
+                    return "relay stopped answering".into();
+                }
+                if let Err(e) = bounded(RELAY_SEND_TIMEOUT, sink.send(Message::Ping(Vec::new()))).await {
+                    return e;
                 }
             }
         }
@@ -853,6 +884,29 @@ async fn relay_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A relay (or proxy) that accepts the socket and then says nothing must
+    /// fail the dial, so `run_relay` gets to retry.
+    #[tokio::test]
+    async fn silent_relay_fails_the_dial() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v1/server", silent.local_addr().unwrap());
+        let accept = tokio::spawn(async move {
+            let _held = silent.accept().await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        let dial = tokio::time::timeout(
+            Duration::from_secs(5),
+            bounded(
+                Duration::from_millis(300),
+                tokio_tungstenite::connect_async(url.as_str()),
+            ),
+        )
+        .await
+        .expect("dial hung");
+        assert_eq!(dial.err().as_deref(), Some("timed out"));
+        accept.abort();
+    }
 
     #[test]
     fn public_key_matches_generated() {

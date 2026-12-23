@@ -16,7 +16,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { formatBytes } from "@/lib/artifact";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ImageLightbox } from "@/components/chat/image-lightbox";
 import { ModelPicker } from "@/components/chat/model-picker";
 import {
   BackendPicker,
@@ -443,26 +443,12 @@ export function renderComposer({
         </div>
       )}
 
-      <Dialog
+      <ImageLightbox
+        src={previewImage?.previewUrl}
+        label={previewImage?.name ?? t("bubble.attachment")}
         open={previewImage !== null}
-        onOpenChange={(open) => !open && setPreviewImage(null)}
-      >
-        <DialogContent
-          className="grid max-h-[90vh] max-w-[90vw] place-items-center border-none bg-transparent p-0 ring-0 sm:max-w-[90vw]"
-          showCloseButton={false}
-        >
-          <DialogTitle className="sr-only">
-            {previewImage?.name ?? t("bubble.attachment")}
-          </DialogTitle>
-          {previewImage && (
-            <img
-              src={previewImage.previewUrl}
-              alt={previewImage.name}
-              className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain shadow-xl"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+        onClose={() => setPreviewImage(null)}
+      />
 
       {bashMode && (
         <div className="flex items-center gap-1.5 px-2.5 pt-1.5 text-xs font-medium text-primary">

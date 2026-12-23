@@ -61,4 +61,32 @@ describe("CLI defaults cache", () => {
     s.answer = async () => reply("new");
     expect(await s.cache.refresh("codex")).toEqual(reply("new"));
   });
+
+  test("an empty first answer is retried on the next open", async () => {
+    const s = setup();
+    s.answer = async () => ({ model: null, effort: null, models: null });
+    await s.cache.load("opencode");
+    s.answer = async () => reply("neon");
+    expect(await s.cache.refresh("opencode")).toEqual(reply("neon"));
+    expect(s.probes).toBe(2);
+  });
+
+  test("restores the last OpenCode list after a restart, then rechecks it", async () => {
+    const saved = new Map();
+    const storage = {
+      read: (backend) => saved.get(backend) ?? null,
+      write: (backend, value) => saved.set(backend, value),
+    };
+    const first = createCliDefaultsCache(async () => reply("neon"), () => 0, storage);
+    await first.load("opencode");
+    await first.load("claude-code");
+    expect([...saved.keys()]).toEqual(["opencode"]);
+
+    const next = createCliDefaultsCache(async () => reply("neon", "helium"), () => 0, storage);
+    expect(next.peek("opencode")).toEqual(reply("neon"));
+    expect(next.peek("claude-code")).toBeNull();
+    expect(await next.load("opencode")).toEqual(reply("neon"));
+    await next.refresh("opencode");
+    expect(next.peek("opencode")).toEqual(reply("neon", "helium"));
+  });
 });

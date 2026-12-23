@@ -12,8 +12,11 @@ export type OwnerDisplayState =
   | "waiting";
 
 /** What the list and header show. "Waiting on you" outranks everything but
- *  Paused: an owner blocked on the human is the actionable fact. */
-export function ownerDisplayState(o: Owner): OwnerDisplayState {
+ *  Paused: an owner blocked on the human is the actionable fact. A run blocked
+ *  mid-turn (`liveAsks`) outranks Paused too, since pausing only stops
+ *  scheduled runs. */
+export function ownerDisplayState(o: Owner, liveAsks: number): OwnerDisplayState {
+  if (liveAsks > 0) return "waiting";
   if (o.status === "paused") return "paused";
   if (o.openInbox > 0) return "waiting";
   if (o.status === "onboarding") return "onboarding";
@@ -56,9 +59,9 @@ const BADGE: Record<
 };
 
 /** Dot + label: state is never color alone. */
-export function StatusPill({ owner }: { owner: Owner }) {
+export function StatusPill({ owner, liveAsks }: { owner: Owner; liveAsks: number }) {
   const { t } = useTranslation("owners");
-  const state = ownerDisplayState(owner);
+  const state = ownerDisplayState(owner, liveAsks);
   return (
     <Badge variant={BADGE[state]} className="gap-1.5">
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />

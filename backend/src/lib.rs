@@ -41,6 +41,7 @@ mod host_tunnel;
 mod hotkey;
 mod input_signals;
 mod locale;
+mod mac_presence;
 mod model;
 mod model_bridge;
 mod notify;
