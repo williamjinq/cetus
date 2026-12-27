@@ -28,6 +28,12 @@ enum InlineMarkdown {
         return out
     }
 
+    /// One line of text with inline styles only: a result such as "118. Better
+    /// than predicted" keeps its number instead of reading as a list.
+    static func line(_ source: String) -> AttributedString {
+        attributed(source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+    }
+
     /// Adds a joiner beside each `*` / `~~` run that touches CJK text and that
     /// punctuation alone keeps from opening or closing.
     static func cjkFriendly(_ s: String) -> String {

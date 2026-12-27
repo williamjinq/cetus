@@ -101,6 +101,10 @@ final class RemoteStore {
                 queued = [:]
                 running = []
                 recentChats = []
+                rsi = RsiState()
+                rsiTask?.cancel()
+                rsiTask = nil
+                pendingRsi = nil
                 restoreCached()
                 loadOutbox()
                 link = .settling
@@ -158,6 +162,11 @@ final class RemoteStore {
     }
     /// A chat a tapped notification asked to open; the list view pushes it.
     var pendingOpen: String?
+    /// The selected Mac's RSI projects (RsiStore.swift).
+    var rsi = RsiState()
+    /// An RSI inbox item a tapped notification asked to open.
+    var pendingRsi: String?
+    @ObservationIgnored var rsiTask: Task<Void, Never>?
     /// Whether the app is on screen; the Mac skips pushes while it is.
     @ObservationIgnored private var isForeground = false
     @ObservationIgnored private var leftAt: Date?
@@ -218,6 +227,7 @@ final class RemoteStore {
                 state = .connecting
             }
             runsKnown = state == .connected
+            if runsKnown { Task { await refreshRsi() } }
             if let delay {
                 Task {
                     try? await Task.sleep(for: .milliseconds(delay))
@@ -225,6 +235,7 @@ final class RemoteStore {
                     runsKnown = true
                     await activeChat?.load()
                     pumpAll()
+                    await refreshRsi()
                 }
             }
             return
@@ -371,6 +382,7 @@ final class RemoteStore {
         syncedAt = UserDefaults.standard.object(forKey: "synced.\(host)") as? Date
         if !showArchived, let rows = SnapshotCache.list(host: host) { applyConversations(rows, live: false) }
         if let j = SnapshotCache.sidebar(host: host) { applySidebar(j) }
+        if let j = SnapshotCache.rsi(host: host) { rsi = RsiState(cached: j) }
     }
 
     var selectedHost: PairedHost? { hosts.first { $0.sid == selectedHostId } }
@@ -545,6 +557,7 @@ final class RemoteStore {
         async let list: Void = refreshList()
         await activeChat?.load()
         await list
+        await refreshRsi()
     }
 
     /// Pull to refresh: also a nudge for a connection that is down.
@@ -653,7 +666,7 @@ final class RemoteStore {
         }
         if !sidebar.defaultDir.isEmpty { ensure(sidebar.defaultDir) }
         sidebar.dirs.forEach(ensure)
-        let listed = conversations.filter { !$0.archived && !sidebar.hiddenChats.contains($0.id) }
+        let listed = conversations.filter { !$0.archived && $0.ownerId == nil && !sidebar.hiddenChats.contains($0.id) }
         for c in listed {
             ensure(c.workspaceDir)
             if !c.pinned { map[c.workspaceDir]?.append(c) }
@@ -715,7 +728,7 @@ final class RemoteStore {
     private func prefetchChats() {
         guard !limitPrefetch, let host = selectedHostId else { return }
         let wanted = conversations
-            .filter { !running.contains($0.id) && !$0.archived }
+            .filter { !running.contains($0.id) && !$0.archived && $0.ownerId == nil }
             .sorted { $0.updatedAt > $1.updatedAt }
             .prefix(Self.prefetchCount)
             .filter { !SnapshotCache.isFresh(host: host, id: $0.id, updatedAt: $0.updatedAt) }
@@ -851,6 +864,7 @@ final class RemoteStore {
     }
 
     private func handle(_ envelope: JSON) {
+        rsiEvent(envelope)
         switch envelope["type"].string {
         case "conversation_updated", "conversation_created":
             if let c = Conversation(envelope["conversation"]) {
@@ -909,10 +923,10 @@ final class RemoteStore {
             guard let self, let c = self.connection, let sid = self.selectedHostId else { return }
             Task { await self.syncPush(c, sid: sid) }
         }
-        push.open = { [weak self] sid, conversationId in
+        push.open = { [weak self] sid, conversationId, inboxId in
             guard let self, self.hosts.contains(where: { $0.sid == sid }) else { return }
             if self.selectedHostId != sid { self.selectedHostId = sid }
-            self.pendingOpen = conversationId
+            if let inboxId { self.pendingRsi = inboxId } else { self.pendingOpen = conversationId }
         }
         push.answer = { [weak self] sid, conversationId, requestId, allow in
             await self?.answerControl(sid: sid, conversationId: conversationId, requestId: requestId, allow: allow) ?? false

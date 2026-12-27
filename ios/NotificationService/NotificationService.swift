@@ -25,6 +25,7 @@ final class NotificationService: UNNotificationServiceExtension {
         user["sid"] = notice.sid
         user["conversationId"] = notice.conversationId
         if let r = notice.requestId { user["requestId"] = r }
+        if let i = notice.inboxId { user["inboxId"] = i }
         content.userInfo = user
         contentHandler(content)
     }

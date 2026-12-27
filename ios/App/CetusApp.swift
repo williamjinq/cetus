@@ -59,13 +59,13 @@ struct RootView: View {
             } else if store.hosts.isEmpty {
                 PairView(initialOffer: pendingOffer)
             } else {
-                ConversationListView()
+                HomeTabs()
             }
             #else
             if store.hosts.isEmpty {
                 PairView(initialOffer: pendingOffer)
             } else {
-                ConversationListView()
+                HomeTabs()
             }
             #endif
         }
@@ -79,6 +79,31 @@ struct RootView: View {
         // An offer is single-use: once it produced a host, drop it so the
         // sheet above doesn't reopen on the consumed code.
         .onChange(of: store.hosts.count) { pendingOffer = nil }
+    }
+}
+
+/// Chats, and the RSI projects that keep working on their own.
+struct HomeTabs: View {
+    enum Tab: String { case chats, rsi }
+
+    @Environment(RemoteStore.self) private var store
+    @AppStorage("homeTab") private var tab = Tab.chats
+
+    var body: some View {
+        TabView(selection: $tab) {
+            ConversationListView()
+                .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
+                .tag(Tab.chats)
+            RsiView()
+                .tabItem {
+                    Label { Text("RSI") } icon: { Image("RsiGlyph") }
+                }
+                .tag(Tab.rsi)
+                .badge(store.rsi.waitingCount)
+        }
+        .tint(Theme.accent)
+        .onChange(of: store.pendingOpen, initial: true) { _, id in if id != nil { tab = .chats } }
+        .onChange(of: store.pendingRsi, initial: true) { _, id in if id != nil { tab = .rsi } }
     }
 }
 

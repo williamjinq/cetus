@@ -60,7 +60,7 @@ enum PushKeys {
         SecItemDelete(query(sid, group: nil) as CFDictionary)
     }
 
-    /// What a Mac's sealed payload says: `{t, b, c, k, s, r?}`.
+    /// What a Mac's sealed payload says: `{t, b, c, k, s, r?, i?}`.
     struct Notice {
         var title: String
         var body: String
@@ -68,6 +68,8 @@ enum PushKeys {
         var category: String
         var sid: String
         var requestId: String?
+        /// The RSI inbox item it is about.
+        var inboxId: String?
     }
 
     /// Opens `e` (base64 of nonce ‖ ciphertext ‖ tag) with the key for `sid`.
@@ -91,7 +93,8 @@ enum PushKeys {
             conversationId: conv,
             category: obj["k"] as? String ?? "",
             sid: obj["s"] as? String ?? sid,
-            requestId: request
+            requestId: request,
+            inboxId: obj["i"] as? String
         )
     }
 }

@@ -38,19 +38,20 @@ final class PushCenter {
     /// gets the new registration.
     @ObservationIgnored var onChange: (() -> Void)?
     /// Opens a chat (a tapped notification).
-    @ObservationIgnored var open: ((_ sid: String, _ conversationId: String) -> Void)? {
+    @ObservationIgnored var open: ((_ sid: String, _ conversationId: String, _ inboxId: String?) -> Void)? {
         didSet {
             // A tap that cold-launched the app can land before the store is up.
-            if let open, let (sid, conv) = queuedOpen {
+            if let open, let (sid, conv, inbox) = queuedOpen {
                 queuedOpen = nil
-                open(sid, conv)
+                open(sid, conv, inbox)
             }
         }
     }
-    @ObservationIgnored private var queuedOpen: (String, String)?
+    @ObservationIgnored private var queuedOpen: (String, String, String?)?
 
-    func openChat(sid: String, conversationId: String) {
-        if let open { open(sid, conversationId) } else { queuedOpen = (sid, conversationId) }
+    /// `inboxId`: what an RSI project asked, which opens instead of the chat.
+    func openChat(sid: String, conversationId: String, inboxId: String? = nil) {
+        if let open { open(sid, conversationId, inboxId) } else { queuedOpen = (sid, conversationId, inboxId) }
     }
     /// Answers an approval from a notification action.
     @ObservationIgnored var answer: ((_ sid: String, _ conversationId: String, _ requestId: String, _ allow: Bool) async -> Bool)?
@@ -120,12 +121,13 @@ final class PushCenter {
     }
 
     /// Drop delivered banners the user has now seen in the app.
-    func clearDelivered(conversationId: String? = nil, requestId: String? = nil) {
+    func clearDelivered(conversationId: String? = nil, requestId: String? = nil, inboxId: String? = nil) {
         Task {
             let center = UNUserNotificationCenter.current()
             let ids = await center.deliveredNotifications().filter { n in
                 let info = n.request.content.userInfo
                 if let requestId { return info["requestId"] as? String == requestId }
+                if let inboxId { return info["inboxId"] as? String == inboxId }
                 if let conversationId { return info["conversationId"] as? String == conversationId }
                 return false
             }.map(\.request.identifier)
@@ -196,7 +198,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         case UNNotificationDismissActionIdentifier:
             break
         default:
-            await MainActor.run { push.openChat(sid: sid, conversationId: conv) }
+            let inbox = info["inboxId"] as? String
+            await MainActor.run { push.openChat(sid: sid, conversationId: conv, inboxId: inbox) }
         }
     }
 }

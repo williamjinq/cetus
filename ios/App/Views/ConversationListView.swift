@@ -4,6 +4,9 @@ import SwiftUI
 enum Route: Hashable {
     case chat(String)
     case newChat(folder: String?)
+    case rsiProject(String)
+    /// An inbox item of any project.
+    case rsiReview(String)
 }
 
 /// The home screen: chats grouped by folder, exactly like the Mac sidebar.
@@ -11,9 +14,6 @@ struct ConversationListView: View {
     @Environment(RemoteStore.self) private var store
     @State private var createdChat: ChatModel?
     @State private var path: [Route] = []
-    @State private var pairing = false
-    @State private var showUsage = false
-    @State private var showSettings = false
     @State private var addingFolder = false
     @State private var expanded: Set<String> = []
     @State private var collapsed: Set<String>?
@@ -46,11 +46,12 @@ struct ConversationListView: View {
             .scrollIndicators(.hidden)
             .refreshable { await store.pullToRefresh() }
             .background(Theme.background)
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .chat(let id): ChatView(conversationId: id, initialModel: createdChat?.conversationId == id ? createdChat : nil)
+                case .chat(let id):
+                    ChatView(conversationId: id, initialModel: createdChat?.conversationId == id ? createdChat : nil)
+                        .toolbar(.hidden, for: .tabBar)
                 case .newChat(let folder):
                     NewChatView(initialFolder: folder) { chat in
                         guard path.last == .newChat(folder: folder) else { return }
@@ -59,6 +60,8 @@ struct ConversationListView: View {
                         path.removeLast()
                         path.append(.chat(chat.conversationId))
                     }
+                    .toolbar(.hidden, for: .tabBar)
+                case .rsiProject, .rsiReview: EmptyView()
                 }
             }
         }
@@ -98,9 +101,6 @@ struct ConversationListView: View {
         .onChange(of: store.sidebar.collapsed) { _, now in
             if collapsed == nil { collapsed = now }
         }
-        .sheet(isPresented: $pairing) { NavigationStack { PairView() } }
-        .sheet(isPresented: $showUsage) { UsageView() }
-        .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $addingFolder) {
             AddFolderSheet { _ in addingFolder = false }
                 .presentationDetents([.large])
@@ -111,7 +111,7 @@ struct ConversationListView: View {
 
     private var topActions: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HostHeader(onPair: { pairing = true })
+            HostHeader()
                 .padding(.horizontal, 8)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
@@ -140,6 +140,7 @@ struct ConversationListView: View {
             }
             .buttonStyle(.borderless)
             .disabled(store.link.problem != nil)
+            .accessibilityLabel("Add folder")
         }
         .padding(.leading, 8)
         .padding(.top, 4)
@@ -200,10 +201,10 @@ struct ConversationListView: View {
             .padding(.leading, 8)
             .padding(.vertical, 8)
             .plainRow()
-        ForEach(store.conversations.filter(\.archived)) { c in
+        ForEach(store.conversations.filter { $0.archived && $0.ownerId == nil }) { c in
             chatRow(c, subtitle: store.folderName(c.workspaceDir))
         }
-        if !store.conversations.contains(where: \.archived) {
+        if !store.conversations.contains(where: { $0.archived && $0.ownerId == nil }) {
             listPlaceholder(empty: "No archived chats").plainRow()
         }
     }
@@ -252,11 +253,30 @@ struct ConversationListView: View {
         }
     }
 
-    private var bottomBar: some View {
-        HStack(spacing: 4) {
-            BarButton(label: "Add folder", systemImage: "folder.badge.plus") { addingFolder = true }
-                .disabled(store.link.problem != nil)
-            BarButton(label: "Usage", systemImage: "gauge.with.dots.needle.33percent") { showUsage = true }
+}
+
+// MARK: - Pieces
+
+private extension View {
+    /// A List row that looks like the old stacked layout: no inset, separator
+    /// or highlight of its own.
+    func plainRow() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Theme.background)
+    }
+}
+
+/// Mac name and whether the screen below is current, at the top of both tabs,
+/// with the way to other Macs, usage and settings.
+struct HostHeader: View {
+    @Environment(RemoteStore.self) private var store
+    @State private var pairing = false
+    @State private var showUsage = false
+    @State private var showSettings = false
+
+    var body: some View {
+        HStack(spacing: 10) {
             Menu {
                 Section("Macs") {
                     ForEach(store.hosts) { host in
@@ -273,56 +293,31 @@ struct ConversationListView: View {
                 }
                 Button("Pair Another Mac…", systemImage: "qrcode.viewfinder") { pairing = true }
             } label: {
-                Image(systemName: "laptopcomputer")
-                    .font(.system(size: 18, weight: .light))
-                    .foregroundStyle(Theme.muted)
-                    .frame(width: 44, height: 44)
-            }
-            Spacer()
-            BarButton(label: "Settings", systemImage: "gearshape") { showSettings = true }
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 4)
-        .background(Theme.background)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 0.5) }
-    }
-}
-
-// MARK: - Pieces
-
-private extension View {
-    /// A List row that looks like the old stacked layout: no inset, separator
-    /// or highlight of its own.
-    func plainRow() -> some View {
-        listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Theme.background)
-    }
-}
-
-/// Mac name and whether the list below is current, at the top of the list.
-private struct HostHeader: View {
-    let onPair: () -> Void
-    @Environment(RemoteStore.self) private var store
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image("Logo")
-                .resizable()
-                .frame(width: 32, height: 32)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(store.selectedHost?.macName ?? "Mac")
-                    .font(.headline)
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                HStack(spacing: 5) {
-                    Circle().fill(color).frame(width: 6, height: 6)
-                    Text(label)
+                HStack(spacing: 10) {
+                    Image("Logo")
+                        .resizable()
+                        .frame(width: 32, height: 32)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(store.selectedHost?.macName ?? "Mac")
+                                .font(.headline)
+                                .foregroundStyle(Theme.text)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Theme.faint)
+                        }
                         .lineLimit(1)
-                        .font(Theme.meta)
-                        .foregroundStyle(Theme.muted)
+                        HStack(spacing: 5) {
+                            Circle().fill(color).frame(width: 6, height: 6)
+                            Text(label)
+                                .lineLimit(1)
+                                .font(Theme.meta)
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
                 }
+                .contentShape(Rectangle())
             }
             Spacer(minLength: 8)
             if store.retryingByHand {
@@ -330,12 +325,20 @@ private struct HostHeader: View {
             } else if store.link.isOffline {
                 Button("Retry") { store.retryNow() }
             } else if store.link == .unpaired {
-                Button("Pair", action: onPair)
+                Button("Pair") { pairing = true }
             }
+            HStack(spacing: 0) {
+                BarButton(label: "Usage", systemImage: "gauge.with.dots.needle.33percent") { showUsage = true }
+                BarButton(label: "Settings", systemImage: "gearshape") { showSettings = true }
+            }
+            .padding(.trailing, -8)
         }
         .buttonStyle(.borderless)
         .frame(minHeight: 44)
         .animation(.easeInOut(duration: 0.25), value: store.link)
+        .sheet(isPresented: $pairing) { NavigationStack { PairView() } }
+        .sheet(isPresented: $showUsage) { UsageView() }
+        .sheet(isPresented: $showSettings) { SettingsView() }
     }
 
     /// Steady: what's on screen and how old it is, not each step of the

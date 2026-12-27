@@ -2,7 +2,7 @@ import CetusRemoteKit
 import Foundation
 
 /// Last-seen replies from the Mac, kept on disk so screens draw at once and
-/// then refresh (stale-while-revalidate): the chat list and folder layout, and
+/// then refresh (stale-while-revalidate): the chat list, folder layout and RSI projects, and
 /// each opened chat's `conversations.get` snapshot. Per paired Mac, under
 /// Caches (iOS may purge it; everything here can be fetched again).
 enum SnapshotCache {
@@ -28,6 +28,9 @@ enum SnapshotCache {
     static func sidebar(host: String) -> JSON? { read(folder(host).appending(path: "sidebar.json")) }
     static func saveList(_ rows: JSON, host: String) { write(rows, to: folder(host).appending(path: "list.json")) }
     static func saveSidebar(_ j: JSON, host: String) { write(j, to: folder(host).appending(path: "sidebar.json")) }
+
+    static func rsi(host: String) -> JSON? { read(folder(host).appending(path: "rsi.json")) }
+    static func saveRsi(_ j: JSON, host: String) { write(j, to: folder(host).appending(path: "rsi.json")) }
 
     // MARK: Chats (can be large; decoded off the main thread)
 

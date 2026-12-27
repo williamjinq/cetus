@@ -143,7 +143,7 @@ fn clip(s: &str, max: usize) -> String {
 /// `title` resolves a conversation id to its title.
 fn notice(payload: &Value, title: impl Fn(&str) -> String) -> Option<Notice> {
     // An Owner asked for something (approval, question, blocker, charter).
-    // Tapping opens the run that asked.
+    // Tapping opens the item; older phones open the run that asked.
     if payload.get("type").and_then(Value::as_str) == Some("owner_inbox_added") {
         let item = payload.get("item")?;
         let conv = item.get("conversationId").and_then(Value::as_str)?;
@@ -247,6 +247,9 @@ fn plaintext(n: &Notice, sid: &str) -> Vec<u8> {
     });
     if let Some(r) = &n.request_id {
         v["r"] = r.clone();
+    }
+    if let Some(i) = &n.inbox_id {
+        v["i"] = json!(i);
     }
     serde_json::to_vec(&v).unwrap_or_default()
 }
@@ -556,6 +559,20 @@ mod tests {
             .is_none()
         );
         assert!(notice(&json!({"type": "conversation_updated"}), |_| "t".into()).is_none());
+    }
+
+    #[test]
+    fn owner_ask_carries_its_inbox_item() {
+        let n = notice(
+            &json!({"type": "owner_inbox_added", "ownerName": "SEO Growth",
+                    "item": {"id": "inb_1", "conversationId": "c1", "title": "Publish 3 pages?"}}),
+            |_| "t".into(),
+        )
+        .unwrap();
+        let v: Value = serde_json::from_slice(&plaintext(&n, "sid")).unwrap();
+        assert_eq!(v["i"], json!("inb_1"));
+        assert_eq!(v["c"], json!("c1"));
+        assert_eq!(v["t"], json!("SEO Growth"));
     }
 
     #[test]

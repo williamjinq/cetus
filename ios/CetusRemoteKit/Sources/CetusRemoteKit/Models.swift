@@ -10,6 +10,8 @@ public struct Conversation: Identifiable, Hashable, Sendable {
     public var pinned: Bool
     public var unread: Bool
     public var runState: String
+    /// The RSI project whose run this is; such chats live in the RSI tab.
+    public var ownerId: String?
     /// Model and reasoning effort picked for this chat. "" = no override, the
     /// runtime's own default runs (see `RuntimeTuning`).
     public var model: String
@@ -26,6 +28,7 @@ public struct Conversation: Identifiable, Hashable, Sendable {
         pinned = !j["pinnedAt"].isNull
         unread = !j["unreadAt"].isNull
         runState = j["runState"].string ?? "idle"
+        ownerId = j["ownerId"].string
         // The built-in runtime keeps its choice in `model`, the CLI runtimes
         // in `cliModel` / `cliEffort`.
         if backend == Runtime.pi.rawValue {

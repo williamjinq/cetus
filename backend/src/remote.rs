@@ -2128,8 +2128,115 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 crate::usage::provider_usage(app.state(), force).await?
             ))
         }
+        "owners.list" => {
+            let state = app.state::<AppState>();
+            let owners = crate::owner_api::list(&state.store)?;
+            let asks = {
+                let pending = web.pending_controls.lock().unwrap();
+                blocked_runs(&owners, &pending)
+            };
+            Ok(json!({
+                "owners": owners.iter().map(phone_owner).collect::<Vec<_>>(),
+                "inbox": crate::owner_api::inbox(&state.store, None)?,
+                "asks": asks,
+            }))
+        }
+        // One project's record: the files its method and bets are read from,
+        // its numbers and its latest runs.
+        "owners.get" => {
+            let id = require_str(&params, "id")?;
+            let state = app.state::<AppState>();
+            let file = |name: &str| {
+                // One unreadable file must not hide the rest.
+                crate::owner_api::read_file(&state.store, &id, name).unwrap_or_default()
+            };
+            Ok(json!({
+                "goalFile": file("GOAL.md"),
+                "methodFile": file("METHOD.md"),
+                "experimentsFile": file("EXPERIMENTS.md"),
+                "metrics": latest_points(crate::owner_api::metrics(&state.store, &id)?, PHONE_METRIC_POINTS),
+                "runs": crate::owner_api::runs(&state.store, &id, 20)?,
+            }))
+        }
+        "owners.resolve" => {
+            let item = crate::owner_api::resolve(
+                app,
+                &require_str(&params, "item")?,
+                &require_str(&params, "decision")?,
+                param_str(&params, "response"),
+            )
+            .await?;
+            Ok(json!(item))
+        }
+        "owners.message" => {
+            let message = require_str(&params, "message")?;
+            let id = require_str(&params, "id")?;
+            Ok(json!(
+                crate::owner_api::run_now(app, &id, "message", &message).await?
+            ))
+        }
+        "owners.run" => {
+            let kind = param_str(&params, "kind").unwrap_or_else(|| "work".into());
+            let id = require_str(&params, "id")?;
+            Ok(json!(crate::owner_api::run_now(app, &id, &kind, "").await?))
+        }
+        "owners.setPaused" => {
+            let paused = params
+                .get("paused")
+                .and_then(Value::as_bool)
+                .ok_or("missing paused")?;
+            let view = crate::owner_api::set_paused(app, &require_str(&params, "id")?, paused)?;
+            Ok(phone_owner(&view))
+        }
         _ => Err(format!("unknown method {method}")),
     }
+}
+
+/// Readings per metric a phone gets; its charts are a few hundred points wide.
+const PHONE_METRIC_POINTS: usize = 120;
+
+/// An RSI project as the phone sees it: no folders on this Mac.
+fn phone_owner(owner: &crate::owner::OwnerView) -> Value {
+    let mut v = json!(owner);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("homeDir");
+        o.remove("workspaces");
+    }
+    v
+}
+
+/// Runs stopped mid-turn on a question or permission, as conversation ids.
+/// Only a project's latest run can still be waiting.
+fn blocked_runs(
+    owners: &[crate::owner::OwnerView],
+    pending: &HashMap<String, Vec<Value>>,
+) -> Vec<String> {
+    owners
+        .iter()
+        .filter_map(|o| o.owner.last_conversation_id.as_ref())
+        .filter(|id| pending.get(*id).is_some_and(|q| !q.is_empty()))
+        .cloned()
+        .collect()
+}
+
+/// The newest `keep` readings of each metric, in their original order.
+fn latest_points(
+    points: Vec<crate::owner::MetricPoint>,
+    keep: usize,
+) -> Vec<crate::owner::MetricPoint> {
+    let mut left: HashMap<String, usize> = HashMap::new();
+    let mut out: Vec<_> = points
+        .into_iter()
+        .rev()
+        .filter(|p| {
+            let n = left.entry(p.name.clone()).or_insert(keep);
+            let take = *n > 0;
+            *n = n.saturating_sub(1);
+            take
+        })
+        .collect();
+    out.reverse();
+    out
 }
 
 /// How many recent sends are remembered for `send_once`.
@@ -2432,6 +2539,94 @@ mod tests {
         let png = phone_icon_png(&svg.to_string_lossy());
         let _ = std::fs::remove_file(&svg);
         assert_eq!(&png.unwrap()[..4], b"\x89PNG");
+    }
+
+    fn sample_owner(id: &str, run: Option<&str>) -> crate::owner::OwnerView {
+        crate::owner::OwnerView {
+            owner: crate::owner::Owner {
+                id: id.into(),
+                name: "SEO Growth".into(),
+                goal: "Grow".into(),
+                home_dir: "/Users/x/Cetus/rsi/seo".into(),
+                status: "active".into(),
+                autonomy: "ask".into(),
+                max_runs_per_day: 6,
+                model: Default::default(),
+                backend: "codex".into(),
+                cli_model: String::new(),
+                cli_effort: String::new(),
+                created_at: 1,
+                updated_at: 2,
+                activated_at: Some(1),
+                last_run_at: Some(2),
+                last_conversation_id: run.map(str::to_string),
+                run_count: 1,
+                stall_count: 0,
+                last_report: Some(Default::default()),
+            },
+            workspaces: vec![crate::owner::OwnerWorkspace {
+                dir: "/Users/x/site".into(),
+                role: String::new(),
+            }],
+            open_inbox: 0,
+            next_run_at: Some(9),
+            runs_today: 1,
+            stalled: false,
+        }
+    }
+
+    /// The names the iOS app reads (RsiModels.swift), and no paths.
+    #[test]
+    fn phone_owner_keeps_its_fields_but_no_folders() {
+        let v = super::phone_owner(&sample_owner("own", Some("c1")));
+        for key in [
+            "id",
+            "name",
+            "goal",
+            "status",
+            "backend",
+            "stalled",
+            "runsToday",
+            "maxRunsPerDay",
+            "nextRunAt",
+            "lastConversationId",
+            "lastReport",
+            "updatedAt",
+            "runCount",
+        ] {
+            assert!(v.get(key).is_some(), "{key}");
+        }
+        assert!(!v.to_string().contains("/Users/"));
+    }
+
+    #[test]
+    fn only_runs_with_an_open_prompt_are_blocked() {
+        let owners = [
+            sample_owner("a", Some("c1")),
+            sample_owner("b", Some("c2")),
+            sample_owner("c", None),
+        ];
+        let pending = HashMap::from([
+            ("c1".to_string(), vec![json!({"requestId": 1})]),
+            ("c2".to_string(), vec![]),
+            ("other".to_string(), vec![json!({"requestId": 2})]),
+        ]);
+        assert_eq!(super::blocked_runs(&owners, &pending), ["c1"]);
+    }
+
+    #[test]
+    fn metric_points_keep_the_newest_of_each_name() {
+        let p = |ts: i64, name: &str| crate::owner::MetricPoint {
+            ts,
+            name: name.into(),
+            value: ts as f64,
+        };
+        let kept = super::latest_points(
+            vec![p(1, "a"), p(2, "a"), p(3, "b"), p(4, "a"), p(5, "a")],
+            2,
+        );
+        let got: Vec<_> = kept.iter().map(|p| (p.ts, p.name.as_str())).collect();
+        assert_eq!(got, [(3, "b"), (4, "a"), (5, "a")]);
     }
 
     #[test]

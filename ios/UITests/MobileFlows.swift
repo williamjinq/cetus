@@ -381,6 +381,74 @@ final class MobileFlows: XCTestCase {
         XCTAssertFalse(thread.exists)
     }
 
+    /// A Mac with one RSI project that wants an approval and has a question.
+    private func rsiMac(resolve: [String: Any] = [:]) -> [String: Any] {
+        let project: [String: Any] = [
+            "id": "own", "name": "SEO Growth", "goal": "Grow search traffic", "status": "active", "backend": "codex",
+            "lastConversationId": "run", "updatedAt": 1, "lastReport": ["summary": "Shipped two pages", "at": 1],
+        ]
+        let inbox: [[String: Any]] = [
+            ["id": "a", "ownerId": "own", "kind": "approval", "title": "Publish three pages?", "status": "open", "createdAt": 1],
+            ["id": "q", "ownerId": "own", "kind": "question", "title": "Which tone?", "status": "open", "createdAt": 2],
+        ]
+        return [
+            "host": ["macName": "Test Mac"], "sidebar": ["defaultWorkspace": "/work"],
+            "conversations": [["id": "run", "title": "SEO Growth · Work", "workspaceDir": "/work", "ownerId": "own"]],
+            "replies": [
+                "owners.list": ["result": ["owners": [project], "inbox": inbox, "asks": []]],
+                "owners.get": ["result": ["experimentsFile": "## Short titles (won)\n- Result: 118. Better than predicted.\n"]],
+                "owners.resolve": resolve,
+            ],
+        ]
+    }
+
+    func testRsiTabShowsProjectsAndKeepsRunsOutOfChats() throws {
+        try launch(rsiMac())
+        XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
+        XCTAssertFalse(text("SEO Growth").exists)
+        app.tabBars.buttons["RSI"].tap()
+        XCTAssertTrue(text("Publish three pages?").waitForExistence(timeout: 5))
+        shot("rsi tab")
+        text("Shipped two pages").tap()
+        XCTAssertTrue(app.navigationBars["SEO Growth"].waitForExistence(timeout: 5))
+        XCTAssertTrue(text("118. Better than predicted").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.tabBars.buttons["RSI"].isHittable)
+        shot("rsi project")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // The tab is remembered; leave the next test on Chats.
+        app.tabBars.buttons["Chats"].tap()
+    }
+
+    func testRsiApprovalNeedsAHoldAndMovesOn() throws {
+        // The Mac never answers in time, so what shows is the optimistic state.
+        try launch(rsiMac(resolve: ["delayMs": 20000]))
+        app.tabBars.buttons["RSI"].tap()
+        text("Publish three pages?").tap()
+        let hold = app.buttons["hold"]
+        XCTAssertTrue(hold.waitForExistence(timeout: 5))
+        shot("rsi approval")
+        hold.press(forDuration: 0.2)
+        XCTAssertTrue(text("Publish three pages?").exists)
+        hold.press(forDuration: 1.4)
+        XCTAssertTrue(text("Which tone?").waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Send answer"].isEnabled)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.tabBars.buttons["Chats"].tap()
+    }
+
+    func testRsiRefusedDecisionComesBack() throws {
+        try launch(rsiMac(resolve: ["error": "disk full"]))
+        app.tabBars.buttons["RSI"].tap()
+        text("Publish three pages?").tap()
+        XCTAssertTrue(app.buttons["hold"].waitForExistence(timeout: 5))
+        app.buttons["hold"].press(forDuration: 1.4)
+        XCTAssertTrue(text("disk full").waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(text("Publish three pages?").waitForExistence(timeout: 3))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.tabBars.buttons["Chats"].tap()
+    }
+
     func testSettingsPairValidationAndUsage() {
         app.buttons["Settings"].tap()
         app.buttons["Pair Another Mac…"].tap()
