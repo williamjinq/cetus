@@ -28,6 +28,12 @@ interface Env {
   APNS_TEAM_ID?: string;
   /** The iOS app's bundle id. */
   APNS_TOPIC?: string;
+  /** The same for RSI Anything (github.com/williamjinq/rsi-anything), which shares this relay. */
+  OWNER_APNS_KEY?: string;
+  OWNER_APNS_KEY_ID?: string;
+  OWNER_APNS_SANDBOX_KEY?: string;
+  OWNER_APNS_SANDBOX_KEY_ID?: string;
+  OWNER_APNS_TOPIC?: string;
 }
 
 const OPEN = 1;
@@ -126,6 +132,8 @@ export class Room implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/v1/push") return this.push(request);
+    // Only from apnsJwt(): the worker never passes this path on.
+    if (url.pathname === JWT_PATH) return this.sharedJwt(url.searchParams.get("kid") ?? "");
     const pair = new WebSocketPair();
     const [outer, inner] = [pair[0], pair[1]];
 
@@ -201,6 +209,19 @@ export class Room implements DurableObject {
     return json(res, res.status === 200 ? 200 : 502);
   }
 
+  /** In the one room named JWT_ROOM: the token every other room signs pushes with. */
+  private sharedJwt(kid: string): Promise<Response> {
+    return this.state.blockConcurrencyWhile(async () => {
+      const stored = await this.state.storage.get<Jwt>(`jwt:${kid}`);
+      if (stored && Date.now() - stored.at < JWT_LIFE) return json(stored);
+      const key = apnsKeys(this.env).find((k) => k.kid === kid);
+      if (!key) return json({ error: "unknown key" }, 404);
+      const fresh = { token: await signJwt(this.env, key), at: Date.now() };
+      await this.state.storage.put(`jwt:${kid}`, fresh);
+      return json(fresh);
+    });
+  }
+
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const a = ws.deserializeAttachment() as Attachment | null;
     if (!a) return;
@@ -261,10 +282,12 @@ export class Room implements DurableObject {
 // ── APNs ────────────────────────────────────────────────────────────────────
 
 const PUSH_PER_MINUTE = 120;
-const CATEGORIES = ["CETUS_APPROVAL", "CETUS_QUESTION", "CETUS_DONE"] as const;
+const CATEGORIES = ["CETUS_APPROVAL", "CETUS_QUESTION", "CETUS_DONE", "OWNER_REVIEW"] as const;
 type Category = (typeof CATEGORIES)[number];
 
 interface PushRequest {
+  /** Which iOS app to notify. Cetus when absent. */
+  app?: "owner";
   /** APNs device token, hex. */
   token: string;
   env: "sandbox" | "production";
@@ -281,7 +304,10 @@ function validatePush(b: PushRequest): string | null {
   if (!b || typeof b !== "object") return "bad body";
   if (typeof b.token !== "string" || !/^[0-9a-f]{32,200}$/i.test(b.token)) return "bad token";
   if (b.env !== "sandbox" && b.env !== "production") return "bad env";
-  if (!CATEGORIES.includes(b.category)) return "bad category";
+  if (b.app !== undefined && b.app !== "owner") return "bad app";
+  if (!CATEGORIES.includes(b.category) || b.category.startsWith("OWNER_") !== (b.app === "owner")) {
+    return "bad category";
+  }
   if (typeof b.e !== "string" || b.e.length > 3000 || !/^[A-Za-z0-9+/=]+$/.test(b.e)) return "bad e";
   if (typeof b.sid !== "string" || !SID_RE.test(b.sid)) return "bad sid";
   if (b.collapseId !== undefined && (typeof b.collapseId !== "string" || b.collapseId.length > 64)) {
@@ -295,9 +321,31 @@ const FALLBACK: Record<Category, { title: string; body: string }> = {
   CETUS_APPROVAL: { title: "Cetus", body: "An agent is waiting for your approval." },
   CETUS_QUESTION: { title: "Cetus", body: "An agent has a question for you." },
   CETUS_DONE: { title: "Cetus", body: "A task finished." },
+  OWNER_REVIEW: { title: "RSI Anything", body: "Something needs your review." },
 };
 
-const cachedJwt = new Map<string, { token: string; at: number }>();
+type Jwt = { token: string; at: number };
+
+// APNs accepts a token for an hour, and refuses pushes (429
+// TooManyProviderTokenUpdates) when a key's token changes more than every 20
+// minutes. Rooms run in many isolates, so one room signs for all of them.
+const JWT_LIFE = 40 * 60_000;
+const JWT_ROOM = "apns-jwt";
+const JWT_PATH = "/apns-jwt";
+const cachedJwt = new Map<string, Jwt>();
+
+/** The APNs settings of the app a push is for. */
+function apnsFor(env: Env, app: PushRequest["app"]): Env {
+  if (app !== "owner") return env;
+  return {
+    ...env,
+    APNS_KEY: env.OWNER_APNS_KEY,
+    APNS_KEY_ID: env.OWNER_APNS_KEY_ID,
+    APNS_SANDBOX_KEY: env.OWNER_APNS_SANDBOX_KEY,
+    APNS_SANDBOX_KEY_ID: env.OWNER_APNS_SANDBOX_KEY_ID,
+    APNS_TOPIC: env.OWNER_APNS_TOPIC,
+  };
+}
 
 function apnsKey(env: Env, which: PushRequest["env"]): { pem: string; kid: string } | null {
   if (which === "sandbox" && env.APNS_SANDBOX_KEY && env.APNS_SANDBOX_KEY_ID) {
@@ -306,11 +354,33 @@ function apnsKey(env: Env, which: PushRequest["env"]): { pem: string; kid: strin
   return env.APNS_KEY && env.APNS_KEY_ID ? { pem: env.APNS_KEY, kid: env.APNS_KEY_ID } : null;
 }
 
+/** Every key this relay has, for both apps. */
+function apnsKeys(env: Env): { pem: string; kid: string }[] {
+  return [env, apnsFor(env, "owner")].flatMap((e) =>
+    (["sandbox", "production"] as const).flatMap((which) => apnsKey(e, which) ?? []),
+  );
+}
+
 async function apnsJwt(env: Env, k: { pem: string; kid: string }): Promise<string> {
-  // APNs accepts a token for an hour and throttles refreshing it more than
-  // every 20 minutes; reuse one per isolate for 40.
   const hit = cachedJwt.get(k.kid);
-  if (hit && Date.now() - hit.at < 40 * 60_000) return hit.token;
+  if (hit && Date.now() - hit.at < JWT_LIFE) return hit.token;
+  let jwt: Jwt;
+  try {
+    const res = await env.ROOM.get(env.ROOM.idFromName(JWT_ROOM)).fetch(
+      `https://relay${JWT_PATH}?kid=${encodeURIComponent(k.kid)}`,
+    );
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    jwt = (await res.json()) as Jwt;
+  } catch (e) {
+    // Better our own token than no push.
+    console.error("no shared APNs token:", e);
+    jwt = { token: await signJwt(env, k), at: Date.now() };
+  }
+  cachedJwt.set(k.kid, jwt);
+  return jwt.token;
+}
+
+async function signJwt(env: Env, k: { pem: string; kid: string }): Promise<string> {
   const pem = k.pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
   const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey(
@@ -330,15 +400,14 @@ async function apnsJwt(env: Env, k: { pem: string; kid: string }): Promise<strin
     key,
     new TextEncoder().encode(head),
   );
-  const token = `${head}.${b64url(new Uint8Array(sig))}`;
-  cachedJwt.set(k.kid, { token, at: Date.now() });
-  return token;
+  return `${head}.${b64url(new Uint8Array(sig))}`;
 }
 
 async function sendApns(
   env: Env,
   b: PushRequest,
 ): Promise<{ status: number; reason?: string }> {
+  env = apnsFor(env, b.app);
   const key = apnsKey(env, b.env);
   if (!key || !env.APNS_TEAM_ID || !env.APNS_TOPIC) {
     return { status: 503, reason: "push not configured" };
@@ -355,7 +424,10 @@ async function sendApns(
     sid: b.sid,
     e: b.e,
   };
-  const host = b.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
+  // Apple ties a connection to the key first used on it (UnrelatedKeyIdInToken),
+  // and fetch() reuses connections. Its other port keeps the two apps apart.
+  const port = b.app === "owner" ? 2197 : 443;
+  const host = `${b.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com"}:${port}`;
   const headers: Record<string, string> = {
     authorization: `bearer ${await apnsJwt(env, key)}`,
     "apns-topic": env.APNS_TOPIC,

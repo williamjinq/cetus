@@ -7,6 +7,8 @@
   //   (topic-specific keys for dev.cetus.mobile, in ~/.appstoreconnect/private_keys)
   //   APNS_TEAM_ID 65N4VF5643
   //   APNS_TOPIC   dev.cetus.mobile
+  // RSI Anything (dev.owner.mobile) has its own: OWNER_APNS_KEY, OWNER_APNS_KEY_ID,
+  // OWNER_APNS_SANDBOX_KEY, OWNER_APNS_SANDBOX_KEY_ID and OWNER_APNS_TOPIC.
   "name": "cetus-relay",
   "account_id": "b975c9806857f9f5024bfcbd3a373fbf",
   "main": "src/index.ts",
