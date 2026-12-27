@@ -140,3 +140,37 @@
 @media(min-width:701px){
  .owners-section{grid-template-columns:1fr 1.32fr}
 }
+
+/* RSI: a replay of one owner changing its own rules, week by week. */
+.section.rsi{margin-top:112px}
+.rsi-replay{display:grid;grid-template-columns:1fr 1.08fr;margin-top:48px;border-radius:22px;overflow:hidden;background:#0f0e16;color:#ececef;--rsi-dim:#a3a2b8}
+.rsi-stage{position:relative;display:grid;place-items:center;min-height:500px;padding:28px}
+.rsi-glyph{position:relative;width:min(100%,400px);aspect-ratio:1}
+.rsi-glyph svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+/* The new-chat glyph's light: the icon shader baked to alpha, plus grain. The outline is .6 of its box. */
+.rsi-glow{position:absolute;left:50%;top:50%;width:166.7%;height:166.7%;transform:translate(-50%,-50%);clip-path:inset(1%);background:#a79ff2;opacity:var(--rsi-glow,.95);mask-image:url(assets/glyph-glow.webp),url(assets/glyph-grain.webp);mask-size:100% 100%,128px 128px;mask-repeat:no-repeat,repeat;mask-composite:intersect;transition:opacity .9s ease-out}
+.rsi-reading{position:absolute;inset:-64px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;text-shadow:0 1px 14px #0f0e16}
+.rsi-reading strong{font-size:46px;line-height:1.1;font-weight:500;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.rsi-reading span{margin-top:4px;font-size:12px}
+.rsi-reading small{margin-top:8px;font-size:12px;color:#c9c5ee}
+.rsi-log{display:flex;flex-direction:column;padding:28px 28px 24px 12px}
+.section .rsi-goal{padding:0 14px 14px;font-size:15px;line-height:1.5;color:#ececef}
+.rsi-goal small{display:block;font-size:12px;color:var(--rsi-dim)}
+.rsi-log ol{list-style:none}
+.rsi-log li button{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:baseline;width:100%;padding:9px 14px;border-radius:10px;background:none;text-align:left;opacity:.38;transition:opacity .4s,background-color .2s}
+.rsi-log li.on button{opacity:1}
+.rsi-log li button:hover{background:#ffffff0a}
+.rsi-log li.now button{background:#ffffff14}
+.rsi-log small{font-size:12px;color:var(--rsi-dim)}
+.rsi-log strong{display:block;font-size:13px;font-weight:500;line-height:1.5}
+.rsi-log button span span{display:block;font-size:12px;line-height:1.5;color:var(--rsi-dim)}
+.rsi-log b{font-size:12px;font-weight:500;color:var(--rsi-dim)}
+.rsi-log .kept b{color:#b9b2ff}
+.rsi-log .reverted strong{text-decoration:line-through;text-decoration-color:#8a879c}
+.rsi-foot{display:flex;align-items:center;gap:14px;margin-top:auto;padding:16px 14px 0;font-size:12px;line-height:1.5;color:var(--rsi-dim)}
+.rsi-play{flex:none;min-height:32px;padding:0 14px;border-radius:99px;background:#ffffff1c;color:#ececef;font-size:12px}
+.rsi-play:hover{background:#ffffff2e}
+.section .rsi-uses{border-top:0;margin-top:12px}
+.owners-section{padding-top:0}
+@media(max-width:900px){.rsi-replay{grid-template-columns:1fr}.rsi-stage{min-height:0}.rsi-glyph{width:min(100%,320px)}.rsi-log{padding:0 12px 22px}}
+@media(max-width:700px){.section.rsi{margin-top:72px}.rsi-replay{margin-top:32px}.rsi-log li button{grid-template-columns:48px minmax(0,1fr) auto;padding:9px 8px;min-height:44px}.section .rsi-goal,.rsi-foot{padding-inline:8px}.rsi-play{min-height:44px}}

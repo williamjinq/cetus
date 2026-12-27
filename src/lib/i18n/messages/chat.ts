@@ -131,6 +131,13 @@ export const chat = {
     "workspacePanel.tooLargeToEdit": "This file exceeds the 1 MB editing limit.",
 
     // Chat pane
+    "rsi.switch": "What to start",
+    "rsi.chat": "Chat",
+    "rsi.rsi": "RSI",
+    "rsi.headline": "What should get better?",
+    "rsi.placeholder": "A goal with a number: grow my site from 700 to 3,000 visits a week.",
+    "rsi.explain": "It checks where things stand, then proposes a plan. Once you approve it, it works on its own.",
+    "rsi.noAttachments": "A goal can't take attachments. Remove them here and add them in the chat that opens next.",
     "pane.assistant": "assistant",
     "pane.queued": "Queued",
     "pane.attachmentCount": "{count} attachment(s)",
@@ -451,6 +458,13 @@ export const chat = {
     "workspacePanel.confirmReload": "放弃未保存的更改，从磁盘重新加载此文件？",
     "workspacePanel.tooLargeToEdit": "此文件超过 1 MB 编辑上限。",
 
+    "rsi.switch": "要开始什么",
+    "rsi.chat": "聊天",
+    "rsi.rsi": "RSI",
+    "rsi.headline": "想让什么变得更好？",
+    "rsi.placeholder": "写一个带数字的目标：把网站访问量从每周 700 提到 3,000。",
+    "rsi.explain": "它会先摸清现状，再提出计划。你批准之后，它就自主工作。",
+    "rsi.noAttachments": "目标不能带附件。请先移除，在接下来打开的对话里再添加。",
     "pane.assistant": "助手",
     "pane.queued": "已排队",
     "pane.attachmentCount": "{count} 个附件",

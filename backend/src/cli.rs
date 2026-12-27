@@ -95,7 +95,7 @@ user.
   cetus owner get [<id>]
   cetus owner create '{"name":"SEO Growth","goal":"…",
        "workspaces":[{"dir":"/abs/repo","role":"main site"}],
-       "autonomy":"draft|ask|auto",           // optional; default ask
+       "autonomy":"draft|ask|auto",           // optional; default auto
        "maxRunsPerDay":6,                     // optional
        "backend":"pi|claude-code|codex", "cliModel":"…"}'   // optional
   cetus owner edit <id> '<patch>'      name, goal, autonomy, maxRunsPerDay,

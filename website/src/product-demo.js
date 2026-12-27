@@ -155,6 +155,23 @@ demo.addEventListener('keydown', event => {
 
 // Owners: pick an owner, switch its tabs, answer its open request in place.
 const owners = demo.querySelector('.demo-owners');
+// The Method tab: pick a change to see the number, the line and the rules of that day.
+function showStep(step) {
+  const pane = step.closest('[data-owner-pane]');
+  const steps = [...pane.querySelectorAll('[data-method-step]')];
+  const index = steps.indexOf(step), latest = index === steps.length - 1;
+  const { x, y, value, rate, day } = step.dataset;
+  steps.forEach((item, i) => {
+    item.setAttribute('aria-pressed', String(i === index));
+    item.parentElement.classList.toggle('later', i > index);
+  });
+  pane.querySelector('[data-method-value]').textContent = value;
+  pane.querySelector('[data-method-rate]').textContent = rate;
+  pane.querySelector('[data-method-title]').textContent = latest ? 'Rules it follows now' : `Rules it followed on ${day}`;
+  pane.querySelector('.demo-line').style.setProperty('--at', latest ? '101%' : `${x}%`);
+  Object.assign(pane.querySelector('.demo-line i').style, { left: `${x}%`, top: `${y}%` });
+  pane.querySelectorAll('[data-from]').forEach(rule => { rule.hidden = Number(rule.dataset.from) > index; });
+}
 owners.addEventListener('click', event => {
   const row = event.target.closest('[data-owner]');
   if (row) {
@@ -170,6 +187,8 @@ owners.addEventListener('click', event => {
     detail.scrollTop = 0;
     return;
   }
+  const step = event.target.closest('[data-method-step]');
+  if (step) showStep(step);
   const decision = event.target.closest('[data-owner-decision]');
   if (!decision) return;
   const ask = detail.querySelector('.demo-owner-ask');
@@ -276,3 +295,5 @@ document.addEventListener('click', event => {
     demo.querySelector('.demo-conversation[aria-current=true]').focus({ preventScroll: true });
   }
 });
+// Owners lead the page; the markup starts on Chat so the README recorder and no-JS readers get a plain first scene.
+if (!new URLSearchParams(location.search).has('record')) showView('owners');

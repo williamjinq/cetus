@@ -13,13 +13,12 @@ import type { ShortcutMap } from "@/lib/keyboard-shortcuts";
 import dynamic from "next/dynamic";
 import { Inbox, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
 import {
-  Composer,
   type ComposerAttachment,
   type ComposerRuntimeSelection,
   type QueuedMessage,
 } from "@/components/chat/composer";
 import { ChatPane } from "@/components/chat/chat-pane";
-import { GlyphBackdrop } from "@/components/chat/glyph-backdrop";
+import { NewChatHero } from "@/components/chat/new-chat-hero";
 import { CommandPalette } from "@/components/command-palette";
 import { ChatSwitcher } from "@/components/chat-switcher";
 import { AppSidebar } from "@/components/sidebar/app-sidebar";
@@ -31,6 +30,7 @@ import { BoardView } from "@/components/board/board-view";
 import { CreateTaskDialog } from "@/components/board/create-task-dialog";
 import { AutomationsView } from "@/components/automation/automations-view";
 import { OwnersView } from "@/components/owners/owners-view";
+import { useOwnersStore } from "@/lib/owners-store";
 import { AutomationDialog } from "@/components/automation/automation-dialog";
 import { type WorkspaceLayout } from "@/components/workspace/workspace-panel";
 import {
@@ -451,6 +451,11 @@ export function renderHome({
       threadNav.next = stepThreadId(order, detailId, 1);
     }
   }
+  const openOwner = (ownerId: string) => {
+    useOwnersStore.getState().select(ownerId);
+    setDetailId(null);
+    setView("owners");
+  };
   // The active chat's pane: the Chat view's transcript, and the coordinator's
   // conversation in the Threads view's coordinator mode.
   const renderChatPane = (opticalCenter: boolean) => (
@@ -905,51 +910,36 @@ export function renderHome({
                 ) : hasMessages ? (
                   renderChatPane(sidebarOpen && !sideWorkspace.open)
                 ) : (
-                  <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6">
-                    {/* Remounts per new chat, so the light rises again. */}
-                    <GlyphBackdrop
-                      key={focusToken}
-                      className={
-                        !sidebarOpen || sideWorkspace.open
-                          ? ""
-                          : "xl:-translate-x-10 2xl:-translate-x-12"
-                      }
-                    />
-                    <div
-                      className={`relative z-10 w-full max-w-2xl space-y-4 panel-motion transition-[translate] ${
-                        !sidebarOpen || sideWorkspace.open
-                          ? ""
-                          : "xl:-translate-x-10 2xl:-translate-x-12"
-                      }`}
-                    >
-                      <h1 className="text-center font-serif text-4xl italic tracking-tight text-foreground">
-                        {heroHeadline}
-                      </h1>
-                      <Composer
-                        variant="hero"
-                        focusToken={focusToken}
-                        draftKey={activeId ? `chat:${activeId}` : "chat:new"}
-                        disabled={!piReady}
-                        streaming={isStreaming}
-                        modelChoice={modelChoice}
-                        onModelChange={onModelChange}
-                        conversationId={activeId}
-                        workspaceDir={workspaceDir}
-                        defaultWorkspace={defaultWorkspace}
-                        onWorkspaceChange={onWorkspaceChange}
-                        onSend={onSend}
-                        onBash={onBash}
-                        onAbort={onAbort}
-                        pendingBackend={pendingBackend}
-                        onPendingBackendChange={setPendingBackend}
-                        pendingCliModel={pendingCliModel}
-                        pendingCliEffort={pendingCliEffort}
-                        onPendingTuningChange={onPendingTuningChange}
-                        backendSwitch={backendSwitch}
-                        onRequestBackendSwitch={requestBackendSwitch}
-                      />
-                    </div>
-                  </div>
+                  <NewChatHero
+                    headline={heroHeadline}
+                    opticalCenter={sidebarOpen && !sideWorkspace.open}
+                    onOwnerStarted={(ownerId, conversationId) => {
+                      openOwner(ownerId);
+                      // Onboarding is a conversation: take the user into it.
+                      if (conversationId) onOpenDetail(conversationId);
+                    }}
+                    onOpenOwner={openOwner}
+                    focusToken={focusToken}
+                    draftKey={activeId ? `chat:${activeId}` : "chat:new"}
+                    disabled={!piReady}
+                    streaming={isStreaming}
+                    modelChoice={modelChoice}
+                    onModelChange={onModelChange}
+                    conversationId={activeId}
+                    workspaceDir={workspaceDir}
+                    defaultWorkspace={defaultWorkspace}
+                    onWorkspaceChange={onWorkspaceChange}
+                    onSend={onSend}
+                    onBash={onBash}
+                    onAbort={onAbort}
+                    pendingBackend={pendingBackend}
+                    onPendingBackendChange={setPendingBackend}
+                    pendingCliModel={pendingCliModel}
+                    pendingCliEffort={pendingCliEffort}
+                    onPendingTuningChange={onPendingTuningChange}
+                    backendSwitch={backendSwitch}
+                    onRequestBackendSwitch={requestBackendSwitch}
+                  />
                 ),
               )
             )}

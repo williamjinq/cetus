@@ -1,10 +1,10 @@
 // Records the README animations from the coded product scenes in index.html,
 // so they follow the sample UI instead of going stale like screen recordings.
 //
-//   node scripts/record-readme.mjs [demo|quick|automation|stills ...]
+//   node scripts/record-readme.mjs [rsi|demo|quick|automation|stills ...]
 //
 // Needs Google Chrome, ffmpeg and gifsicle; Playwright comes from the repo root.
-// Writes docs/cetus-demo.gif, docs/quick-launcher.gif and docs/automation.gif;
+// Writes docs/rsi.gif, docs/cetus-demo.gif, docs/quick-launcher.gif and docs/automation.gif;
 // `stills` writes the two static README screenshots.
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -65,10 +65,10 @@ const cursorSvg = '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 3
 
 const browser = await chromium.launch({ channel: 'chrome' });
 
-async function record(name, output, play) {
+async function record(name, output, play, lossy = 30) {
   const frames = mkdtempSync(join(tmpdir(), `cetus-${name}-`));
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: output ? SCALE : 2, colorScheme: 'dark' });
-  await page.goto(origin);
+  await page.goto(`${origin}?record`);
   await page.addStyleTag({ content: stageCss });
   await page.evaluate(svg => {
     const cursor = document.createElement('div');
@@ -143,12 +143,20 @@ async function record(name, output, play) {
   const input = ['-y', '-loglevel', 'error', '-framerate', String(1000 / FRAME_MS), '-i', join(frames, '%05d.png')];
   execFileSync('ffmpeg', [...input, '-vf', 'palettegen=max_colors=128:stats_mode=diff', palette]);
   execFileSync('ffmpeg', [...input, '-i', palette, '-lavfi', 'paletteuse=dither=none:diff_mode=rectangle', raw]);
-  execFileSync('gifsicle', ['-O3', '--lossy=30', '--loopcount=0', raw, '-o', gif]);
+  execFileSync('gifsicle', ['-O3', `--lossy=${lossy}`, '--loopcount=0', raw, '-o', gif]);
   rmSync(frames, { recursive: true });
   console.log(`${output}: ${count} frames, ${(statSync(gif).size / 1e6).toFixed(2)} MB`);
 }
 
 const scenes = {
+  // One example owner's weekly reviews, week by week.
+  rsi: ['rsi.gif', async ({ page, run, hold }) => {
+    await page.addStyleTag({ content: '.demo-app{display:none!important}#rec-cursor{display:none}#rsi-replay{position:fixed;inset:0;z-index:9000;margin:0;border-radius:0;align-items:center}.rsi-foot{display:none!important}.rsi-glyph{width:min(100%,420px)!important}' });
+    await run(() => document.querySelector('[data-rsi-play]').click());
+    await hold(8200);
+    await hold(2600);
+    // The grain compresses badly; it hides the extra loss too.
+  }, 110],
   // Pick a runtime, send a task, answer a permission in Threads, approve on the board.
   demo: ['cetus-demo.gif', async ({ run, hold, moveTo, click, type, hide, stream }) => {
     await run(() => {
@@ -272,8 +280,8 @@ scenes.stills = [null, async ({ page, run, still }) => {
 }];
 
 const wanted = process.argv.slice(2);
-for (const [name, [output, play]] of Object.entries(scenes)) {
-  if (!wanted.length || wanted.includes(name)) await record(name, output, play);
+for (const [name, [output, play, lossy]] of Object.entries(scenes)) {
+  if (!wanted.length || wanted.includes(name)) await record(name, output, play, lossy);
 }
 await browser.close();
 server.close();

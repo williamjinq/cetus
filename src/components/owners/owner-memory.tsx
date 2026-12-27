@@ -19,6 +19,7 @@ import type { Owner } from "@/lib/types";
 const FILES = [
   "GOAL.md",
   "PLAYBOOK.md",
+  "METHOD.md",
   "BACKLOG.md",
   "EXPERIMENTS.md",
   "FEEDBACK.md",
@@ -43,6 +44,9 @@ export function OwnerMemory({ owner, version }: { owner: Owner; version: string 
       alive = false;
     };
   }, [owner.id, file, version, draft]);
+
+  // The settings block on top is for the machine; the Settings tab shows it.
+  const body = text?.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, "") ?? null;
 
   async function save() {
     if (draft === null) return;
@@ -120,14 +124,14 @@ export function OwnerMemory({ owner, version }: { owner: Owner; version: string 
           </div>
         </>
       ) : (
-        <div className="tactile-card prose prose-sm dark:prose-invert min-h-40 max-w-none rounded-lg border-border bg-card px-5 py-4 prose-pre:bg-secondary prose-pre:text-foreground">
-          {text === null ? null : text.trim() ? (
+        <div className="tactile-card prose prose-sm dark:prose-invert min-h-40 max-w-none rounded-lg border-border bg-card px-5 py-4 prose-headings:font-semibold prose-headings:tracking-tight prose-h1:mb-2 prose-h1:text-lg prose-h2:mb-1.5 prose-h2:mt-6 prose-h2:text-base prose-h3:mt-4 prose-h3:text-sm prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-secondary prose-pre:text-foreground [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+          {body === null ? null : body.trim() ? (
             <ReactMarkdown
               remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
               components={markdownComponents}
               urlTransform={markdownUrlTransform}
             >
-              {text}
+              {body}
             </ReactMarkdown>
           ) : (
             <p className="text-muted-foreground">{t("memory.emptyFile")}</p>

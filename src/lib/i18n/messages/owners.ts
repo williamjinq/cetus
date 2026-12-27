@@ -5,7 +5,7 @@ import type { NamespaceMessages } from "./types";
 // back to English.
 export const owners = {
   en: {
-    "view.title": "Owners",
+    "view.title": "RSI",
     "view.new": "New owner",
 
     "row.waiting": "Waiting on you · {count}",
@@ -64,6 +64,7 @@ export const owners = {
       "No progress in the last {count} runs. Check the activity, send guidance, or change the goal.",
 
     "tab.overview": "Overview",
+    "tab.method": "Method",
     "tab.activity": "Activity",
     "tab.inbox": "Inbox",
     "tab.schedule": "Schedule",
@@ -78,9 +79,35 @@ export const owners = {
     "overview.next": "Next:",
     "overview.noReport": "No report yet. The owner files one at the end of every run.",
     "overview.metrics": "Metrics",
+    "overview.otherMetrics": "Other metrics",
     "overview.noMetrics":
       "No metrics yet. The owner records a baseline during onboarding, then every run.",
 
+    "pulse.predictions": "Predictions right",
+    "pulse.ofSettled": "{right} of {of}",
+    "pulse.noneSettled": "None due yet",
+    "pulse.rules": "Own rules",
+    "pulse.changes": "{kept} kept, {reverted} reverted",
+    "pulse.noChanges": "No changes yet",
+    "pulse.open": "See how its method changed",
+    "pulse.noMetric": "No reading yet",
+    "method.replay": "Replay",
+    "method.pause": "Pause",
+    "method.start": "Day one",
+    "method.startRule": "Started with {count} rules",
+    "method.kept": "Kept",
+    "method.reverted": "Reverted",
+    "method.extended": "Extended",
+    "method.trial": "On trial",
+    "method.rulesNow": "Rules it follows now",
+    "method.rulesThen": "Rules it followed on {date}",
+    "method.rulesStart": "Rules it started with",
+    "method.changes": "Changes to its own rules",
+    "method.checkOn": "Check on {date}",
+    "method.judgedBy": "Judged by: {measure}",
+    "method.empty": "No method yet. At its next weekly review, the owner writes down the rules it works by and can start testing changes to them.",
+    "method.none": "It has not changed a rule yet. Each weekly review can put one change on trial, and it stays only if it helps.",
+    "method.error": "METHOD.md could not be read: {error}",
     "message.title": "Message the owner",
     "message.placeholder":
       "Guidance, a correction, a new priority… It is saved to FEEDBACK.md and the owner acts on it now.",
@@ -90,7 +117,6 @@ export const owners = {
     "message.open": "Open",
 
     "metrics.sinceFirst": "since first",
-    "metrics.chartLabel": "{name} over time",
     "metrics.onePoint": "One data point so far.",
 
     "activity.empty": "No runs yet.",
@@ -159,6 +185,8 @@ export const owners = {
       "What the owner is responsible for: goal, north-star metric, scope, constraints, never-do list. Yours to edit.",
     "memory.about.PLAYBOOK.md":
       "The owner's current strategy and what it has learned. Rewritten at each review.",
+    "memory.about.METHOD.md":
+      "How the owner works: its own rules, the one on trial, and what happened to earlier trials.",
     "memory.about.BACKLOG.md": "Candidate work, highest value first.",
     "memory.about.EXPERIMENTS.md":
       "Every change as a bet: hypothesis, expected metric move, check date, result.",
@@ -206,7 +234,7 @@ export const owners = {
     "new.create": "Create and start onboarding",
   },
   zh: {
-    "view.title": "负责人",
+    "view.title": "RSI",
     "view.new": "新建负责人",
 
     "row.waiting": "等你处理 · {count}",
@@ -260,6 +288,7 @@ export const owners = {
     "stalled.body": "最近 {count} 次运行都没有进展。看看活动记录、给它指示，或调整目标。",
 
     "tab.overview": "概览",
+    "tab.method": "方法",
     "tab.activity": "活动",
     "tab.inbox": "收件箱",
     "tab.schedule": "日程",
@@ -274,8 +303,34 @@ export const owners = {
     "overview.next": "下一步：",
     "overview.noReport": "还没有汇报。负责人每次运行结束时都会提交一份。",
     "overview.metrics": "指标",
+    "overview.otherMetrics": "其他指标",
     "overview.noMetrics": "还没有指标。负责人会在入职时记录基线，之后每次运行都会更新。",
 
+    "pulse.predictions": "预测命中",
+    "pulse.ofSettled": "{of} 次中 {right} 次",
+    "pulse.noneSettled": "还没有到期的",
+    "pulse.rules": "自己的规则",
+    "pulse.changes": "留下 {kept} 条，撤回 {reverted} 条",
+    "pulse.noChanges": "还没改过",
+    "pulse.open": "看它怎么改进方法",
+    "pulse.noMetric": "还没有数据",
+    "method.replay": "回放",
+    "method.pause": "暂停",
+    "method.start": "第一天",
+    "method.startRule": "从 {count} 条规则开始",
+    "method.kept": "留下",
+    "method.reverted": "撤回",
+    "method.extended": "延长试用",
+    "method.trial": "试用中",
+    "method.rulesNow": "现在遵守的规则",
+    "method.rulesThen": "{date} 时遵守的规则",
+    "method.rulesStart": "最初的规则",
+    "method.changes": "它对自己规则的改动",
+    "method.checkOn": "{date} 检查",
+    "method.judgedBy": "判断依据：{measure}",
+    "method.empty": "还没有工作方法。下次每周复盘时，负责人会写下自己的工作规则，并可以开始试验改动。",
+    "method.none": "它还没有改过规则。每周复盘可以试一条改动，有帮助才会留下。",
+    "method.error": "无法读取 METHOD.md：{error}",
     "message.title": "给负责人留言",
     "message.placeholder": "指示、纠正、新的优先级…… 会保存到 FEEDBACK.md，负责人会立刻处理。",
     "message.hint": "⌘↩ 发送",
@@ -284,7 +339,6 @@ export const owners = {
     "message.open": "打开",
 
     "metrics.sinceFirst": "较首次",
-    "metrics.chartLabel": "{name} 随时间变化",
     "metrics.onePoint": "目前只有一个数据点。",
 
     "activity.empty": "还没有运行记录。",
@@ -351,6 +405,7 @@ export const owners = {
     "memory.emptyFile": "空。",
     "memory.about.GOAL.md": "负责人的职责：目标、北极星指标、范围、约束、禁止事项。由你编辑。",
     "memory.about.PLAYBOOK.md": "负责人当前的策略和学到的经验，每次复盘时重写。",
+    "memory.about.METHOD.md": "负责人的工作方法：自己的规则、正在试用的规则，以及过去每次试用的结果。",
     "memory.about.BACKLOG.md": "候选工作，价值最高的排在前面。",
     "memory.about.EXPERIMENTS.md": "每个改动都是一次实验：假设、预期指标变化、检查日期、结果。",
     "memory.about.FEEDBACK.md": "你的长期指示。你发的留言都会记在这里，负责人始终遵守。",

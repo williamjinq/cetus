@@ -12,7 +12,6 @@ import {
   Pause,
   Play,
   Plus,
-  Target,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,12 +25,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { BACKENDS } from "@/components/chat/backend-picker";
 import { api } from "@/lib/api";
 import { formatNextRun } from "@/lib/automation";
 import { useTranslation } from "@/lib/i18n";
 import { useOwnersBootstrap, useOwnersStore } from "@/lib/owners-store";
+import { RsiIcon } from "@/components/owners/rsi-icon";
 import { cn } from "@/lib/utils";
 import { useOwnerAsks } from "@/lib/owner-asks";
 import type { Conversation, Owner } from "@/lib/types";
@@ -40,9 +40,11 @@ import { NewOwnerDialog } from "./new-owner-dialog";
 import { OwnerActivity } from "./owner-activity";
 import { OwnerInbox } from "./owner-inbox";
 import { OwnerMemory } from "./owner-memory";
+import { OwnerMethodTab } from "./owner-method";
 import { OwnerOverview } from "./owner-overview";
 import { OwnerSchedule } from "./owner-schedule";
 import { OwnerSettings } from "./owner-settings";
+import { OwnerTabList, type OwnerTab } from "./owner-tabs";
 import {
   compactNextRun,
   ownerDisplayState,
@@ -63,7 +65,6 @@ interface Props {
   onCloseSession?: () => void;
 }
 
-type Tab = "overview" | "activity" | "inbox" | "schedule" | "memory" | "settings";
 
 export function OwnersView({
   conversations,
@@ -170,7 +171,7 @@ export function OwnersView({
       {sessionOpen && session ? (
         <section className="flex min-h-0 min-w-0 flex-1 flex-col">{session}</section>
       ) : (
-      <section className="scrollbar-slim min-w-0 flex-1 overflow-y-auto">
+      <section className="scrollbar-slim scrollbar-stable min-w-0 flex-1 overflow-y-auto">
         {selected && (
           <OwnerDetail
             key={selected.id}
@@ -243,7 +244,7 @@ function OwnersIntro({ onNew }: { onNew: () => void }) {
   return (
     <Card className="gap-0 px-6 py-7">
       <span className="tactile-card flex size-9 items-center justify-center rounded-lg border-border/70 bg-card text-muted-foreground">
-        <Target className="size-4.5" />
+        <RsiIcon className="size-4.5" />
       </span>
       <h2 className="mt-4 flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
         {t("intro.title")}
@@ -289,7 +290,7 @@ function OwnerDetail({
   );
   // Always the Overview: it leads with whatever is waiting on the user, next to
   // the report and metrics needed to decide.
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<OwnerTab>("overview");
   const waiting = owner.openInbox + asks.length;
   const [busy, setBusy] = useState(false);
   const backend = BACKENDS.find((b) => b.id === owner.backend);
@@ -396,14 +397,14 @@ function OwnerDetail({
       </header>
 
       <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-        <Meta label={t("meta.nextRun")}>
-          {owner.status === "paused"
-            ? t("state.paused")
-            : owner.nextRunAt
-              ? formatNextRun(owner.nextRunAt)
-              : "—"}
-        </Meta>
-        <Meta label={t("meta.lastRun")}>{relativeTime(owner.lastRunAt)}</Meta>
+        {(owner.status === "paused" || owner.nextRunAt) && (
+          <Meta label={t("meta.nextRun")}>
+            {owner.status === "paused" ? t("state.paused") : formatNextRun(owner.nextRunAt!)}
+          </Meta>
+        )}
+        {owner.lastRunAt && (
+          <Meta label={t("meta.lastRun")}>{relativeTime(owner.lastRunAt)}</Meta>
+        )}
         <Meta label={t("meta.runsToday")}>
           {owner.runsToday}/{owner.maxRunsPerDay}
         </Meta>
@@ -462,49 +463,39 @@ function OwnerDetail({
         </Card>
       )}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 min-w-0 flex-col gap-0">
-        <TabsList variant="line" className="h-auto w-full justify-start gap-4 rounded-none border-b border-border p-0 [&>button]:-mb-px [&>button]:flex-none [&>button]:rounded-none [&>button]:border-0 [&>button]:border-b-2 [&>button]:border-transparent [&>button]:px-0.5 [&>button]:pb-2 [&>button]:pt-1 [&>button[data-state=active]]:border-foreground [&>button[data-state=active]]:text-foreground">
-          <TabsTrigger value="overview">{t("tab.overview")}</TabsTrigger>
-          <TabsTrigger value="activity">{t("tab.activity")}</TabsTrigger>
-          <TabsTrigger value="inbox">
-            {t("tab.inbox")}
-            {waiting > 0 && (
-              <Badge variant="warning" className="ml-1 h-4 min-w-4 px-1">
-                {waiting}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="schedule">{t("tab.schedule")}</TabsTrigger>
-          <TabsTrigger value="memory">{t("tab.memory")}</TabsTrigger>
-          <TabsTrigger value="settings">{t("tab.settings")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview" className="pt-5">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as OwnerTab)} className="mt-6 min-w-0 flex-col gap-0">
+        <OwnerTabList tab={tab} waiting={waiting} />
+        <TabsContent value="overview" className="pt-4">
           <OwnerOverview
             owner={owner}
             version={version}
             open={myInbox.filter((i) => i.status === "open")}
             asks={asks}
             onShowInbox={() => setTab("inbox")}
+            onShowMethod={() => setTab("method")}
             onOpenConversation={onOpenConversation}
           />
         </TabsContent>
-        <TabsContent value="activity" className="pt-5">
+        <TabsContent value="method" className="pt-4">
+          <OwnerMethodTab owner={owner} version={version} />
+        </TabsContent>
+        <TabsContent value="activity" className="pt-4">
           <OwnerActivity
             owner={owner}
             version={version}
             onOpenConversation={onOpenConversation}
           />
         </TabsContent>
-        <TabsContent value="inbox" className="pt-5">
+        <TabsContent value="inbox" className="pt-4">
           <OwnerInbox items={myInbox} asks={asks} onOpenConversation={onOpenConversation} />
         </TabsContent>
-        <TabsContent value="schedule" className="pt-5">
+        <TabsContent value="schedule" className="pt-4">
           <OwnerSchedule owner={owner} version={version} onOpenConversation={onOpenConversation} />
         </TabsContent>
-        <TabsContent value="memory" className="pt-5">
+        <TabsContent value="memory" className="pt-4">
           <OwnerMemory owner={owner} version={version} />
         </TabsContent>
-        <TabsContent value="settings" className="pt-5">
+        <TabsContent value="settings" className="pt-4">
           <OwnerSettings owner={owner} />
         </TabsContent>
       </Tabs>

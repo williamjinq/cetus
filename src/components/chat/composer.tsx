@@ -177,6 +177,9 @@ interface Props {
   onAbort: () => void;
   /** Visual variant: hero (large, centered with headline) vs docked (bottom). */
   variant?: "hero" | "docked";
+  /** The draft is an owner's goal, not a message: it goes out as typed, with
+   *  no screen context or mention details, and takes no attachments. */
+  goal?: boolean;
   placeholder?: string;
   /** Bumping this number forces the textarea to refocus (e.g. when the user
    *  clicks "New chat" while already on the hero — the component doesn't
@@ -225,6 +228,7 @@ export function Composer({
   onBash,
   onAbort,
   variant = "docked",
+  goal = false,
   placeholder,
   focusToken,
   draftKey,
@@ -1400,6 +1404,25 @@ export function Composer({
       return;
     }
     const trimmedText = text.trim();
+    if (goal) {
+      if (!trimmedText) return;
+      if (attachments.length > 0) {
+        setAttachError(t("rsi.noAttachments"));
+        return;
+      }
+      recordPromptHistory(trimmedText);
+      onSend(trimmedText, [], {
+        backend,
+        cliModel: pendingCliModel ?? "",
+        cliEffort: pendingCliEffort ?? "",
+      });
+      closeSlash();
+      closeMention();
+      updateText("");
+      updateMentionRefs([]);
+      setAttachError(null);
+      return;
+    }
     if (backend === "codex" && attachments.length === 0) {
       if (trimmedText === "/status") {
         const model = conversationId

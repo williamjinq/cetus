@@ -26,7 +26,6 @@ import {
   PlusCircle,
   RefreshCw,
   Settings as SettingsIcon,
-  Target,
 } from "lucide-react";
 import { useOwnerAsks } from "@/lib/owner-asks";
 import {
@@ -71,6 +70,7 @@ import {
   type ConversationMode,
   type SidebarView,
 } from "@/components/sidebar/view-toggle";
+import { RsiIcon } from "@/components/owners/rsi-icon";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
 import {
@@ -467,20 +467,6 @@ export const AppSidebar = memo(function AppSidebar({
             <ModeSelect mode={mode} onChange={onViewChange} />
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={t("nav.automations")}
-              isActive={view === "automations"}
-              onClick={() => onViewChange("automations")}
-              className={SIDEBAR_ROW_STATE_CLASS}
-            >
-              <Clock />
-              <span>{t("nav.automations")}</span>
-              <Kbd className="ml-auto border-transparent">
-                {shortcutLabels.openAutomations}
-              </Kbd>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
             {/* Owners: long-running agents that own a goal. The count is
                 requests from owners waiting on the user; it takes the shortcut
                 hint's place, as the row has no room for both. */}
@@ -490,7 +476,7 @@ export const AppSidebar = memo(function AppSidebar({
               onClick={() => onViewChange("owners")}
               className={SIDEBAR_ROW_STATE_CLASS}
             >
-              <Target />
+              <RsiIcon />
               <span>{t("nav.owners")}</span>
               <BetaBadge />
               {ownerInbox > 0 ? (
@@ -502,6 +488,20 @@ export const AppSidebar = memo(function AppSidebar({
                   {shortcutLabels.openOwners}
                 </Kbd>
               )}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip={t("nav.automations")}
+              isActive={view === "automations"}
+              onClick={() => onViewChange("automations")}
+              className={SIDEBAR_ROW_STATE_CLASS}
+            >
+              <Clock />
+              <span>{t("nav.automations")}</span>
+              <Kbd className="ml-auto border-transparent">
+                {shortcutLabels.openAutomations}
+              </Kbd>
             </SidebarMenuButton>
           </SidebarMenuItem>
           {mode !== "threads" && (

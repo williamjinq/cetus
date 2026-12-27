@@ -26,9 +26,10 @@ use std::path::{Path, PathBuf};
 pub const MANUAL: &str = include_str!("owner_manual.md");
 
 /// Files the app scaffolds in a fresh home and lets the UI read/edit.
-pub const MEMORY_FILES: [&str; 6] = [
+pub const MEMORY_FILES: [&str; 7] = [
     "GOAL.md",
     "PLAYBOOK.md",
+    "METHOD.md",
     "BACKLOG.md",
     "EXPERIMENTS.md",
     "FEEDBACK.md",
@@ -224,7 +225,7 @@ fn default_kind() -> String {
 }
 
 pub fn default_autonomy() -> String {
-    "ask".to_string()
+    "auto".to_string()
 }
 
 pub fn default_max_runs() -> i64 {
@@ -301,7 +302,7 @@ pub fn unique_home(root: &Path, slug: &str) -> PathBuf {
 pub fn scaffold_home(home: &Path, name: &str, goal: &str) -> std::io::Result<()> {
     std::fs::create_dir_all(home.join("journal"))?;
     std::fs::create_dir_all(home.join("scripts"))?;
-    let files: [(&str, String); 7] = [
+    let files: [(&str, String); 8] = [
         (
             "README.md",
             format!(
@@ -327,6 +328,19 @@ pub fn scaffold_home(home: &Path, name: &str, goal: &str) -> std::io::Result<()>
                 .to_string(),
         ),
         (
+            "METHOD.md",
+            "# Method\n\nHow I work. Changed only at reviews, one rule at a time, and kept only if \
+             it helps.\n\n## Rules\n\n\
+             1. Prefer the experiment that gives an answer soonest.\n\
+             2. Change one thing at a time when the results would be hard to tell apart.\n\n\
+             ## On trial\n\nNone.\n\n\
+             ```\n- New rule:\n- Replaces:\n- Why:\n- Measure, and its value now:\n\
+             - Started: YYYY-MM-DD\n- Check on: YYYY-MM-DD\n```\n\n\
+             ## History\n\nWhat happened to each trial (kept, reverted, or extended) and the \
+             evidence. Newest last.\n"
+                .to_string(),
+        ),
+        (
             "BACKLOG.md",
             "# Backlog\n\nCandidate work, highest value first. Each run picks from the top.\n\n"
                 .to_string(),
@@ -335,7 +349,7 @@ pub fn scaffold_home(home: &Path, name: &str, goal: &str) -> std::io::Result<()>
             "EXPERIMENTS.md",
             "# Experiments\n\nEvery change is a bet. One entry per experiment:\n\n\
              ```\n## <short name> — <status: running | won | lost | inconclusive>\n\
-             - Hypothesis:\n- Change:\n- Metric + expected move:\n- Shipped: YYYY-MM-DD\n\
+             - Hypothesis:\n- Change:\n- Metric + predicted move:\n- Shipped: YYYY-MM-DD\n\
              - Check on: YYYY-MM-DD\n- Result:\n```\n"
                 .to_string(),
         ),
@@ -590,7 +604,9 @@ mod tests {
             std::fs::read_to_string(dir.join("GOAL.md")).unwrap(),
             "mine"
         );
-        assert!(dir.join("PLAYBOOK.md").exists());
+        for file in MEMORY_FILES {
+            assert!(dir.join(file).exists(), "{file} not scaffolded");
+        }
         assert!(dir.join("journal").is_dir());
         std::fs::remove_dir_all(&dir).ok();
     }

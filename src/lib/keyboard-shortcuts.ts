@@ -155,8 +155,8 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   },
   {
     id: "openOwners",
-    label: "Open owners",
-    description: "Open the Owners page, or go back to where you were",
+    label: "Open RSI",
+    description: "Open the RSI page, or go back to where you were",
     defaultAccelerator: "Shift+Cmd+O",
   },
   {

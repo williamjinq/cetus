@@ -33,6 +33,15 @@
   opacity: calc(var(--glyph-glow-opacity) * 0.4);
 }
 
+/* RSI picked: the same light, turned up. */
+.glyph-backdrop[data-rsi] .glyph-glow {
+  --glyph-glow-opacity: 0.62;
+}
+
+.glyph-backdrop[data-rsi] svg {
+  color: color-mix(in oklab, var(--primary) 45%, transparent);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .glyph-glow {
     animation: glyph-glow-rise 1.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;

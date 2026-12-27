@@ -10,7 +10,9 @@ import { useTranslation } from "@/lib/i18n";
 import type { Conversation, Owner, OwnerInboxItem, OwnerMetricPoint } from "@/lib/types";
 import { MetricChart } from "./metric-chart";
 import { WaitingList } from "./owner-inbox";
+import { OwnerPulse } from "./owner-method";
 import { EmptyNote, relativeTime, SectionLabel } from "./owner-status";
+import { useOwnerRsi } from "./use-owner-rsi";
 
 /** Requests shown in full before "View all"; more would bury the report. */
 const WAITING_LIMIT = 3;
@@ -21,6 +23,7 @@ export function OwnerOverview({
   open,
   asks,
   onShowInbox,
+  onShowMethod,
   onOpenConversation,
 }: {
   owner: Owner;
@@ -30,9 +33,11 @@ export function OwnerOverview({
   /** Runs blocked mid-turn on a question or permission. */
   asks: Conversation[];
   onShowInbox: () => void;
+  onShowMethod: () => void;
   onOpenConversation: (id: string) => void;
 }) {
   const { t } = useTranslation("owners");
+  const rsi = useOwnerRsi(owner.id, version);
   const [points, setPoints] = useState<OwnerMetricPoint[]>([]);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -83,9 +88,16 @@ export function OwnerOverview({
   }
 
   const report = owner.lastReport;
+  const pulse = owner.status !== "onboarding";
+  // The pulse already draws the goal's own metric.
+  const headline = pulse ? rsi?.series[0]?.name : undefined;
+  const others = series.filter(([name]) => name !== headline);
 
   return (
     <div className="grid grid-cols-1 gap-6">
+      {pulse && (
+        <OwnerPulse rsi={rsi} onShowMethod={onShowMethod} />
+      )}
       {open.length + asks.length > 0 && (
         <section>
           <SectionLabel>{t("state.waiting")}</SectionLabel>
@@ -136,18 +148,22 @@ export function OwnerOverview({
         )}
       </section>
 
-      <section>
-        <SectionLabel>{t("overview.metrics")}</SectionLabel>
-        {series.length > 0 ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {series.map(([name, pts]) => (
-              <MetricChart key={name} name={name} points={pts} />
-            ))}
-          </div>
-        ) : (
-          <EmptyNote>{t("overview.noMetrics")}</EmptyNote>
-        )}
-      </section>
+      {(others.length > 0 || !headline) && (
+        <section>
+          <SectionLabel>
+            {t(headline ? "overview.otherMetrics" : "overview.metrics")}
+          </SectionLabel>
+          {others.length > 0 ? (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
+              {others.map(([name, pts]) => (
+                <MetricChart key={name} name={name} points={pts} />
+              ))}
+            </div>
+          ) : (
+            <EmptyNote>{t("overview.noMetrics")}</EmptyNote>
+          )}
+        </section>
+      )}
 
       <section>
         <SectionLabel>{t("message.title")}</SectionLabel>

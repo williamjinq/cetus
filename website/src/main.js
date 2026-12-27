@@ -1,6 +1,7 @@
 import './feature-scenes.js';
 import './hero-grain.js';
 import './product-demo.js';
+import './rsi-replay.js';
 const root = document.documentElement;
 const themeButton = document.querySelector('.theme-toggle');
 const themeLabel = document.getElementById('theme-label');

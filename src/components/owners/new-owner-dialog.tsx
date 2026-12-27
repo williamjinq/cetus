@@ -46,7 +46,7 @@ export function NewOwnerDialog({
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [repos, setRepos] = useState<OwnerWorkspace[]>([]);
-  const [autonomy, setAutonomy] = useState<OwnerAutonomy>("ask");
+  const [autonomy, setAutonomy] = useState<OwnerAutonomy>("auto");
   const [backend, setBackend] = useState<BackendId>(defaultBackend);
   const [model, setModel] = useState<ModelChoice>(DEFAULT_MODEL_CHOICE);
   const [cliModel, setCliModel] = useState("");
@@ -59,7 +59,7 @@ export function NewOwnerDialog({
     setName("");
     setGoal("");
     setRepos([]);
-    setAutonomy("ask");
+    setAutonomy("auto");
     setBackend(defaultBackend);
     setModel(DEFAULT_MODEL_CHOICE);
     setCliModel("");

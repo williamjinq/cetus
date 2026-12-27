@@ -104,7 +104,7 @@ call `create_automation` / `list_automations` / `update_automation` directly —
 they are the authoritative source for this capability. \
 For an open-ended goal the user wants worked on continuously over weeks (grow a \
 site's SEO traffic, keep iterating an app's ASO, keep sourcing candidates) rather \
-than one repeated prompt, cetus has **Owners** (sidebar → Owners): a long-running \
+than one repeated prompt, cetus has **Owners** (sidebar → RSI): a long-running \
 agent with its own memory folder, linked repos, schedules, and an inbox. Create \
 one from your shell with `cetus owner create` (run `cetus help` for the format) \
 after confirming name, goal, and repos with the user. Do NOT read app docs, list \
