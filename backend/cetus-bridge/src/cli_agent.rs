@@ -395,6 +395,13 @@ pub struct EventTranslator {
     /// when requested; the cumulative assistant snapshot then becomes the
     /// lossless fallback instead of leaving the turn blank.
     claude_streamed_content: bool,
+    /// Id of the API message currently streaming, from its message_start.
+    claude_message_id: Option<String>,
+    /// Id of the last API message whose blocks arrived as partials. Tools run
+    /// while their message is still streaming, so a tool result can reset
+    /// `claude_streamed_content` before that message's remaining snapshots
+    /// arrive; this keeps them recognized as redundant.
+    claude_streamed_message_id: Option<String>,
     /// True once the terminal `result` event arrived (claude bidirectional
     /// mode: the process idles for more stdin after this — the runner uses
     /// this flag to close the turn).
@@ -661,6 +668,8 @@ impl EventTranslator {
             codex_message_phases: std::collections::HashMap::new(),
             codex_tool_output: std::collections::HashMap::new(),
             claude_streamed_content: false,
+            claude_message_id: None,
+            claude_streamed_message_id: None,
             saw_result: false,
             result_error: None,
             started_items: std::collections::HashSet::new(),
@@ -741,6 +750,8 @@ impl EventTranslator {
         self.codex_message_phases.clear();
         self.codex_tool_output.clear();
         self.claude_streamed_content = false;
+        self.claude_message_id = None;
+        self.claude_streamed_message_id = None;
         self.saw_result = false;
         self.result_error = None;
         self.opened = false;

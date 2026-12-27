@@ -602,7 +602,7 @@ export const ToolUseCard = memo(function ToolUseCard({ id, block }: { id?: strin
             <span className="shrink-0 text-muted-foreground group-hover/tool:text-foreground/80">{verb}</span>
             {target && (
               <span
-                className={cn("min-w-0 truncate text-foreground/85", target.mono && "font-mono text-[0.92em]")}
+                className={cn("min-w-0 truncate text-muted-foreground group-hover/tool:text-foreground/80", target.mono && "font-mono text-[0.92em]")}
                 title={target.title}
               >
                 {target.text}

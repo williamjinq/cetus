@@ -939,13 +939,13 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   100% { background-position: -200% 0; }
 }
 
-/* Claude Code-style status shimmer: a foreground highlight sweeping through
-   muted text. Theme variables keep it right in light and dark. */
+/* Status shimmer: a fainter band sweeping through muted text. It never goes
+   darker than muted, so live steps stay quieter than the agent's reply. */
 @utility animate-shimmer-text {
   background-image: linear-gradient(
     90deg,
     var(--color-muted-foreground) 0%,
-    var(--color-foreground) 50%,
+    color-mix(in oklab, var(--color-muted-foreground) 45%, transparent) 50%,
     var(--color-muted-foreground) 100%
   );
   background-size: 200% 100%;

@@ -406,7 +406,15 @@ impl EventTranslator {
                 let Some(event) = v.get("event") else {
                     return Vec::new();
                 };
-                self.on_claude_stream_event(event)
+                let out = self.on_claude_stream_event(event);
+                let is_block = event
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t.starts_with("content_block"));
+                if is_block && self.claude_streamed_content {
+                    self.claude_streamed_message_id = self.claude_message_id.clone();
+                }
+                out
             }
             // Cumulative snapshots — normally redundant with stream_event
             // partials. They are also our compatibility fallback when a CLI
@@ -420,7 +428,10 @@ impl EventTranslator {
                 }
                 let msg = v.get("message");
                 let model = msg.and_then(|m| m.get("model")).and_then(|m| m.as_str());
-                if model != Some("<synthetic>") && self.claude_streamed_content {
+                let id = msg.and_then(|m| m.get("id")).and_then(Value::as_str);
+                let streamed = self.claude_streamed_content
+                    || (id.is_some() && id == self.claude_streamed_message_id.as_deref());
+                if model != Some("<synthetic>") && streamed {
                     return Vec::new();
                 }
                 let mut out = Vec::new();
@@ -651,6 +662,10 @@ impl EventTranslator {
         let ty = event.get("type").and_then(|t| t.as_str()).unwrap_or("");
         match ty {
             "message_start" => {
+                self.claude_message_id = event
+                    .pointer("/message/id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
                 if let Some(message) = event.get("message") {
                     self.claude_model = message
                         .get("model")

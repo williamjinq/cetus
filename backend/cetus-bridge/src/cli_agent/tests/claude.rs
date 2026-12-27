@@ -835,3 +835,44 @@ fn claude_prompt_suggestions_flag_is_opt_in() {
     );
     assert!(on.iter().any(|a| a == "--prompt-suggestions"));
 }
+
+/// The CLI runs tools while the model is still streaming the same message, so
+/// a tool result can land between a later block's start and its cumulative
+/// snapshot. That snapshot is still redundant and must not render twice.
+#[test]
+fn claude_mid_message_tool_result_does_not_duplicate_next_tool() {
+    let mut tr = EventTranslator::new(CliBackend::ClaudeCode);
+    let start = |i: u32, id: &str| {
+        json!({"type":"stream_event","event":{"type":"content_block_start","index":i,"content_block":{"type":"tool_use","id":id,"name":"Bash","input":{}}}}).to_string()
+    };
+    let stop = |i: u32| {
+        json!({"type":"stream_event","event":{"type":"content_block_stop","index":i}}).to_string()
+    };
+    let snapshot = |msg: &str, id: &str| {
+        json!({"type":"assistant","message":{"id":msg,"content":[{"type":"tool_use","id":id,"name":"Bash","input":{}}]}}).to_string()
+    };
+    let result = |id: &str| {
+        json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":id,"content":"ok"}]}}).to_string()
+    };
+    tr.on_line(r#"{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1","content":[]}}}"#);
+    tr.on_line(&start(0, "a"));
+    assert!(tr.on_line(&snapshot("m1", "a")).is_empty());
+    tr.on_line(&stop(0));
+    tr.on_line(&start(1, "b"));
+    tr.on_line(&result("a"));
+    assert!(tr.on_line(&snapshot("m1", "b")).is_empty());
+    assert_eq!(
+        types(&tr.on_line(&stop(1))),
+        vec!["message_update:toolcall_end"]
+    );
+    tr.on_line(&result("b"));
+
+    // A later message without partials still falls back to its snapshot.
+    assert_eq!(
+        types(&tr.on_line(&snapshot("m2", "c"))),
+        vec![
+            "message_update:toolcall_start",
+            "message_update:toolcall_end"
+        ]
+    );
+}
