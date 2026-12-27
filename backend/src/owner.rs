@@ -93,7 +93,7 @@ pub struct OwnerView {
     pub stalled: bool,
 }
 
-/// End-of-run summary an owner files with `cetus owner report`.
+/// End-of-run summary an owner files with `cetus rsi report`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnerReport {
@@ -159,7 +159,7 @@ pub struct MetricPoint {
     pub value: f64,
 }
 
-/// Create payload (UI dialog, `cetus owner create`).
+/// Create payload (UI dialog, `cetus rsi create`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnerInput {
@@ -167,7 +167,7 @@ pub struct OwnerInput {
     pub goal: String,
     #[serde(default)]
     pub workspaces: Vec<OwnerWorkspace>,
-    /// Empty → `~/Cetus/owners/<slug>`.
+    /// Empty → `~/Cetus/rsi/<slug>`.
     #[serde(default)]
     pub home_dir: Option<String>,
     #[serde(default = "default_autonomy")]
@@ -202,7 +202,7 @@ pub struct OwnerPatch {
     pub cli_effort: Option<String>,
 }
 
-/// A schedule an owner asks for (charter proposal or `cetus owner schedule
+/// A schedule an owner asks for (charter proposal or `cetus rsi schedule
 /// add`). Becomes an automation tagged with the owner's id.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -252,12 +252,12 @@ pub fn validate_run_kind(k: &str) -> Result<(), String> {
 
 // ---- home directory ------------------------------------------------------
 
-/// `~/Cetus/owners`, the default parent of owner homes.
+/// `~/Cetus/rsi`, the default parent of owner homes.
 pub fn owners_root() -> PathBuf {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    home.join("Cetus").join("owners")
+    home.join("Cetus").join("rsi")
 }
 
 /// A filesystem-safe slug for a home directory name. Keeps ASCII letters and
@@ -452,14 +452,14 @@ pub fn build_run_prompt(c: &RunContext<'_>) -> String {
     let o = c.owner;
     let mut s = String::new();
     s.push_str(&format!(
-        "[Cetus Owner run] You are the Owner \"{}\" (id {}). Run kind: {}. Run #{}.\n\n",
+        "[Cetus RSI run] You are the agent of the RSI project \"{}\" (id {}). Run kind: {}. Run #{}.\n\n",
         o.name,
         o.id,
         c.kind,
         o.run_count + 1
     ));
     s.push_str(&format!(
-        "FIRST read the Owner manual at {} and follow it exactly.\n\n",
+        "FIRST read the RSI manual at {} and follow it exactly.\n\n",
         c.manual_path.display()
     ));
     s.push_str(&format!("Home (your memory): {}\n", o.home_dir));
@@ -506,7 +506,7 @@ pub fn build_run_prompt(c: &RunContext<'_>) -> String {
         s.push_str(
             "\nThis is your onboarding run: the human is in this chat with you. Follow the \
              manual's Onboarding section, and finish by filing the charter with \
-             `cetus owner charter`.\n",
+             `cetus rsi charter`.\n",
         );
     }
     s
@@ -584,7 +584,7 @@ mod tests {
             manual_path: Path::new("/m/MANUAL.md"),
             cwd: "/h",
         });
-        assert!(p.contains("Owner \"SEO Growth\" (id own_1)"));
+        assert!(p.contains("RSI project \"SEO Growth\" (id own_1)"));
         assert!(p.contains("Run #5"));
         assert!(p.contains("/m/MANUAL.md"));
         assert!(p.contains("Goal: Grow clicks"));

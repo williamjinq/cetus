@@ -10,9 +10,11 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
+import { Kbd } from "@/components/ui/kbd";
 import { RsiIcon } from "@/components/owners/rsi-icon";
 import { api } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
+import { matchesShortcut, shortcutDisplay, useKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { ownerNameFromGoal } from "@/lib/owner-method";
 import {
   Composer,
@@ -50,6 +52,27 @@ export function NewChatHero({
   const [restored, setRestored] = useState<ComposerDraftRequest | null>(null);
   const columnRef = useRef<HTMLDivElement>(null);
   const shift = opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : "";
+
+  const shortcut = useKeyboardShortcuts().toggleRsi;
+
+  function pick(next: "chat" | "rsi") {
+    setMode(next);
+    requestAnimationFrame(() =>
+      columnRef.current?.querySelector("textarea")?.focus({ preventScroll: true }),
+    );
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || !matchesShortcut(e, shortcut)) return;
+      // A dialog or the command palette is on top.
+      if (document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      pick(rsi ? "chat" : "rsi");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shortcut, rsi]);
 
   async function startOwner(
     goal: string,
@@ -95,25 +118,29 @@ export function NewChatHero({
       >
         {/* Hangs above the column, so the headline keeps its place. */}
         <div className="absolute inset-x-0 bottom-full flex justify-center pb-5">
-          <SegmentedControl
-            value={mode}
-            onValueChange={(next) => {
-              setMode(next);
-              requestAnimationFrame(() =>
-                columnRef.current?.querySelector("textarea")?.focus({ preventScroll: true }),
-              );
-            }}
-            aria-label={t("rsi.switch")}
-          >
-            <SegmentedControlItem value="chat">
-              <MessageSquare />
-              {t("rsi.chat")}
-            </SegmentedControlItem>
-            <SegmentedControlItem value="rsi">
-              <RsiIcon />
-              {t("rsi.rsi")}
-            </SegmentedControlItem>
-          </SegmentedControl>
+          <div className="relative">
+            <SegmentedControl
+              value={mode}
+              onValueChange={pick}
+              aria-label={t("rsi.switch")}
+              aria-keyshortcuts={shortcut.replace("Cmd", "Meta").replace("Ctrl", "Control") || undefined}
+            >
+              <SegmentedControlItem value="chat">
+                <MessageSquare />
+                {t("rsi.chat")}
+              </SegmentedControlItem>
+              <SegmentedControlItem value="rsi">
+                <RsiIcon />
+                {t("rsi.rsi")}
+              </SegmentedControlItem>
+            </SegmentedControl>
+            {/* Beside the switch, not in it: the switch stays centered. */}
+            {shortcut && (
+              <Kbd className="absolute left-full top-1/2 ml-2 -translate-y-1/2" aria-hidden>
+                {shortcutDisplay(shortcut)}
+              </Kbd>
+            )}
+          </div>
         </div>
         <h1 className="text-center font-serif text-4xl italic tracking-tight text-foreground">
           {rsi ? t("rsi.headline") : headline}

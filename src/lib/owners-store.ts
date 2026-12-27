@@ -1,7 +1,7 @@
 "use client";
 // Live Owners state shared by the sidebar (badge) and the Owners page. Loaded
 // once, then kept current by owner_* app events, so a change made anywhere —
-// the page, `cetus owner …` from an agent, a scheduled run — shows up at once.
+// the page, `cetus rsi …` from an agent, a scheduled run — shows up at once.
 
 import { useEffect } from "react";
 import { create } from "zustand";

@@ -373,7 +373,7 @@ impl AppState {
         let mut env = secrets::load_env();
         // The `cetus` CLI (socket, PATH shim, caller id, artifact dir) so pi's
         // bash can reach the app the same way CLI runtimes do — owner runs
-        // depend on `cetus owner …`.
+        // depend on `cetus rsi …`.
         // Local only: a remote workspace's env is replayed on the remote host,
         // where this Mac's PATH and socket mean nothing.
         if cetus_bridge::remote::parse_remote_workspace(&conv.workspace_dir).is_none() {

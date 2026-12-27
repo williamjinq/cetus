@@ -1,5 +1,5 @@
 //! Owner operations shared by the frontend commands, the control socket
-//! (`cetus owner …`), and the scheduler. Every mutation emits an app event so
+//! (`cetus rsi …`), and the scheduler. Every mutation emits an app event so
 //! the Owners page stays live no matter who made the change.
 
 use crate::app_event::AppEvent;
@@ -67,7 +67,7 @@ fn load(store: &Store, id: &str) -> Result<Owner, String> {
     store
         .get_owner(id)
         .map_err(err)?
-        .ok_or_else(|| format!("owner not found: {id}"))
+        .ok_or_else(|| format!("RSI project not found: {id}"))
 }
 
 pub fn list(store: &Store) -> Result<Vec<OwnerView>, String> {
@@ -119,7 +119,7 @@ fn memory_path(o: &Owner, name: &str) -> Result<PathBuf, String> {
     if owner::MEMORY_FILES.contains(&name) {
         Ok(Path::new(&o.home_dir).join(name))
     } else {
-        Err(format!("not an owner memory file: {name}"))
+        Err(format!("not a project memory file: {name}"))
     }
 }
 
@@ -141,7 +141,7 @@ pub fn write_file(store: &Store, id: &str, name: &str, text: &str) -> Result<(),
 
 // ---- caller resolution -----------------------------------------------------
 
-/// Which owner a `cetus owner …` call acts on. Inside an owner run the calling
+/// Which owner a `cetus rsi …` call acts on. Inside an owner run the calling
 /// conversation decides, and naming a different owner is refused, so an owner
 /// can only touch its own schedules and inbox. Outside a run the caller must
 /// name one.
@@ -160,7 +160,7 @@ pub fn resolve_caller(
     };
     match (from_run, explicit.filter(|e| !e.is_empty())) {
         (Some(mine), Some(named)) if mine != named => Err(format!(
-            "this run belongs to owner {mine}; it can't act on owner {named}"
+            "this run belongs to project {mine}; it can't act on project {named}"
         )),
         (Some(mine), _) => Ok(mine),
         (None, Some(named)) => {
@@ -168,7 +168,7 @@ pub fn resolve_caller(
             Ok(named.to_string())
         }
         (None, None) => Err(
-            "no owner: run this inside an owner run, or pass the owner id (`cetus owner list`)"
+            "no project: run this inside a project's run, or pass its id (`cetus rsi list`)"
                 .to_string(),
         ),
     }
@@ -373,7 +373,7 @@ pub fn unlink(handle: &AppHandle, id: &str, dir: &str) -> Result<OwnerView, Stri
         .delete_owner_workspace(id, &normalize_dir(dir))
         .map_err(err)?;
     if n == 0 {
-        return Err(format!("{dir} is not linked to this owner"));
+        return Err(format!("{dir} is not linked to this project"));
     }
     emit_owner(handle, id);
     get(&state.store, id)
@@ -449,10 +449,10 @@ pub async fn start_run(
             })
         };
         if o.status == "paused" {
-            return skip("owner is paused");
+            return skip("the project is paused");
         }
         if o.status == "onboarding" {
-            return skip("owner is still onboarding (charter not approved)");
+            return skip("still setting up (charter not approved)");
         }
         let today = store
             .count_owner_runs_since(owner_id, start_of_today_ms())
@@ -463,7 +463,7 @@ pub async fn start_run(
         if let Some(last) = o.last_run_at {
             if now - last < owner::MIN_RUN_GAP_MS {
                 return Ok(Fired::Skipped {
-                    reason: "another run of this owner started less than 20 minutes ago"
+                    reason: "another run of this project started less than 20 minutes ago"
                         .to_string(),
                     retry_at: Some(last + owner::MIN_RUN_GAP_MS),
                 });
@@ -477,7 +477,7 @@ pub async fn start_run(
         let mut g = ctx.inflight.lock().unwrap_or_else(|e| e.into_inner());
         if !g.insert(claim_key.clone()) {
             return Ok(Fired::Skipped {
-                reason: "a run of this owner is starting right now".to_string(),
+                reason: "a run of this project is starting right now".to_string(),
                 retry_at: Some(now + 60_000),
             });
         }
@@ -505,7 +505,7 @@ pub async fn start_run(
         Some(d) if d == o.home_dir || workspaces.iter().any(|w| w.dir == d) => d,
         Some(d) => {
             return Err(format!(
-                "{d} is neither this owner's home nor one of its linked repos"
+                "{d} is neither this project's home nor one of its linked repos"
             ))
         }
         None => o.home_dir.clone(),
@@ -657,7 +657,7 @@ fn check_schedule_dir(store: &Store, o: &Owner, s: &OwnerScheduleInput) -> Resul
         let linked = store.list_owner_workspaces(&o.id).map_err(err)?;
         if d != o.home_dir && !linked.iter().any(|w| w.dir == d) {
             return Err(format!(
-                "{d} isn't linked to this owner; link it first (`cetus owner link`)"
+                "{d} isn't linked to this project; link it first (`cetus rsi link`)"
             ));
         }
     }
@@ -683,7 +683,9 @@ fn owned_schedule(store: &Store, owner_id: &str, sched_id: &str) -> Result<Autom
         .map_err(err)?
         .ok_or_else(|| format!("schedule not found: {sched_id}"))?;
     if a.owner_id.as_deref() != Some(owner_id) {
-        return Err(format!("schedule {sched_id} doesn't belong to this owner"));
+        return Err(format!(
+            "schedule {sched_id} doesn't belong to this project"
+        ));
     }
     Ok(a)
 }
