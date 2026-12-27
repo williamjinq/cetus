@@ -12,6 +12,7 @@ export type ShortcutId =
   | "openSettings"
   | "openAutomations"
   | "openOwners"
+  | "toggleRsi"
   | "previousThread"
   | "nextThread"
   | "switchPreviousView"
@@ -158,6 +159,12 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     label: "Open RSI",
     description: "Open the RSI page, or go back to where you were",
     defaultAccelerator: "Shift+Cmd+O",
+  },
+  {
+    id: "toggleRsi",
+    label: "Switch between Chat and RSI",
+    description: "On the new chat page, switch between a message and an RSI goal",
+    defaultAccelerator: "Cmd+I",
   },
   {
     id: "previousThread",

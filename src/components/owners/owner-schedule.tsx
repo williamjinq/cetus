@@ -1,6 +1,6 @@
 "use client";
 // An owner's schedules: ordinary automations tagged with its id. The owner
-// manages them itself (`cetus owner schedule …`); the human can see, pause,
+// manages them itself (`cetus rsi schedule …`); the human can see, pause,
 // run, remove, or add one here.
 
 import { useEffect, useState } from "react";

@@ -183,7 +183,7 @@ pub async fn run_automation_now(state: State<'_, AppState>, id: String) -> CmdRe
 
 // ---- owners ---------------------------------------------------------------
 //
-// Thin wrappers over `owner_api`, which also backs `cetus owner …`.
+// Thin wrappers over `owner_api`, which also backs `cetus rsi …`.
 
 use crate::owner::{
     MetricPoint, OwnerInboxItem, OwnerInput, OwnerPatch, OwnerRun, OwnerScheduleInput, OwnerView,

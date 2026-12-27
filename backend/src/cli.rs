@@ -41,8 +41,8 @@ USAGE
   cetus thread list                    Your threads: id, title, runtime, status
   cetus thread read <id>               A thread's task + latest full reply
   cetus thread stop <id>               Interrupt a thread's running turn
-  cetus owner …                        Long-running Owners that own a goal (see
-                                       OWNER below)
+  cetus rsi …                          RSI projects: agents that keep improving
+                                       one number for weeks (see RSI below)
   cetus ping | version | help
 
 WHEN TO REACH FOR WHAT
@@ -53,7 +53,7 @@ WHEN TO REACH FOR WHAT
   Recurring or scheduled work                           → `cetus cron`
   Long or parallel work best done in its own session    → `cetus thread`
   An open-ended goal to keep improving over weeks (grow SEO traffic, iterate
-  ASO, keep sourcing candidates) rather than one task   → `cetus owner create`
+  ASO, keep sourcing candidates) rather than one task   → `cetus rsi create`
 
 CONTEXT — `now` is a live probe of the user's current window (no collector
 needed): when Cetus itself is frontmost it reads the app the user was in just
@@ -85,35 +85,36 @@ then the context it needs. Runtime: cetus | claude-code | codex | antigravity (d
 user's). --model only for CLI runtimes, and only one the user named.
 Don't poll it or narrate its result.
 
-OWNER — an agent that owns a goal end to end: its memory lives as files in a
-home folder (~/Cetus/owners/<slug>), it works across linked repos, keeps its
-own schedules, and asks the human through an inbox. Creating one starts an
-onboarding chat where it audits, asks what it needs, and files a charter for
-the human to approve. Before creating, confirm name, goal, and repos with the
-user.
-  cetus owner list
-  cetus owner get [<id>]
-  cetus owner create '{"name":"SEO Growth","goal":"…",
+RSI — an RSI project is an agent that owns a goal end to end and improves how it
+works: its memory lives as files in a home folder (~/Cetus/rsi/<slug>), it works
+across linked repos, keeps its own schedules, and asks the human through an
+inbox. Creating one starts a setup chat where it audits, asks what it needs, and
+files a charter for the human to approve. Before creating, confirm name, goal,
+and repos with the user.
+  cetus rsi list
+  cetus rsi get [<id>]
+  cetus rsi create '{"name":"SEO Growth","goal":"…",
        "workspaces":[{"dir":"/abs/repo","role":"main site"}],
        "autonomy":"draft|ask|auto",           // optional; default auto
        "maxRunsPerDay":6,                     // optional
        "backend":"pi|claude-code|codex", "cliModel":"…"}'   // optional
-  cetus owner edit <id> '<patch>'      name, goal, autonomy, maxRunsPerDay,
+  cetus rsi edit <id> '<patch>'        name, goal, autonomy, maxRunsPerDay,
                                        backend, cliModel, cliEffort
-  cetus owner link <id> <dir> [--role <text>] | unlink <id> <dir>
+  cetus rsi link <id> <dir> [--role <text>] | unlink <id> <dir>
                                        (inside a run: `link - <dir>` links to itself)
-  cetus owner pause <id> | resume <id> | rm <id>   (rm keeps the home folder)
-  cetus owner run <id> [--kind work|review] [--message <text>]
-  cetus owner inbox [<id>]             Open requests from owners
-  cetus owner approve|reject <item> [<note…>] | answer <item> <text…>
-Inside an owner run these default to that owner (outside one, add --owner <id>):
-  cetus owner report '{"summary":"…","progressed":true,"metrics":{…},"next":"…"}'
-  cetus owner metric <name> <value>
-  cetus owner ask '{"kind":"approval|question|blocker","title":"…","body":"…"}'
-  cetus owner charter '{"summary":"…","schedules":[…]}'
-  cetus owner runs
-  cetus owner schedule list | add '<json>' | edit <id> '<patch>' | rm <id>
-The full protocol owners follow is the Owner manual
+  cetus rsi pause <id> | resume <id> | rm <id>     (rm keeps the home folder)
+  cetus rsi run <id> [--kind work|review] [--message <text>]
+  cetus rsi inbox [<id>]               Open requests from projects
+  cetus rsi approve|reject <item> [<note…>] | answer <item> <text…>
+Inside a project's run these default to that project (outside one, add
+--project <id>):
+  cetus rsi report '{"summary":"…","progressed":true,"metrics":{…},"next":"…"}'
+  cetus rsi metric <name> <value>
+  cetus rsi ask '{"kind":"approval|question|blocker","title":"…","body":"…"}'
+  cetus rsi charter '{"summary":"…","schedules":[…]}'
+  cetus rsi runs
+  cetus rsi schedule list | add '<json>' | edit <id> '<patch>' | rm <id>
+The full protocol a project's agent follows is the RSI manual
 (~/Library/Application Support/dev.cetus.app/owner/MANUAL.md).
 
 INPUT JSON — create requires name/prompt/schedule; edit takes any subset:
@@ -167,8 +168,9 @@ fn run_inner(args: &[String]) -> Result<String, String> {
             Ok(HELP.to_string())
         }
         ["thread", rest @ ..] => thread_cmd(rest),
-        ["owner"] | ["owner", "help" | "--help" | "-h"] => Ok(HELP.to_string()),
-        ["owner", rest @ ..] => owner_cmd(rest),
+        ["rsi" | "owner"] | ["rsi" | "owner", "help" | "--help" | "-h"] => Ok(HELP.to_string()),
+        // `owner` is the old name; schedules and notes written before 0.5.34 use it.
+        ["rsi" | "owner", rest @ ..] => owner_cmd(rest),
         ["ping"] => request(&json!({ "op": "ping" })).map(|_| "ok".to_string()),
         ["version"] => request(&json!({ "op": "version" })).map(pretty),
         ["cron", "list"] => request(&json!({ "op": "automation.list" })).map(pretty),
@@ -206,24 +208,24 @@ fn run_inner(args: &[String]) -> Result<String, String> {
     }
 }
 
-/// `cetus owner …`. Every request carries the calling conversation so the app
+/// `cetus rsi …`. Every request carries the calling conversation so the app
 /// can scope in-run calls to the owner that run belongs to.
 fn owner_cmd(rest: &[&str]) -> Result<String, String> {
     let conv = std::env::var("CETUS_CONVERSATION_ID").unwrap_or_default();
     request(&owner_request(rest, &conv)?).map(pretty)
 }
 
-/// argv → the control-socket request for `cetus owner …`.
+/// argv → the control-socket request for `cetus rsi …`.
 fn owner_request(rest: &[&str], conv: &str) -> Result<Value, String> {
-    // Pull out `--owner <id>` wherever it appears.
+    // Pull out `--project <id>` (once `--owner`) wherever it appears.
     let mut owner: Option<String> = None;
     let mut args: Vec<&str> = Vec::new();
     let mut it = rest.iter();
     while let Some(a) = it.next() {
-        if *a == "--owner" {
+        if matches!(*a, "--project" | "--owner") {
             owner = Some(
                 it.next()
-                    .ok_or_else(|| "--owner needs an id".to_string())?
+                    .ok_or_else(|| format!("{a} needs an id"))?
                     .to_string(),
             );
         } else {
@@ -301,7 +303,7 @@ fn owner_request(rest: &[&str], conv: &str) -> Result<Value, String> {
         ["schedule", "rm", sid] => json!({ "op": "owner.schedule.rm", "scheduleId": sid }),
         other => {
             return Err(format!(
-                "unknown owner command: {:?} — run `cetus help`",
+                "unknown rsi command: {:?} — run `cetus help`",
                 other.join(" ")
             ))
         }
@@ -869,6 +871,8 @@ mod tests {
         assert!(owner_request(&["metric", "clicks", "lots"], "").is_err());
         assert!(owner_request(&["bogus"], "").is_err());
         assert!(owner_request(&["get", "--owner"], "").is_err());
+        let r = owner_request(&["runs", "--project", "own_x"], "").unwrap();
+        assert_eq!(r["ownerId"], "own_x");
     }
 
     #[test]

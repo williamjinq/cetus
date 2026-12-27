@@ -1,5 +1,5 @@
 // Live asks from owner runs: a question or permission prompt that blocks the
-// run right now. They are separate from inbox items (`cetus owner ask`), which
+// run right now. They are separate from inbox items (`cetus rsi ask`), which
 // the owner files and moves on from, but both mean "waiting on you".
 
 import { useMemo } from "react";

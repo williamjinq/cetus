@@ -53,7 +53,7 @@ pub fn socket_path(app_data_dir: &Path) -> PathBuf {
 
 /// Env that makes the `cetus` CLI usable from an agent's shell: the control
 /// socket, the shim dir on `PATH`, the calling conversation (for `cetus
-/// thread` / `cetus owner` scoping), and the artifact snapshot dir. CLI
+/// thread` / `cetus rsi` scoping), and the artifact snapshot dir. CLI
 /// backends assemble the same set in `cli_backend::turns`; pi gets it here.
 pub fn agent_env(app_data_dir: &Path, conversation_id: &str) -> Vec<(String, String)> {
     vec![
@@ -297,7 +297,7 @@ async fn dispatch(app: &AppHandle, req: &Value) -> Value {
         "ping" => Ok(json!({})),
         "version" => Ok(json!({ "version": app.package_info().version.to_string() })),
 
-        // An owner's schedules are listed under `cetus owner`, not here.
+        // An owner's schedules are listed under `cetus rsi`, not here.
         "automation.list" => crate::automation_api::list(&app.state::<AppState>())
             .map(|v| {
                 v.into_iter()
@@ -440,7 +440,7 @@ async fn dispatch(app: &AppHandle, req: &Value) -> Value {
     }
 }
 
-/// `cetus owner …`. Owner-scoped ops resolve the owner from the calling
+/// `cetus rsi …`. Owner-scoped ops resolve the owner from the calling
 /// conversation (an owner run can only act on itself); admin ops — anything
 /// that changes what an owner is, or decides on its requests — are refused
 /// from inside an owner run so an owner can't approve itself.
@@ -449,7 +449,7 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
     let state = app.state::<AppState>();
     let store = state.store.clone();
     let conv = str_arg(req, "conversationId");
-    // "-" = "myself" (e.g. `cetus owner link - <dir>` from inside a run).
+    // "-" = "myself" (e.g. `cetus rsi link - <dir>` from inside a run).
     let named = req
         .get("ownerId")
         .and_then(|v| v.as_str())
@@ -459,13 +459,13 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
     let admin = || -> Result<String, String> {
         if in_run {
             return Err(format!(
-                "`{op}` is for the human's side; from inside an owner run, use `cetus owner ask`"
+                "`{op}` is for the human's side; from inside a project's run, use `cetus rsi ask`"
             ));
         }
         named
             .filter(|n| !n.is_empty())
             .map(str::to_string)
-            .ok_or_else(|| "missing owner id".to_string())
+            .ok_or_else(|| "missing project id".to_string())
     };
     let field = |k: &str| req.get(k).cloned().unwrap_or(Value::Null);
     let parse = |k: &str| -> Result<Value, String> {
@@ -476,7 +476,7 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
         "owner.get" => me().and_then(|id| api::get(&store, &id)).and_then(to_value),
         "owner.create" => {
             if in_run {
-                return Err("an owner can't create owners".into());
+                return Err("an RSI project can't create projects".into());
             }
             let input: crate::owner::OwnerInput =
                 serde_json::from_value(parse("input")?).map_err(|e| format!("bad input: {e}"))?;
@@ -522,7 +522,7 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
         }
         "owner.resolve" => {
             if in_run {
-                return Err("an owner can't resolve inbox items".into());
+                return Err("an RSI project can't resolve inbox items".into());
             }
             let decision = str_arg(req, "decision");
             let response = req
@@ -565,7 +565,7 @@ async fn owner_op(app: &AppHandle, op: &str, req: &Value) -> Result<Value, Strin
             let title = input.get("title").and_then(|v| v.as_str()).unwrap_or("");
             let body = input.get("body").and_then(|v| v.as_str()).unwrap_or("");
             if kind == "charter" {
-                return Err("file a charter with `cetus owner charter`".into());
+                return Err("file a charter with `cetus rsi charter`".into());
             }
             let conv = (!conv.is_empty()).then(|| conv.clone());
             api::ask(app, &id, conv, kind, title, body, None).and_then(to_value)
