@@ -567,6 +567,12 @@ export function useHomeState({
   activeIdRef.current = activeId;
   viewRef.current = view;
   workspaceDocksByChatRef.current = workspaceDocksByChat;
+  // Removed folders, minus those temporarily back for a chat with new activity.
+  // The phone gets this list too, or it would drop folders this sidebar shows.
+  const effectiveHiddenWorkspaces = useMemo(
+    () => hiddenWorkspaces.filter((dir) => !temporaryWorkspaces.includes(dir)),
+    [hiddenWorkspaces, temporaryWorkspaces],
+  );
   // Visible chat ids in the sidebar's visual order (workspace groups flattened),
   // mirrored into a ref so archive fallback and the identity-stable switchChat
   // handler both skip rows hidden by a folded workspace.
@@ -577,7 +583,7 @@ export function useHomeState({
       groupByWorkspace(
         listedConversations(conversations, coordinatorRegistry),
         [...recentWorkspaces, ...temporaryWorkspaces],
-        hiddenWorkspaces.filter((dir) => !temporaryWorkspaces.includes(dir)),
+        effectiveHiddenWorkspaces,
         defaultWorkspace,
         autoSortConversations,
         coordinatorRegistry.threads,
@@ -586,7 +592,7 @@ export function useHomeState({
       conversations,
       coordinatorRegistry,
       recentWorkspaces,
-      hiddenWorkspaces,
+      effectiveHiddenWorkspaces,
       temporaryWorkspaces,
       defaultWorkspace,
       autoSortConversations,
@@ -599,14 +605,14 @@ export function useHomeState({
       groupByWorkspace(
         userConversations(conversations, coordinatorRegistry),
         [...recentWorkspaces, ...temporaryWorkspaces],
-        hiddenWorkspaces.filter((dir) => !temporaryWorkspaces.includes(dir)),
+        effectiveHiddenWorkspaces,
         defaultWorkspace,
       ).map((g) => g.dir),
     [
       conversations,
       coordinatorRegistry,
       recentWorkspaces,
-      hiddenWorkspaces,
+      effectiveHiddenWorkspaces,
       temporaryWorkspaces,
       defaultWorkspace,
     ],
@@ -618,7 +624,7 @@ export function useHomeState({
   const remoteSidebarKey = JSON.stringify([
     defaultWorkspace,
     allWorkspaceDirs.filter((d) => d !== PINNED_GROUP_DIR && !isRemote(d)),
-    hiddenWorkspaces,
+    effectiveHiddenWorkspaces,
     [...collapsedWorkspaceDirs].filter((d) => !isRemote(d)),
     // Cetus coordinators and Owner runs. Threads stay: the phone has no
     // Threads view, so its chat list is the only way to them.

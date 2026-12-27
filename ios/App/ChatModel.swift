@@ -22,29 +22,6 @@ struct OutgoingImage: Identifiable {
     }
 }
 
-extension RemoteStore {
-    /// `conversations.send` for text plus optional photos.
-    func send(_ text: String, images: [OutgoingImage], to id: String) async throws {
-        var params: [String: JSON] = [
-            "id": .string(id),
-            "message": .string(text.isEmpty ? "Please look at these images." : text),
-        ]
-        if !images.isEmpty {
-            params["images"] = .array(images.map {
-                ["type": "image", "data": .string($0.base64), "mimeType": "image/jpeg"]
-            })
-        }
-        _ = try await request("conversations.send", .object(params))
-    }
-}
-
-/// A follow-up waiting for the current run to end.
-struct QueuedMessage: Identifiable {
-    let id = UUID()
-    var text: String
-    var images: [OutgoingImage]
-}
-
 /// One open conversation: its timeline plus the actions the chat screen takes.
 @MainActor
 @Observable
@@ -58,12 +35,26 @@ final class ChatModel {
     private(set) var stale = false
     /// A failed request or run, shown where the reply would be.
     var error: String?
-    private(set) var sendError: String?
+    /// Bumped by each message the user sends, for the scroll to follow.
     private(set) var sentTurn = 0
-    private(set) var sending = false
+    /// The outgoing message already echoed in the timeline, and the id of
+    /// that echo, until the Mac has taken it.
+    private var inFlight: (message: UUID, echo: Int?)?
+    var sending: Bool { inFlight != nil }
     private var needsHistoryAfterSend = false
     private var receivedEventDuringSend = false
+    /// Replies that came to their end while this chat was following along.
+    private(set) var finishedTurns = 0
+    private var stopping = false
     private(set) var retrying = false
+    private(set) var forking = false
+    /// Shown as an alert: the transcript's error row offers Retry, which
+    /// would rerun the turn.
+    var problem: Problem?
+    struct Problem {
+        let title: String
+        let message: String
+    }
     /// The error on screen is a failed history load; the next good one clears it.
     private var loadFailed = false
     /// The unsent composer text and photos, saved per chat (DraftStore).
@@ -100,6 +91,9 @@ final class ChatModel {
     /// meanwhile: the reply decides which of them it already holds.
     private var loads = 0
     private var arrived: [(event: JSON, seq: Int?)] = []
+    /// Streamed words waiting to be drawn together (see `apply`).
+    private var buffered: [JSON] = []
+    private var flushTask: Task<Void, Never>?
 
     init(conversationId: String, store: RemoteStore) {
         self.conversationId = conversationId
@@ -117,11 +111,21 @@ final class ChatModel {
     var turnStartedAt: Date { timeline.turnStartedAt ?? seenRunningAt }
     private let seenRunningAt = Date()
 
+    /// Back on screen after a while away from the events: what's here is a
+    /// cached copy until the Mac answers.
+    func resume() {
+        guard loaded, !sending else { return }
+        dropBuffer()
+        timeline.pause()
+        stale = true
+        conversation = store?.conversations.first { $0.id == conversationId } ?? conversation
+    }
+
     /// Show the last-seen copy of this chat while the Mac is asked.
     func showCached() async {
         guard !loaded, !sending, let host = store?.selectedHostId,
               let cached = await SnapshotCache.chat(host: host, id: conversationId),
-              !loaded, sentTurn == 0
+              !loaded, !sending, timeline.messages.isEmpty
         else { return }
         timeline = ChatTimeline(snapshot: cached, cached: true)
         _ = timeline.takeError()
@@ -168,6 +172,8 @@ final class ChatModel {
                 if fresh.apply(event) == .refetch { refetch = true }
             }
             let failure = fresh.takeError()
+            fresh.adoptIds(from: timeline)
+            dropBuffer()
             timeline = fresh
             stale = false
             if let host = store.selectedHostId {
@@ -175,6 +181,7 @@ final class ChatModel {
             }
             if let c = Conversation(snapshot["conversation"]) { conversation = c }
             loaded = true
+            store.confirm(lastUserText: fresh.lastUserText, in: conversationId)
             // A run's error outlives the reload that follows its end.
             if loadFailed { error = nil }
             loadFailed = false
@@ -184,7 +191,8 @@ final class ChatModel {
         } catch {
             // The cached copy stays up; reconnecting reloads it (`resync`).
             // An error row here would offer Retry, which reruns the turn.
-            if loaded { return }
+            // A lost connection isn't an error either: the next one loads.
+            if loaded || RemoteError.isConnection(error) || error is CancellationError { return }
             self.error = error.localizedDescription
             loadFailed = true
         }
@@ -198,11 +206,51 @@ final class ChatModel {
         if stale { return }
         if event["type"].string == "agent_start" { error = nil }
         if sending { receivedEventDuringSend = true }
-        let effect = timeline.apply(event)
-        if let failure = timeline.takeError() { error = failure }
-        if effect == .refetch {
-            Task { await load() }
+        // Words stream in faster than they can be read. Drawing them a few
+        // times a second keeps scrolling smooth during a reply; everything
+        // else shows at once, after the words before it.
+        if Self.isDelta(event) {
+            buffered.append(event)
+            guard flushTask == nil else { return }
+            flushTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(70))
+                guard !Task.isCancelled else { return }
+                self?.flush()
+            }
+            return
         }
+        flush(then: event)
+    }
+
+    private static func isDelta(_ e: JSON) -> Bool {
+        switch e["type"].string {
+        case "tool_execution_update": true
+        case "message_update": e["assistantMessageEvent"]["type"].string?.hasSuffix("_delta") == true
+        default: false
+        }
+    }
+
+    private func flush(then event: JSON? = nil) {
+        flushTask?.cancel()
+        flushTask = nil
+        var next = timeline
+        var effect = ChatTimeline.Effect.none
+        for e in buffered + (event.map { [$0] } ?? []) where next.apply(e) == .refetch { effect = .refetch }
+        buffered = []
+        let failure = next.takeError()
+        if timeline.running, !next.running {
+            if failure == nil, !stopping { finishedTurns += 1 }
+            stopping = false
+        }
+        timeline = next
+        if let failure { error = failure }
+        if effect == .refetch { Task { await load() } }
+    }
+
+    private func dropBuffer() {
+        flushTask?.cancel()
+        flushTask = nil
+        buffered = []
     }
 
     /// Roll the last turn out of the history and run it again, so a failed
@@ -220,7 +268,7 @@ final class ChatModel {
             return nil
         }.joined(separator: "\n\n")
         do {
-            var text: String
+            let text: String
             do {
                 text = try await store.request("conversations.retry", ["id": .string(conversationId)])["text"].string ?? ""
                 await load()
@@ -229,12 +277,33 @@ final class ChatModel {
                 guard error.localizedDescription.contains("nothing to retry"), let onScreen, !onScreen.isEmpty else { throw error }
                 text = onScreen
             }
+            // Sending echoes it again.
+            if let last = timeline.messages.last, last.role == .user {
+                timeline.removeMessage(last.id, running: false)
+            }
             error = nil
             loadFailed = false
-            if timeline.messages.last?.role != .user { timeline.appendUser(text, images: []) }
-            try await store.send(text, images: [], to: conversationId)
+            // Through the outbox: the turn is already rolled back on the Mac,
+            // so its text must not get lost with the connection.
+            store.post(OutgoingMessage(text: text, images: []), to: conversationId)
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// The cached copy may be out of step with the Mac's history.
+    var canFork: Bool { loaded && !stale && !forking && !timeline.messages.isEmpty && store?.state == .connected }
+
+    /// Branch into a new chat and open it, unless the reader has left.
+    func fork(at historyIndex: Int? = nil) async {
+        guard canFork, let store else { return }
+        forking = true
+        defer { forking = false }
+        do {
+            let c = try await store.fork(conversationId, at: historyIndex)
+            if store.activeChat === self { store.pendingOpen = c.id }
+        } catch {
+            problem = Problem(title: "Couldn’t Fork Chat", message: error.localizedDescription)
         }
     }
 
@@ -242,77 +311,108 @@ final class ChatModel {
         if c.id == conversationId { conversation = c }
     }
 
+    /// Works with or without the Mac: what can't go out now waits in the
+    /// outbox and is on screen either way.
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pending = images
-        guard !sending, !text.isEmpty || !pending.isEmpty, let store, store.state == .connected else { return }
+        let photos = images
+        guard !text.isEmpty || !photos.isEmpty, let store else { return }
         draft = ""
         images = []
         // Mid-run, follow-ups queue (as on the desktop); Steer sends one now.
         if running {
-            store.enqueue(text, images: pending, for: conversationId)
+            store.enqueue(text, images: photos, for: conversationId)
             return
         }
-        beginSend(text, photos: pending, store: store)
+        sentTurn += 1
+        store.post(OutgoingMessage(text: text, images: photos), to: conversationId)
     }
 
+    /// The first message of a chat just created on the Mac.
     func sendFirst(_ text: String, photos: [OutgoingImage], store: RemoteStore) {
         loaded = true
-        beginSend(text, photos: photos, store: store)
+        store.activeChat = self
+        store.remember(self)
+        store.post(OutgoingMessage(text: text, images: photos), to: conversationId)
     }
 
-    private func beginSend(_ text: String, photos: [OutgoingImage], store: RemoteStore) {
-        sendError = nil
-        sending = true
-        receivedEventDuringSend = false
-        let previous = timeline
-        sentTurn += 1
-        timeline.appendUser(text, images: photos.map(\.jpeg))
-        let optimisticId = timeline.messages.last?.id
-        Task {
-            do {
-                try await store.send(text, images: photos, to: conversationId)
-            } catch {
-                sendError = error.localizedDescription
-                if timeline.messages.last?.id == optimisticId && !receivedEventDuringSend {
-                    timeline = previous
-                }
-                draft = draft.isEmpty ? text : [text, draft].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                images.insert(contentsOf: photos, at: 0)
-                needsHistoryAfterSend = true
-            }
-            sending = false
-            if needsHistoryAfterSend || stale || !loaded {
-                needsHistoryAfterSend = false
-                await load()
-            }
+    // MARK: Delivery (called by the store's outbox)
+
+    /// Messages the Mac hasn't taken, minus the one the timeline shows.
+    var pending: [OutgoingMessage] {
+        (store?.outbox[conversationId] ?? []).filter {
+            if $0.id == inFlight?.message { return false }
+            // Its answer got lost, but the history has it.
+            return !($0.attempted && !stale && $0.status != .failed(RemoteStore.unconfirmed)
+                && $0.text == timeline.lastUserText)
         }
     }
 
-    var queued: [QueuedMessage] { store?.queued[conversationId] ?? [] }
+    func shows(_ item: OutgoingMessage) -> Bool { inFlight?.message == item.id }
 
-    /// Optimistic echo of a queued message the store just delivered.
-    func echo(_ item: QueuedMessage) {
-        sentTurn += 1
+    /// The message goes over the wire now: it joins the transcript.
+    func echo(_ item: OutgoingMessage) {
+        flush()
+        error = nil
+        stopping = false
+        receivedEventDuringSend = false
         timeline.appendUser(item.text, images: item.images.map(\.jpeg))
+        inFlight = (item.id, timeline.messages.last?.id)
+        sentTurn += 1
     }
 
-    func steer(_ item: QueuedMessage) {
-        store?.steerQueued(item.id, in: conversationId)
+    func delivered(_ item: OutgoingMessage) {
+        inFlight = nil
+        if needsHistoryAfterSend || stale || !loaded {
+            needsHistoryAfterSend = false
+            Task { await load() }
+        }
     }
 
-    func removeQueued(_ item: QueuedMessage) {
-        store?.removeQueued(item.id, from: conversationId)
+    /// The send failed. True when the Mac evidently has the message anyway.
+    func undelivered(_ item: OutgoingMessage, wasRunning: Bool) -> Bool {
+        guard let sent = inFlight, sent.message == item.id else { return false }
+        inFlight = nil
+        needsHistoryAfterSend = false
+        Task { await load() }
+        if receivedEventDuringSend, !wasRunning { return true }
+        if let echo = sent.echo { timeline.removeMessage(echo, running: wasRunning) }
+        return false
     }
 
-    /// Pull a queued message back into the composer.
-    func editQueued(_ item: QueuedMessage) {
-        removeQueued(item)
+    func resend(_ item: OutgoingMessage) { store?.resend(item.id, in: conversationId) }
+
+    func discard(_ item: OutgoingMessage) { store?.discard(item.id, from: conversationId) }
+
+    /// Pull an unsent message back into the composer.
+    func editPending(_ item: OutgoingMessage) {
+        discard(item)
+        putBack(item)
+    }
+
+    private func putBack(_ item: OutgoingMessage) {
         draft = draft.isEmpty ? item.text : draft + "\n" + item.text
         images += item.images
     }
 
+    var queued: [OutgoingMessage] { store?.queued[conversationId] ?? [] }
+
+    func steer(_ item: OutgoingMessage) {
+        store?.steerQueued(item.id, in: conversationId)
+    }
+
+    func removeQueued(_ item: OutgoingMessage) {
+        store?.removeQueued(item.id, from: conversationId)
+    }
+
+    /// Pull a queued message back into the composer.
+    func editQueued(_ item: OutgoingMessage) {
+        removeQueued(item)
+        putBack(item)
+    }
+
     func abort() async {
+        stopping = true
         _ = try? await store?.request("conversations.abort", ["id": .string(conversationId)])
     }
 
@@ -334,7 +434,7 @@ final class ChatModel {
             timeline.removeControl(control.requestKey)
             PushCenter.shared.clearDelivered(requestId: control.requestKey)
         } catch {
-            self.error = error.localizedDescription
+            problem = Problem(title: "Answer Not Sent", message: error.localizedDescription)
         }
     }
 

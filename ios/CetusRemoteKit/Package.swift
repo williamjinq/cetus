@@ -13,5 +13,6 @@ let package = Package(
     targets: [
         .target(name: "CetusRemoteKit"),
         .executableTarget(name: "cetus-remote-probe", dependencies: ["CetusRemoteKit"]),
+        .testTarget(name: "CetusRemoteKitTests", dependencies: ["CetusRemoteKit"]),
     ]
 )

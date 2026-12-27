@@ -200,7 +200,7 @@ pub async fn fork_conversation(
 }
 
 /// Matched by the frontend (use-conversation-actions.tsx) to explain the refusal.
-const FORK_TURN_RUNNING: &str = "fork target turn is still running";
+pub(crate) const FORK_TURN_RUNNING: &str = "fork target turn is still running";
 
 /// Fork a claude-code/codex conversation: mint a sibling row (same backend and
 /// workspace), copy the transcript — truncated at the next user turn after the

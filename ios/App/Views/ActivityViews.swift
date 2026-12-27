@@ -1,11 +1,13 @@
 import CetusRemoteKit
 import SwiftUI
 
-/// The live "the agent is working" line: a braille spinner and the time the
-/// turn has taken so far, as on the desktop. The steps themselves stay
+/// The live "the agent is working" line: a braille spinner and "Working for
+/// 12s", as on the desktop. The steps themselves stay
 /// folded behind the summary row above it.
 struct WorkingIndicator: View {
     let startedAt: Date
+    /// Still on its way to the Mac: the same line, before the clock starts.
+    var sending = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -19,15 +21,27 @@ struct WorkingIndicator: View {
                 Text(reduceMotion ? Self.frames[0] : Self.frames[Int(t / 0.08) % Self.frames.count])
                     .font(.system(size: 15, design: .monospaced))
                     .frame(width: 14)
-                Text(s < 60 ? "\(s)s" : "\(s / 60)m \(String(format: "%02d", s % 60))s")
+                Text(sending ? "Sending…" : "Working for " + (s < 60 ? "\(s)s" : "\(s / 60)m \(String(format: "%02d", s % 60))s"))
                     .font(Theme.label)
                     .monospacedDigit()
+                    .overlay {
+                        // The desktop's shimmer: a fainter band sweeping through.
+                        if !reduceMotion {
+                            GeometryReader { geo in
+                                let w = geo.size.width
+                                LinearGradient(colors: [.clear, Theme.background.opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)
+                                    .frame(width: w * 0.6)
+                                    .offset(x: w * (t.truncatingRemainder(dividingBy: 2) / 2 * 1.6 - 0.6))
+                            }
+                            .clipped()
+                        }
+                    }
             }
             .foregroundStyle(Theme.muted)
             .padding(.vertical, 4)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Working")
+        .accessibilityLabel(sending ? "Sending" : "Working")
     }
 }
 

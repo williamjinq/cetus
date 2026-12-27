@@ -10,7 +10,8 @@ struct ComposerBar<Chip: View>: View {
     var placeholder = "Message"
     var running = false
     var busy = false
-    var connected = true
+    /// Stopping needs the Mac on the line; sending doesn't, it can wait.
+    var canStop = true
     var onSend: () -> Void
     var onStop: () -> Void = {}
     @ViewBuilder var chip: Chip
@@ -21,17 +22,11 @@ struct ComposerBar<Chip: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var canSend: Bool {
-        connected && !busy && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
+        !busy && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !connected {
-                Label("Draft stays on this iPhone. Reconnect to send.", systemImage: "wifi.slash")
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 6)
-            }
             if !images.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -92,7 +87,7 @@ struct ComposerBar<Chip: View>: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop")
-                    .disabled(!connected)
+                    .disabled(!canStop)
                 } else {
                     Button {
                         sends += 1

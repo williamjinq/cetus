@@ -12,21 +12,174 @@ final class MobileFlows: XCTestCase {
         app.launch()
     }
 
-    func testOfflineNewChatKeepsDraftUntilConnected() throws {
+    /// Launch against a canned Mac.
+    private func launch(_ fixture: [String: Any]) throws {
         app.terminate()
-        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        try #"{"offline":true,"host":{"macName":"Test Mac"},"conversations":[]}"#
-            .write(to: fixture, atomically: true, encoding: .utf8)
-        let connectedArguments = app.launchArguments
-        app.launchArguments = ["-demoList", fixture.path]
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try JSONSerialization.data(withJSONObject: fixture).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        // Start on the list, whatever chat the last run left open.
+        app.launchArguments = ["-demoList", file.path, "-openChat.demo", "none"]
         app.launch()
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private static let chat: [String: Any] = ["id": "talk", "title": "Weak signal", "workspaceDir": "/work"]
+
+    /// A chat a few screens tall whose next reply is `reply`.
+    private func talk(replyAfterMs delay: Int, reply: String) -> [String: Any] {
+        var messages: [[String: Any]] = []
+        for i in 1...8 {
+            messages.append(["role": "user", "content": "Question \(i)"])
+            messages.append(["role": "assistant", "content": [["type": "text", "text": "Answer \(i). " + String(repeating: "A few lines of reply text to fill the screen. ", count: 6)]]])
+        }
+        let events: [[String: Any]] = [
+            ["type": "agent_start"],
+            ["type": "message_start", "message": ["role": "assistant"]],
+            ["type": "message_update", "assistantMessageEvent": ["type": "text_delta", "contentIndex": 0, "delta": reply]],
+        ]
+        return [
+            "host": ["macName": "Test Mac"], "sidebar": ["defaultWorkspace": "/work"], "conversations": [Self.chat],
+            "replies": [
+                "conversations.get": ["result": ["conversation": Self.chat, "messages": messages]],
+                "conversations.send": ["delayMs": delay, "events": events.map {
+                    ["type": "pi_event", "conversationId": "talk", "event": $0] as [String: Any]
+                }],
+            ],
+        ]
+    }
+
+    private func openTalk() {
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Weak signal")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    private func text(_ part: String) -> XCUIElement {
+        app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+    }
+
+    func testSlowStartStaysCalm() throws {
+        var fixture = talk(replyAfterMs: 0, reply: "ok")
+        fixture["connectAfterMs"] = 6000
+        try launch(fixture)
+        XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
+        for word in ["onnecting", "ffline", "each Mac", "Retry"] {
+            XCTAssertFalse(text(word).exists, word)
+        }
+        XCTAssertFalse(app.buttons["Retry"].exists)
+        shot("slow start")
+        XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 10))
+    }
+
+    func testMessageSentOfflineGoesOutOnReconnect() throws {
+        var fixture = talk(replyAfterMs: 300, reply: "Back online reply")
+        fixture["offline"] = true
+        fixture["connectAfterMs"] = 24000
+        try launch(fixture)
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 5))
+        shot("offline list")
+        openTalk()
+        let composer = app.textViews.firstMatch
+        composer.tap()
+        composer.typeText("Typed in a tunnel")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Typed in a tunnel"].waitForExistence(timeout: 2))
+        XCTAssertTrue(text("Sends when your Mac").waitForExistence(timeout: 2))
+        shot("offline sent")
+        XCTAssertTrue(app.staticTexts["Back online reply"].waitForExistence(timeout: 30))
+        XCTAssertFalse(text("Sends when your Mac").exists)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Typed in a tunnel")).count, 1)
+        shot("offline delivered")
+    }
+
+    func testRefusedMessageCanBeEdited() throws {
+        var fixture = talk(replyAfterMs: 0, reply: "")
+        var replies = fixture["replies"] as! [String: Any]
+        replies["conversations.send"] = ["error": "Runtime not installed"]
+        fixture["replies"] = replies
+        try launch(fixture)
+        openTalk()
+        let composer = app.textViews.firstMatch
+        composer.tap()
+        composer.typeText("Refuse me")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(text("Runtime not installed").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Try Again"].isHittable)
+        shot("refused")
+        app.buttons["Edit"].tap()
+        XCTAssertTrue((composer.value as? String)?.contains("Refuse me") == true)
+        XCTAssertFalse(app.buttons["Try Again"].exists)
+        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9))
+    }
+
+    func testReplyIsFollowedToItsEnd() throws {
+        let long = (1...30).map { "Line \($0) of the reply." }.joined(separator: "\n\n") + "\n\n---\n\nThe very end"
+        try launch(talk(replyAfterMs: 500, reply: long))
+        openTalk()
+        let composer = app.textViews.firstMatch
+        composer.tap()
+        composer.typeText("Go")
+        app.buttons["Send"].tap()
+        let end = app.staticTexts["The very end"]
+        XCTAssertTrue(end.waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(end.isHittable)
+        XCTAssertLessThan(end.frame.maxY, composer.frame.minY)
+        XCTAssertFalse(app.buttons["Jump to latest"].exists)
+        shot("followed")
+    }
+
+    func testReadingBackIsNotInterrupted() throws {
+        let long = (1...30).map { "Line \($0) of the reply." }.joined(separator: "\n\n")
+        try launch(talk(replyAfterMs: 9000, reply: long))
+        openTalk()
+        let composer = app.textViews.firstMatch
+        composer.tap()
+        composer.typeText("Go")
+        app.buttons["Send"].tap()
+        app.swipeDown()
+        app.swipeDown()
+        sleep(1)
+        let jump = app.buttons["Jump to latest"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 2))
+        let anchor = try XCTUnwrap((1...8).map { app.staticTexts["Question \($0)"] }.first { $0.exists && $0.isHittable })
+        let before = anchor.frame.minY
+        XCTAssertFalse(text("Line 1 of").exists, "the reply hasn't come yet")
+        XCTAssertTrue(text("Line 1 of").waitForExistence(timeout: 12))
+        sleep(1)
+        XCTAssertEqual(anchor.frame.minY, before, accuracy: 2, "nothing moves under the reader")
+        XCTAssertEqual(jump.value as? String, "New messages")
+        shot("reading back")
+        jump.tap()
+        XCTAssertTrue(jump.waitForNonExistence(timeout: 3))
+        sleep(1)
+        XCTAssertTrue(app.buttons["Stop"].exists)
+        XCTAssertTrue(text("Line 30 of").isHittable)
+    }
+
+    func testOfflineNewChatWaitsAndCanBeEdited() throws {
+        let connectedArguments = app.launchArguments
+        try launch(["offline": true, "host": ["macName": "Test Mac"], "conversations": [] as [Any]])
         app.buttons["New chat"].tap()
         let input = app.textViews.firstMatch
         input.tap()
         input.typeText("Keep this offline draft")
-        XCTAssertFalse(app.buttons["Send"].isEnabled)
+        app.buttons["Send"].tap()
+        XCTAssertTrue(text("Sends when your Mac").waitForExistence(timeout: 3))
+        shot("offline new chat")
+        app.buttons["Edit"].tap()
+        XCTAssertTrue((input.value as? String)?.contains("Keep this offline draft") == true)
+        app.buttons["Send"].tap()
 
+        // Killed while waiting: still there as the draft.
         app.terminate()
         app.launchArguments = connectedArguments
         app.launch()
@@ -56,7 +209,7 @@ final class MobileFlows: XCTestCase {
         try checkSentTurn(newChat: true)
     }
 
-    func testFollowUpStartsAtTopOfLongHistory() throws {
+    func testFollowUpLandsAboveTheComposer() throws {
         try checkSentTurn(newChat: false)
     }
 
@@ -97,23 +250,65 @@ final class MobileFlows: XCTestCase {
         XCTAssertTrue(bubble.waitForExistence(timeout: 1))
         let top = app.navigationBars.firstMatch.frame.maxY
         XCTAssertGreaterThanOrEqual(bubble.frame.minY, top - 3)
-        XCTAssertLessThan(bubble.frame.minY, top + 65)
+        if newChat { XCTAssertLessThan(bubble.frame.minY, top + 65) }
         let reply = app.staticTexts["Reply below the question"].firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
-        XCTAssertLessThan(bubble.frame.minY, top + 65)
+        sleep(1)
+        if newChat { XCTAssertLessThan(bubble.frame.minY, top + 65) }
         XCTAssertGreaterThan(reply.frame.minY, bubble.frame.maxY)
+        XCTAssertLessThan(reply.frame.maxY, composer.frame.minY)
         if !newChat {
             composer.tap()
             composer.typeText("Queued next question")
             app.buttons["Send"].tap()
             let queued = app.staticTexts["Queued next question"]
             XCTAssertTrue(queued.waitForExistence(timeout: 2))
-            // Pinned just over the composer, the sent question still on top.
+            // Pinned just over the composer, the reply still in view above it.
+            sleep(1)
             XCTAssertLessThanOrEqual(queued.frame.maxY, composer.frame.minY)
-            XCTAssertLessThan(bubble.frame.minY, top + 65)
+            XCTAssertLessThanOrEqual(reply.frame.maxY, queued.frame.minY)
             XCTAssertTrue(app.buttons["Steer"].isHittable)
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
+    }
+
+    /// Scrolled up a little, the keyboard lifts the lines being read along with
+    /// the composer, and puts both back.
+    func testKeyboardCarriesTheLinesBeingRead() throws {
+        let conversation = ["id": "read", "title": "Keyboard test", "workspaceDir": "/work"]
+        let history = (0..<36).map { ["role": "user", "content": "Earlier question \($0)"] }
+        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        try JSONSerialization.data(withJSONObject: [
+            "host": ["macName": "Test Mac"], "conversations": [conversation],
+            "replies": ["conversations.get": ["result": ["conversation": conversation, "messages": history]]],
+        ]).write(to: fixture)
+        app.terminate()
+        app.launchArguments = ["-demoList", fixture.path]
+        app.launch()
+        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Keyboard test")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Earlier question 35"].waitForExistence(timeout: 5))
+
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.35))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.62)),
+                   withVelocity: 300, thenHoldForDuration: 0.4)
+        let jump = app.buttons["Jump to latest"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 3))
+        sleep(1)
+
+        let line = app.staticTexts["Earlier question 30"], composer = app.textViews.firstMatch
+        let lineAt = line.frame.minY, gap = composer.frame.minY - lineAt
+        composer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertLessThan(line.frame.minY, lineAt - 100)
+        XCTAssertEqual(composer.frame.minY - line.frame.minY, gap, accuracy: 4)
+        XCTAssertTrue(jump.exists)
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.25)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(line.frame.minY, lineAt, accuracy: 4)
     }
 
     func testArchiveRoundTrip() {
@@ -231,9 +426,63 @@ final class MobileFlows: XCTestCase {
         reply.press(forDuration: 1.0)
         let copy = app.buttons["Copy Reply"]
         XCTAssertTrue(copy.waitForExistence(timeout: 3))
+        shot("reply menu")
         copy.tap()
         // Reading UIPasteboard here would raise the paste prompt; the menu closing is enough.
         XCTAssertTrue(copy.waitForNonExistence(timeout: 3))
+    }
+
+    /// A sent message has the same menu, and its words can be picked apart.
+    func testLongPressOwnMessage() throws {
+        try launch(talk(replyAfterMs: 60_000, reply: "Never"))
+        openTalk()
+        let composer = app.textViews.firstMatch
+        composer.tap()
+        composer.typeText("Go")
+        app.buttons["Send"].tap()
+        // At once, long before the Mac says anything.
+        XCTAssertTrue(app.descendants(matching: .any)["Working"].waitForExistence(timeout: 1.5))
+        shot("just sent")
+        app.staticTexts["Go"].firstMatch.press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Delete"].exists, "only for what hasn't gone out")
+        shot("menu")
+        app.buttons["Select Text"].tap()
+        XCTAssertTrue(app.navigationBars["Select Text"].waitForExistence(timeout: 3))
+        app.buttons["Done"].tap()
+    }
+
+    func testForkFromReplyOpensTheFork() throws {
+        app.terminate()
+        let chat: [String: Any] = ["id": "source", "title": "Source", "workspaceDir": "/work"]
+        let fork: [String: Any] = ["id": "forked", "title": "Source (fork)", "workspaceDir": "/work"]
+        let messages: [[String: Any]] = [
+            ["role": "user", "content": "Hi"],
+            ["role": "assistant", "content": [["type": "text", "text": "Fork this reply"]]],
+        ]
+        let fixture: [String: Any] = [
+            "host": ["macName": "Test Mac"], "sidebar": ["defaultWorkspace": "/work"], "conversations": [chat],
+            "replies": [
+                "conversations.get": ["result": ["messages": messages, "totalMessages": 2]],
+                "conversations.fork": ["result": fork],
+            ],
+        ]
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try JSONSerialization.data(withJSONObject: fixture).write(to: file)
+        app.launchArguments = ["-demoList", file.path]
+        app.launch()
+        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Source")).firstMatch.tap()
+        let reply = app.staticTexts["Fork this reply"].firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        reply.press(forDuration: 1.0)
+        let action = app.buttons["Fork from Here"]
+        XCTAssertTrue(action.waitForExistence(timeout: 3))
+        action.tap()
+        XCTAssertTrue(app.staticTexts["Source (fork)"].waitForExistence(timeout: 5), "opens the fork")
+        XCTAssertTrue(reply.waitForExistence(timeout: 5), "with its history")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5), "back goes to the list")
     }
 
     func testJumpToLatest() throws {

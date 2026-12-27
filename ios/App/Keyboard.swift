@@ -59,13 +59,26 @@ final class KeyboardState {
 
     private func set(_ up: Bool) {
         guard up != visible else { return }
-        withAnimation(.easeOut(duration: 0.25)) { visible = up }
+        // The system keyboard's own spring, so the composer's inset change
+        // moves with it instead of drifting against it.
+        withAnimation(.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)) { visible = up }
     }
 }
 
 /// Where the composer rests: low over the home indicator while the keyboard
 /// is down, a clear gap above it while it's up.
-private struct ComposerDock: ViewModifier {
+struct ComposerDock: ViewModifier {
+    /// Under the box while it sits on the keyboard.
+    static let keyboardGap: CGFloat = 10
+
+    /// From the box to the screen's edge with the keyboard down.
+    static func restGap(homeInset: CGFloat) -> CGFloat { homeInset > 0 ? min(homeInset, 20) : 10 }
+
+    /// What the padding under the box gains when the keyboard comes up.
+    static func gapChange(homeInset: CGFloat) -> CGFloat {
+        keyboardGap - (restGap(homeInset: homeInset) - homeInset)
+    }
+
     private var keyboard: KeyboardState { KeyboardState.shared }
 
     /// The home-indicator inset, 0 on a device with a Home button.
@@ -88,7 +101,7 @@ private struct ComposerDock: ViewModifier {
             // Into the home-indicator inset, keeping ~20 pt to the edge. The
             // negative padding only while the keyboard is down: over the
             // keyboard it would tuck the box under the keys.
-            .padding(.bottom, keyboard.visible ? 10 : homeInset > 0 ? min(0, 20 - homeInset) : 10)
+            .padding(.bottom, keyboard.visible ? Self.keyboardGap : Self.restGap(homeInset: homeInset) - homeInset)
             .background(dockBackground.ignoresSafeArea(edges: .bottom))
             // The gaps around the box take the tap, so a near miss doesn't
             // fall through to the transcript and put the keyboard away.

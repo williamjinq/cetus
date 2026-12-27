@@ -74,9 +74,24 @@ public enum RemoteError: LocalizedError, Equatable, Sendable {
     }
 }
 
+extension RemoteError {
+    /// The link failed, as opposed to the Mac answering with a refusal: the
+    /// request may be tried again once reconnected.
+    public static func isConnection(_ error: Error) -> Bool {
+        if let e = error as? RemoteError {
+            if case .server = e { return false }
+            return true
+        }
+        return error is URLError || (error as NSError).domain == NSPOSIXErrorDomain
+    }
+}
+
 public struct HelloResult: Sendable {
     public var deviceToken: String?
     public var macName: String
+    /// The Mac runs a repeated send (same `clientId`) only once, so one whose
+    /// answer got lost can safely go out again.
+    public var sendOnce: Bool
 }
 
 /// One end-to-end encrypted session with a Mac (see remote_secure.rs for the
@@ -92,6 +107,9 @@ public actor RemoteConnection {
     private var nextId = 1
     private var pending: [Int: CheckedContinuation<JSON, Error>] = [:]
     private var closedError: RemoteError?
+    private var lastReceived = ContinuousClock.now
+    /// When a queued frame last left the phone.
+    private var lastSent = ContinuousClock.now
     private let eventContinuation: AsyncStream<JSON>.Continuation
     public nonisolated let events: AsyncStream<JSON>
     private let session: URLSession
@@ -162,7 +180,8 @@ public actor RemoteConnection {
         if let pairingSecret { params["pairingSecret"] = .string(pairingSecret) }
         do {
             let r = try await request("hello", .object(params))
-            return HelloResult(deviceToken: r["deviceToken"].string, macName: r["macName"].string ?? "Mac")
+            return HelloResult(deviceToken: r["deviceToken"].string, macName: r["macName"].string ?? "Mac",
+                sendOnce: r["sendOnce"].bool ?? false)
         } catch RemoteError.server(let m) where m == "unpaired" {
             throw RemoteError.unpaired
         }
@@ -189,6 +208,27 @@ public actor RemoteConnection {
                 fail(id: id, error)
             }
         }
+    }
+
+    /// Whether the Mac still answers. After the phone slept or changed networks
+    /// a dead socket can look open for minutes; this ends it when nothing comes
+    /// back in time. An upload still draining doesn't count against the Mac.
+    public func isAlive(foreground: Bool, within seconds: Double) async -> Bool {
+        guard closedError == nil else { return false }
+        let start = ContinuousClock.now
+        lastSent = max(lastSent, start)
+        let probe = Task { _ = try? await request("push.presence", ["foreground": .bool(foreground)]) }
+        defer { probe.cancel() }
+        while closedError == nil {
+            if lastReceived > start { return true }
+            if ContinuousClock.now - lastSent > .seconds(seconds) {
+                terminate(.timeout)
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+            if Task.isCancelled { return true }
+        }
+        return false
     }
 
     private func fail(id: Int, _ error: Error) {
@@ -222,10 +262,14 @@ public actor RemoteConnection {
         send = cipher
         for frame in frames {
             task.send(.data(frame)) { [weak self] error in
-                if error != nil { Task { await self?.terminate(.closed) } }
+                Task {
+                    if error != nil { await self?.terminate(.closed) } else { await self?.frameSent() }
+                }
             }
         }
     }
+
+    private func frameSent() { lastSent = .now }
 
     private func readLoop() async {
         while let task {
@@ -236,6 +280,7 @@ public actor RemoteConnection {
                 finish(task.closeCode.rawValue == 4404 ? .macOffline : .closed)
                 return
             }
+            lastReceived = .now
             guard case .data(let frame) = message, var cipher = receive else { continue }
             guard let plain = try? cipher.decrypt(ad: Data(), ciphertext: frame), !plain.isEmpty else {
                 finish(.closed)

@@ -22,6 +22,11 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
     public var id: Int
     public var role: Role
     public var blocks: [ChatBlock]
+    /// Position in the Mac's full history, which is how a fork names its
+    /// target. Nil for what streamed in since the last snapshot.
+    public var historyIndex: Int? = nil
+    /// When it was sent, or began.
+    public var createdAt: Date? = nil
 }
 
 /// Messages + live state of one conversation, built from the history snapshot
@@ -63,7 +68,9 @@ public struct ChatTimeline: Sendable {
         // A CLI transcript can repeat a tool call inside one message (same
         // id twice); the desktop shows it once, so does the phone.
         var seenCalls: Set<String> = []
-        for m in raw {
+        // The Mac may have sent only the tail.
+        let skipped = max(0, (snapshot["totalMessages"].int ?? 0) - raw.count)
+        for (offset, m) in raw.enumerated() {
             guard m["display"].bool != false else { continue }
             let role: ChatMessage.Role
             switch m["role"].string {
@@ -78,8 +85,9 @@ public struct ChatTimeline: Sendable {
                 if let block = block(from: b, results: results, isUser: role == .user) { blocks.append(block) }
             }
             if blocks.isEmpty { continue }
-            messages.append(ChatMessage(id: newId(), role: role, blocks: blocks))
-            if role == .user { lastUserAt = m["timestamp"].number.map { Date(timeIntervalSince1970: $0 / 1000) } }
+            let at = m["timestamp"].number.map { Date(timeIntervalSince1970: $0 / 1000) }
+            messages.append(ChatMessage(id: newId(), role: role, blocks: blocks, historyIndex: skipped + offset, createdAt: at))
+            if role == .user { lastUserAt = at }
         }
         if running { turnStartedAt = lastUserAt ?? Date() }
         // The open turn: a CLI runtime's history holds none of it until the
@@ -87,11 +95,17 @@ public struct ChatTimeline: Sendable {
         for e in snapshot["liveEvents"].array ?? [] { _ = apply(e) }
         liveSeq = snapshot["liveSeq"].int ?? 0
         if cached {
-            running = false
+            pause()
             turnStartedAt = nil
-            compacting = nil
-            controls = []
         }
+    }
+
+    /// Drop the live state of a copy that no longer follows the Mac: it may
+    /// have ended, or been answered, since.
+    public mutating func pause() {
+        running = false
+        compacting = nil
+        controls = []
     }
 
     private mutating func newId() -> Int {
@@ -139,10 +153,76 @@ public struct ChatTimeline: Sendable {
     public mutating func appendUser(_ text: String, images: [Data]) {
         var blocks: [ChatBlock] = images.map { .image(id: newId(), data: $0) }
         if !text.isEmpty { blocks.append(.text(id: newId(), text: text, streaming: false)) }
-        messages.append(ChatMessage(id: newId(), role: .user, blocks: blocks))
+        messages.append(ChatMessage(id: newId(), role: .user, blocks: blocks, createdAt: Date()))
         // A steered follow-up joins the run in progress: its clock keeps going.
         if !running || turnStartedAt == nil { turnStartedAt = Date() }
         running = true
+    }
+
+    /// Take back an optimistic echo that didn't reach the Mac.
+    public mutating func removeMessage(_ id: Int, running stillRunning: Bool) {
+        messages.removeAll { $0.id == id && $0.role == .user }
+        running = stillRunning
+        if !stillRunning { turnStartedAt = nil }
+    }
+
+    /// The text of the last message the user sent.
+    public var lastUserText: String? {
+        messages.last { $0.role == .user }.map(Self.userText)
+    }
+
+    private static func userText(_ m: ChatMessage) -> String {
+        m.blocks.compactMap { if case .text(_, let t, _) = $0 { t } else { nil } }
+            .joined(separator: "\n\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Keep the row and block ids of `old`, the copy on screen, for the turns
+    /// both hold. A snapshot numbers everything afresh; without this each
+    /// reload would swap every row for a look-alike and lose what was open.
+    public mutating func adoptIds(from old: ChatTimeline) {
+        let mine = messages.indices.filter { messages[$0].role == .user }
+        let theirs = old.messages.indices.filter { old.messages[$0].role == .user }
+        // Line the two up on the newest question they share, checking the one
+        // before it so a repeated "ok" doesn't match the wrong turn.
+        func same(_ a: Int, _ b: Int) -> Bool {
+            Self.userText(messages[mine[a]]) == Self.userText(old.messages[theirs[b]])
+        }
+        var start: (Int, Int)?
+        search: for b in theirs.indices.reversed().prefix(4) {
+            for a in mine.indices.reversed().prefix(12) where same(a, b) {
+                if a > 0, b > 0, !same(a - 1, b - 1) { continue }
+                start = (a, b)
+                break search
+            }
+        }
+        var map: [Int: Int] = [:]
+        if var (a, b) = start {
+            while a >= 0, b >= 0, same(a, b) {
+                let m = messages[mine[a]], o = old.messages[theirs[b]]
+                map[m.id] = o.id
+                if m.blocks.count == o.blocks.count {
+                    for (x, y) in zip(m.blocks, o.blocks) { map[x.id] = y.id }
+                }
+                let reply = messages[(mine[a] + 1)..<(a + 1 < mine.count ? mine[a + 1] : messages.count)]
+                let shown = old.messages[(theirs[b] + 1)..<(b + 1 < theirs.count ? theirs[b + 1] : old.messages.count)]
+                if let x = reply.first, let y = shown.first { map[x.id] = y.id }
+                for kind in [ChatBlock.isShownText, ChatBlock.isShownThinking] {
+                    let xs = reply.flatMap(\.blocks).filter(kind), ys = shown.flatMap(\.blocks).filter(kind)
+                    if xs.count == ys.count { for (x, y) in zip(xs, ys) { map[x.id] = y.id } }
+                }
+                a -= 1
+                b -= 1
+            }
+        }
+        let shift = old.nextId
+        func new(_ id: Int) -> Int { map[id] ?? id + shift }
+        for i in messages.indices {
+            messages[i].id = new(messages[i].id)
+            messages[i].blocks = messages[i].blocks.map { $0.renumbered(new($0.id)) }
+        }
+        finalAnswers = Set(finalAnswers.map(new))
+        nextId += shift
     }
 
     /// The failure reported since the last call, if any.
@@ -185,7 +265,7 @@ public struct ChatTimeline: Sendable {
         case "message_start":
             switch e["message"]["role"].string {
             case "assistant":
-                messages.append(ChatMessage(id: newId(), role: .assistant, blocks: []))
+                messages.append(ChatMessage(id: newId(), role: .assistant, blocks: [], createdAt: Date()))
             case "user":
                 // A steered follow-up or a prompt the Mac started by itself.
                 // What the phone sent is already on screen as the last row.
@@ -194,7 +274,7 @@ public struct ChatTimeline: Sendable {
                 for b in Self.contentBlocks(e["message"]) {
                     if let block = block(from: b, results: [:], isUser: true) { blocks.append(block) }
                 }
-                if !blocks.isEmpty { messages.append(ChatMessage(id: newId(), role: .user, blocks: blocks)) }
+                if !blocks.isEmpty { messages.append(ChatMessage(id: newId(), role: .user, blocks: blocks, createdAt: Date())) }
             default:
                 break
             }
@@ -266,7 +346,7 @@ public struct ChatTimeline: Sendable {
 
     private mutating func lastAssistantIndex() -> Int {
         if let i = messages.lastIndex(where: { $0.role == .assistant }), i == messages.count - 1 { return i }
-        messages.append(ChatMessage(id: newId(), role: .assistant, blocks: []))
+        messages.append(ChatMessage(id: newId(), role: .assistant, blocks: [], createdAt: Date()))
         return messages.count - 1
     }
 
@@ -333,6 +413,25 @@ public struct ChatTimeline: Sendable {
 }
 
 extension ChatBlock {
+    static func isShownText(_ b: ChatBlock) -> Bool {
+        if case .text(_, let t, _) = b { return !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return false
+    }
+
+    static func isShownThinking(_ b: ChatBlock) -> Bool {
+        if case .thinking(_, let t, _) = b { return !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return false
+    }
+
+    func renumbered(_ id: Int) -> ChatBlock {
+        switch self {
+        case .text(_, let t, let s): .text(id: id, text: t, streaming: s)
+        case .thinking(_, let t, let s): .thinking(id: id, text: t, streaming: s)
+        case .tool(_, let c, let n, let a, let r): .tool(id: id, callId: c, name: n, arguments: a, result: r)
+        case .image(_, let d): .image(id: id, data: d)
+        }
+    }
+
     var plainText: String {
         switch self {
         case .text(_, let t, _), .thinking(_, let t, _): t

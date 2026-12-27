@@ -7,6 +7,7 @@ import type { SidebarView } from "@/components/sidebar/view-toggle";
 import { REVIEW_TOOL_NAME } from "@/lib/review";
 import { api, onAppEvent } from "@/lib/api";
 import { useChatStore } from "@/lib/chat-store";
+import { useCoordinatorStore } from "@/lib/coordinator";
 import { dispatchNotification } from "@/lib/notifications";
 import { createTurnNotifier } from "@/lib/turn-notify";
 import { tt } from "@/lib/i18n";
@@ -348,6 +349,14 @@ export function useAppEvents({
             // (e.g. by the auto-archive sweep), drop it from the active list.
             // An unknown id is a chat made elsewhere (the phone): add it.
             const updated = evt.conversation;
+            // It may be a thread (a thread forked on the phone): refresh which
+            // list it belongs to.
+            if (!conversationsRef.current?.some((c) => c.id === updated.id)) {
+              api
+                .coordinatorRegistry()
+                .then(useCoordinatorStore.getState().setRegistry)
+                .catch(console.error);
+            }
             setConversations((cs) =>
               updated.archivedAt != null
                 ? cs.filter((c) => c.id !== updated.id)

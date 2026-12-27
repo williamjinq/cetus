@@ -1866,7 +1866,11 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 .map(|v| serde_json::from_value(v.clone()))
                 .transpose()
                 .map_err(|e| format!("bad images: {e}"))?;
-            commands::send_prompt(app.state(), id, message, images).await?;
+            let send = commands::send_prompt(app.state(), id.clone(), message, images);
+            match param_str(&params, "clientId").filter(|c| !c.is_empty()) {
+                Some(client) => send_once(format!("{id}/{client}"), send).await?,
+                None => send.await?,
+            }
             Ok(Value::Null)
         }
         "conversations.delete" => {
@@ -2076,6 +2080,36 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 .map_err(|e| format!("Couldn't create {}: {e}", path.display()))?;
             Ok(json!({ "path": path.to_string_lossy() }))
         }
+        // Branch a chat into a new one: the whole of it, or up to the end of
+        // the turn holding `messageIndex` (a position in the full history).
+        "conversations.fork" => {
+            let id = require_str(&params, "id")?;
+            let running = web
+                .live_turns
+                .lock()
+                .unwrap()
+                .get(&id)
+                .is_some_and(|turn| turn.running);
+            let target = match params.get("messageIndex").and_then(Value::as_u64) {
+                Some(index) => {
+                    let snapshot = commands::switch_conversation(app.state(), id.clone()).await?;
+                    Some(fork_display_index(
+                        &snapshot.messages,
+                        index as usize,
+                        running,
+                    )?)
+                }
+                None if running => return Err(commands::FORK_TURN_RUNNING.to_string()),
+                None => None,
+            };
+            let fork = commands::fork_conversation(app.state(), id.clone(), None, target)
+                .await?
+                .conversation;
+            crate::coordinator::place_fork(&app.state::<AppState>().store, &id, &fork.id)?;
+            let row = Some(fork);
+            announce_conversation(app, &row);
+            Ok(json!(row))
+        }
         "conversations.retry" => {
             // Rolls the last turn out of the history; the phone resends `text`.
             let retry = commands::retry_last_turn(app.state(), require_str(&params, "id")?).await?;
@@ -2096,6 +2130,66 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
         }
         _ => Err(format!("unknown method {method}")),
     }
+}
+
+/// How many recent sends are remembered for `send_once`.
+const SENDS_KEPT: usize = 512;
+
+#[derive(Default)]
+struct RecentSends {
+    order: std::collections::VecDeque<String>,
+    done: HashMap<String, Arc<tokio::sync::Mutex<bool>>>,
+}
+
+/// Run a phone's send at most once per `key`. A phone whose connection dropped
+/// before the answer came back sends the same message again; the repeat waits
+/// for the first attempt and only runs if that one failed.
+async fn send_once(
+    key: String,
+    send: impl std::future::Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    static RECENT: std::sync::OnceLock<Mutex<RecentSends>> = std::sync::OnceLock::new();
+    let slot = {
+        let mut recent = RECENT.get_or_init(Default::default).lock().unwrap();
+        match recent.done.get(&key) {
+            Some(slot) => slot.clone(),
+            None => {
+                let slot = Arc::new(tokio::sync::Mutex::new(false));
+                recent.done.insert(key.clone(), slot.clone());
+                recent.order.push_back(key);
+                if recent.order.len() > SENDS_KEPT {
+                    if let Some(old) = recent.order.pop_front() {
+                        recent.done.remove(&old);
+                    }
+                }
+                slot
+            }
+        }
+    };
+    let mut done = slot.lock().await;
+    if !*done {
+        send.await?;
+        *done = true;
+    }
+    Ok(())
+}
+
+/// `fork_conversation` counts messages without tool results; turn a position in
+/// the full history into that count. The turn still being written can't be
+/// forked: while `running`, a later user message has to follow the target.
+fn fork_display_index(messages: &[Value], index: usize, running: bool) -> Result<usize, String> {
+    let role = |m: &Value| m.get("role").and_then(Value::as_str).map(str::to_owned);
+    let is_result = |m: &Value| role(m).as_deref() == Some("toolResult");
+    if messages.get(index).map_or(true, is_result) {
+        return Err("fork target message not found".to_string());
+    }
+    let settled = messages[index + 1..]
+        .iter()
+        .any(|m| role(m).as_deref() == Some("user"));
+    if running && !settled {
+        return Err(commands::FORK_TURN_RUNNING.to_string());
+    }
+    Ok(messages[..index].iter().filter(|m| !is_result(m)).count())
 }
 
 /// The most a phone may pull over the relay in one file.
@@ -2265,6 +2359,55 @@ fn search_dirs(query: &str, known: &[String]) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_repeated_send_runs_once_unless_it_failed() {
+        let runs = std::sync::atomic::AtomicUsize::new(0);
+        let attempt = |result: Result<(), String>| {
+            let runs = &runs;
+            async move {
+                runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::task::yield_now().await;
+                result
+            }
+        };
+        let key = || "test-chat/once".to_string();
+        assert!(send_once(key(), attempt(Err("no".into()))).await.is_err());
+        let (a, b) = tokio::join!(
+            send_once(key(), attempt(Ok(()))),
+            send_once(key(), attempt(Ok(())))
+        );
+        assert!(a.is_ok() && b.is_ok());
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert!(send_once("test-chat/other".into(), attempt(Ok(())))
+            .await
+            .is_ok());
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn fork_index_skips_tool_results_and_the_open_turn() {
+        let messages: Vec<Value> = [
+            "user",
+            "assistant",
+            "toolResult",
+            "assistant",
+            "user",
+            "assistant",
+        ]
+        .iter()
+        .map(|role| json!({ "role": role }))
+        .collect();
+        assert_eq!(fork_display_index(&messages, 3, false), Ok(2));
+        assert_eq!(fork_display_index(&messages, 3, true), Ok(2));
+        assert_eq!(fork_display_index(&messages, 5, false), Ok(4));
+        assert_eq!(
+            fork_display_index(&messages, 5, true),
+            Err(commands::FORK_TURN_RUNNING.to_string())
+        );
+        assert!(fork_display_index(&messages, 2, false).is_err());
+        assert!(fork_display_index(&messages, 6, false).is_err());
+    }
 
     #[test]
     fn phone_icon_dirs_skip_default_hidden_and_styled() {

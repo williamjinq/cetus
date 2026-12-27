@@ -16,7 +16,11 @@ struct NewChatView: View {
     @State private var images: [OutgoingImage] = DraftStore.images(DraftStore.key(for: nil))
     @State private var pending: ChatMessage?
     private var busy: Bool { pending != nil }
+    /// Sent before the Mac was reachable. Until it is, the message can still
+    /// be edited, and leaving the screen keeps it as the draft.
+    @State private var waiting: Task<Void, Never>?
     @State private var error: String?
+    @State private var startedAt = Date()
     @State private var pickingFolder = false
     /// This runtime's remembered model and effort.
     @State private var tuningChoice = TuningChoice()
@@ -42,7 +46,18 @@ struct NewChatView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         UserBubble(message: pending)
-                        ProgressView("Sending…").font(.caption).foregroundStyle(Theme.muted)
+                        if let note = store.link.pendingNote, waiting != nil {
+                            HStack(spacing: 12) {
+                                Label(note, systemImage: "clock").foregroundStyle(Theme.muted)
+                                Button("Edit", action: stopWaiting)
+                                    .fontWeight(.medium)
+                                    .foregroundStyle(Theme.text)
+                            }
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        } else {
+                            WorkingIndicator(startedAt: startedAt)
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -55,7 +70,7 @@ struct NewChatView: View {
         .tapDismissesKeyboard()
         .swipeDownDismissesKeyboard()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ComposerBar(text: busy ? .constant("") : $text, images: busy ? .constant([]) : $images, placeholder: "What should it do?", busy: busy, connected: store.state == .connected, onSend: start) {
+            ComposerBar(text: busy ? .constant("") : $text, images: busy ? .constant([]) : $images, placeholder: "What should it do?", busy: busy, onSend: start) {
                 RuntimeMenu(selected: runtime) { r in
                     runtime = r.rawValue
                 } label: {
@@ -70,8 +85,9 @@ struct NewChatView: View {
                 }
             }
             .composerDock()
+            .disabled(busy)
         }
-        .disabled(busy)
+        .onDisappear(perform: stopWaiting)
         .onChange(of: runtime, initial: true) { tuningChoice = .load(runtime) }
         .onChange(of: text) {
             let key = DraftStore.key(for: nil)
@@ -130,7 +146,7 @@ struct NewChatView: View {
                 FieldCard(label: "Mac") {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(store.state == .connected ? Theme.success : .orange)
+                            .fill(store.link == .online ? Theme.success : Theme.faint)
                             .frame(width: 8, height: 8)
                         Text(store.selectedHost?.macName ?? "Mac").lineLimit(1)
                     }
@@ -170,8 +186,15 @@ struct NewChatView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func stopWaiting() {
+        guard let waiting else { return }
+        waiting.cancel()
+        self.waiting = nil
+        pending = nil
+    }
+
     private func start() {
-        guard !busy, store.state == .connected else { return }
+        guard !busy else { return }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let photos = images
         let dir = chosenFolder
@@ -181,22 +204,37 @@ struct NewChatView: View {
         pending = preview.messages.last
         UIApplication.shared.dismissKeyboard()
         error = nil
-        Task {
-            do {
-                let c = try await store.createConversation(
-                    runtime: Runtime(rawValue: runtime) ?? .pi,
-                    workspaceDir: dir.isEmpty ? nil : dir,
-                    tuning: picked)
-                let chat = ChatModel(conversationId: c.id, store: store)
-                chat.sendFirst(message, photos: photos, store: store)
-                DraftStore.clear(DraftStore.key(for: nil))
-                store.scheduleDraftPush(DraftStore.key(for: nil))
-                lastFolder = dir
-                onCreated(chat)
-            } catch {
-                pending = nil
-                self.error = error.localizedDescription
+        startedAt = Date()
+        let host = store.selectedHostId
+        waiting = Task {
+            while store.state != .connected {
+                try? await Task.sleep(for: .milliseconds(150))
+                if Task.isCancelled { return }
             }
+            // The folder and runtime were picked for this Mac.
+            guard host == store.selectedHostId else { return stopWaiting() }
+            // From here on it goes through even if the screen closes.
+            waiting = nil
+            startedAt = Date()
+            await create(message, photos: photos, in: dir, tuning: picked)
+        }
+    }
+
+    private func create(_ message: String, photos: [OutgoingImage], in dir: String, tuning picked: TuningChoice) async {
+        do {
+            let c = try await store.createConversation(
+                runtime: Runtime(rawValue: runtime) ?? .pi,
+                workspaceDir: dir.isEmpty ? nil : dir,
+                tuning: picked)
+            let chat = ChatModel(conversationId: c.id, store: store)
+            chat.sendFirst(message, photos: photos, store: store)
+            DraftStore.clear(DraftStore.key(for: nil))
+            store.scheduleDraftPush(DraftStore.key(for: nil))
+            lastFolder = dir
+            onCreated(chat)
+        } catch {
+            pending = nil
+            self.error = error.localizedDescription
         }
     }
 }

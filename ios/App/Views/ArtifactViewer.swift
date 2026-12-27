@@ -221,7 +221,7 @@ private struct MarkdownDocument: View {
         let (shown, cut) = clipText(text)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                MarkdownText(text: shown, headings: true)
+                MarkdownText(text: shown, headings: true, selectable: true)
                 if cut { TruncatedNote(text: "The rest of this file is too long to show here. Share it to read all of it.") }
             }
             .padding(.horizontal, 18)

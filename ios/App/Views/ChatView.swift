@@ -10,18 +10,21 @@ struct ChatView: View {
 
     var body: some View {
         Group {
-            if let model = model ?? initialModel {
+            if let model = model ?? initialModel ?? store.recentChat(conversationId) {
                 ChatContent(model: model)
             } else {
                 Theme.background.ignoresSafeArea()
             }
         }
         .task(id: conversationId) {
-            let m = initialModel ?? ChatModel(conversationId: conversationId, store: store)
+            let recent = store.recentChat(conversationId)
+            let m = initialModel ?? recent ?? ChatModel(conversationId: conversationId, store: store)
             model = m
             store.activeChat = m
+            store.remember(m)
             store.markRead(conversationId)
             if initialModel != nil { return }
+            if recent != nil { m.resume() }
             await m.showCached()
             await m.load()
         }
@@ -38,78 +41,21 @@ private struct ChatContent: View {
     @Bindable var model: ChatModel
     @State private var renaming = false
     @State private var newTitle = ""
-    /// Open activity groups, kept here so they survive LazyVStack recycling.
-    @State private var expanded: Set<String> = []
-    /// The bottom of the transcript is on screen.
-    @State private var atBottom = true
+    @State private var disclosure = Disclosure()
+    @State private var feed = FeedFollow()
     @State private var jumps = 0
-    /// iOS 18+: the end is within `jumpSlack` of the visible bottom.
-    @State private var nearBottom = true
-    /// The reader dragged the transcript since opening it or jumping back.
-    @State private var userScrolled = false
-
-    /// Only after the reader scrolled away themselves: never while a chat
-    /// opens or its history settles in.
-    private var showJump: Bool {
-        guard model.loaded else { return false }
-        if #available(iOS 18, *) { return userScrolled && !nearBottom }
-        return !atBottom
-    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How far the end of the transcript may sit below the visible area
-    /// before the jump button shows: a peek of scrolling isn't "away".
-    private static let jumpSlack: CGFloat = 120
-    private static let latestTurnId = "latest-turn"
     private static let bottomId = "bottom"
-
-    /// From far up the lazy stack only has estimated row heights, so one
-    /// scroll lands short; correct once the real rows have laid out.
-    private func jumpToLatest(_ proxy: ScrollViewProxy) {
-        // The marker sits inside a row the lazy stack may not have built yet;
-        // its last direct child is always addressable.
-        withAnimation(.snappy) { proxy.scrollTo(Self.latestTurnId, anchor: .bottom) }
-        Task { @MainActor in
-            for delay in [350, 250] {
-                try? await Task.sleep(for: .milliseconds(delay))
-                withAnimation(.snappy) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-            }
-        }
-    }
-
-    /// The reader is at the end of the transcript (iOS 18+: within the jump
-    /// slack of it).
-    private var followsBottom: Bool {
-        if #available(iOS 18, *) { return nearBottom || atBottom }
-        return atBottom
-    }
-
-    /// The keyboard came up while the reader was at the end: keep the end in
-    /// view by pushing the transcript up with it instead of letting the
-    /// keyboard and the raised composer cover the last lines. Again once the
-    /// keyboard has finished sliding in and the viewport has its final size.
-    private func keepBottomAboveKeyboard(_ proxy: ScrollViewProxy) {
-        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            guard KeyboardState.shared.visible else { return }
-            withAnimation(.snappy) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-        }
-    }
-
-    /// After the new rows have laid out.
-    private func scrollToBottomSoon(_ proxy: ScrollViewProxy) {
-        proxy.scrollTo(Self.bottomId, anchor: .bottom)
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(60))
-            proxy.scrollTo(Self.bottomId, anchor: .bottom)
-        }
-    }
 
     var body: some View {
         ScrollViewReader { proxy in
             GeometryReader { viewport in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 24) {
+                    // Not lazy: a lazy stack only guesses the height of rows it
+                    // hasn't drawn, so jumps land short and scrolling back
+                    // stutters as the real heights come in. The Mac sends a
+                    // bounded tail, and settled rows don't redraw.
+                    VStack(alignment: .leading, spacing: 24) {
                         if model.timeline.truncated {
                             Text("Showing recent messages. Earlier ones are on your Mac.")
                                 .font(.caption)
@@ -117,111 +63,111 @@ private struct ChatContent: View {
                                 .frame(maxWidth: .infinity)
                         }
                         let items = model.timeline.items(running: model.running)
-                        if !model.loaded, model.error == nil, !items.isEmpty, store.state == .connected {
-                            Text("Loading earlier messages…")
-                                .font(.caption)
-                                .foregroundStyle(Theme.muted)
-                                .frame(maxWidth: .infinity)
+                        let pending = model.pending
+                        ForEach(items) { item in row(item) }
+                        ForEach(pending) { item in
+                            PendingBubble(
+                                item: item,
+                                link: store.link,
+                                onResend: { model.resend(item) },
+                                onEdit: { model.editPending(item) },
+                                onDelete: { model.discard(item) }
+                            )
                         }
-                        // The latest turn sits in one addressable stack so a
-                        // jump from far up can land on it before its rows exist.
-                        let split = items.lastIndex(where: { item in
-                            if case .user = item { return true }
-                            return false
-                        }) ?? items.endIndex
-                        ForEach(items[..<split]) { item in row(item) }
-                        VStack(alignment: .leading, spacing: 24) {
-                            ForEach(items[split...]) { item in row(item) }
-                            // Between the send and the first block of the reply; an
-                            // open turn carries the line itself.
-                            if model.sending, !(items.last?.isActiveTurn ?? false) {
-                                ProgressView("Sending…").font(.caption).foregroundStyle(Theme.muted)
-                            } else if model.loaded, model.running, !(items.last?.isActiveTurn ?? false) {
+                        // From the moment of the send, as on the desktop; an
+                        // open turn carries the line itself.
+                        if !(items.last?.isActiveTurn ?? false) {
+                            if let next = pending.first(where: { !$0.isFailed }) {
+                                // Not with the Mac yet, but nothing is wrong either.
+                                if store.link.pendingNote == nil {
+                                    WorkingIndicator(startedAt: next.createdAt, sending: true)
+                                }
+                            } else if model.sending || (model.loaded && model.running) {
                                 WorkingIndicator(startedAt: model.turnStartedAt)
                             }
-                            if let error = model.error {
-                                MessageErrorRow(
-                                    message: error,
-                                    retrying: model.retrying,
-                                    onRetry: { Task { await model.retry() } },
-                                    onDismiss: { model.error = nil }
-                                )
-                            }
-                            if items.isEmpty, model.error == nil, !model.running, !model.sending {
-                                emptyTranscript(height: viewport.size.height)
-                            }
-                            bottomMarker(height: viewport.size.height)
                         }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .id(Self.latestTurnId)
+                        if let error = model.error {
+                            MessageErrorRow(
+                                message: error,
+                                retrying: model.retrying,
+                                onRetry: { Task { await model.retry() } },
+                                onDismiss: { model.error = nil }
+                            )
+                        }
+                        if items.isEmpty, pending.isEmpty, model.error == nil, !model.running, !model.sending {
+                            emptyTranscript(height: viewport.size.height)
+                        }
+                        FeedEnd(feed: feed).id(Self.bottomId)
                     }
                     // At least a screen tall, from the top: a short chat reads
                     // down from under the title instead of sitting on the
                     // composer, and only sticks to the bottom once it fills
                     // the screen.
-                    .frame(maxWidth: .infinity, minHeight: max(0, viewport.size.height - 24), alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: max(0, viewport.size.height - 12), alignment: .topLeading)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.top, 12)
+                    .background(FeedScrollGrabber(feed: feed))
                 }
-                .coordinateSpace(name: "transcriptViewport")
-                .trackJump(near: $nearBottom, scrolled: $userScrolled, slack: Self.jumpSlack)
+                .tracksFeed(feed)
                 // Past every safe area, the keyboard's included: otherwise the
                 // black window shows behind the keyboard's rounded top corners
                 // and under the dock while the keyboard slides.
                 .background(Theme.background.ignoresSafeArea())
-                .defaultScrollAnchor(.bottom)
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
                 .tapDismissesKeyboard()
-                // A sent message lands at the bottom like any chat, and the
-                // reply follows it down. No screen-tall spacer under it: a
-                // short reply shouldn't leave room to scroll into nothing.
-                .onChange(of: model.sentTurn) { _, turn in
-                    if turn > 0 {
-                        userScrolled = false
-                        scrollToBottomSoon(proxy)
+                .onAppear {
+                    feed.scrollToEnd = { animation in
+                        withAnimation(animation) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
                 }
+                // Sending always brings the reader down, and the reply
+                // follows. No screen-tall spacer under it: a short reply
+                // shouldn't leave room to scroll into nothing.
+                .onChange(of: model.sentTurn) { feed.jump(reduceMotion ? nil : .smooth(duration: 0.3)) }
                 // Open at the latest message, whether the cached copy or the
-                // Mac's answer drew first, and stay there when the fresh copy
-                // replaces the cached one (unless the reader scrolled up).
+                // Mac's answer drew first.
                 .onChange(of: model.loaded) { _, loaded in
-                    if loaded { scrollToBottomSoon(proxy) }
-                }
-                .onChange(of: model.stale) { was, now in
-                    if was, !now, atBottom { scrollToBottomSoon(proxy) }
-                }
-                // Flips on the keyboard's will-change notification, before
-                // the viewport shrinks, so `followsBottom` still describes
-                // where the reader was with the keyboard down.
-                .onChange(of: KeyboardState.shared.visible) { _, up in
-                    if up, model.loaded, followsBottom { keepBottomAboveKeyboard(proxy) }
+                    if loaded, feed.following { feed.jump(nil) }
                 }
             }
             // On the transcript's own frame, which ends at the dock's top
             // edge: the button floats just above the composer, never under
             // it, and stays inside its parent's bounds so taps land.
             .overlay(alignment: .bottom) {
-                if showJump {
+                if feed.showsJump {
                     Button {
                         jumps += 1
-                        userScrolled = false
-                        jumpToLatest(proxy)
+                        feed.jump()
                     } label: {
                         Image(systemName: "arrow.down")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .frame(width: 40, height: 40)
                             .floatingCircle()
+                            .overlay(alignment: .topTrailing) {
+                                if feed.hasNews {
+                                    Circle().fill(Theme.accent).frame(width: 10, height: 10)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
                             .contentShape(Circle())
                     }
                     .buttonStyle(PressScaleStyle())
                     .accessibilityLabel("Jump to latest")
+                    .accessibilityValue(feed.hasNews ? "New messages" : "")
                     .padding(.bottom, 12)
                     .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 }
             }
-            .animation(reduceMotion ? nil : Theme.spring, value: showJump)
+            .animation(reduceMotion ? nil : Theme.spring, value: feed.showsJump)
+            .animation(reduceMotion ? nil : Theme.spring, value: feed.hasNews)
             .sensoryFeedback(.impact(weight: .light), trigger: jumps)
+            // What happens without a tap: news below while reading back, a
+            // reply done, a run that failed or waits for an answer.
+            .sensoryFeedback(.impact(weight: .light), trigger: feed.hasNews) { _, news in news }
+            .sensoryFeedback(.success, trigger: model.finishedTurns)
+            .sensoryFeedback(.error, trigger: model.error) { _, error in error != nil }
+            .sensoryFeedback(.warning, trigger: model.timeline.controls.first?.requestKey) { _, key in key != nil }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     // Pinned over the composer, not in the transcript: the
@@ -244,19 +190,12 @@ private struct ChatContent: View {
                     if let reason = model.timeline.compacting {
                         CompactionBar(reason: reason)
                     }
-                    if let message = model.sendError {
-                        Text("Delivery unconfirmed. Check the conversation before resending. \(message)")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.danger)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                     ComposerBar(
                         text: $model.draft,
                         images: $model.images,
                         placeholder: model.running ? "Queue a follow-up" : "Message",
                         running: model.running,
-                        busy: model.sending,
-                        connected: store.state == .connected,
+                        canStop: store.state == .connected,
                         onSend: model.send,
                         onStop: { Task { await model.abort() } }
                     ) {
@@ -274,7 +213,7 @@ private struct ChatContent: View {
                                     do {
                                         try await store.update(c.id, store.tuningParams(choice, backend: c.backend))
                                     } catch {
-                                        model.error = error.localizedDescription
+                                        model.problem = .init(title: "Couldn’t Switch Model", message: error.localizedDescription)
                                     }
                                 }
                             } label: {
@@ -307,14 +246,11 @@ private struct ChatContent: View {
                             Text(store.folderName(c.workspaceDir))
                             Text("·")
                             Image(systemName: "laptopcomputer").font(.system(size: 9))
-                            if store.state == .connected, model.stale {
-                                Text("Updating…")
-                            } else if store.state == .connected {
-                                Text(store.selectedHost?.macName ?? "Mac")
-                            } else {
-                                Text(store.state == .connecting ? "Connecting…" : "Offline")
-                            }
+                            // Changes only when there is something to know:
+                            // reconnecting and refreshing go unmentioned.
+                            Text(store.link.problem ?? store.selectedHost?.macName ?? "Mac")
                         }
+                        .animation(.easeInOut(duration: 0.25), value: store.link)
                         .font(Theme.meta)
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
@@ -332,6 +268,10 @@ private struct ChatContent: View {
                     } label: {
                         Label("Switch Runtime", systemImage: "arrow.left.arrow.right")
                     }
+                    Button("Fork Chat", systemImage: "arrow.triangle.branch") {
+                        Task { await model.fork() }
+                    }
+                    .disabled(!model.canFork || model.running)
                     if let c = model.conversation {
                         Button(c.archived ? "Unarchive" : "Archive", systemImage: "archivebox") {
                             let archiving = !c.archived
@@ -361,16 +301,24 @@ private struct ChatContent: View {
                 Task { try? await store.update(model.conversationId, ["title": .string(newTitle)]) }
             }
         }
+        .alert(
+            model.problem?.title ?? "",
+            isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.problem?.message ?? "")
+        }
         #if DEBUG
         // `-demoExpand YES` (with `-demoSnapshot`): open every activity group.
         .task(id: model.loaded) {
             guard UserDefaults.standard.bool(forKey: "demoExpand") else { return }
             for case .assistant(let turn) in model.timeline.items(running: model.running) {
                 for case .activity(let key, let steps, _) in turn.segments {
-                    expanded.insert(key)
+                    disclosure.open.insert(key)
                     // `-demoExpandSteps YES`: open the tool rows too.
                     guard UserDefaults.standard.bool(forKey: "demoExpandSteps") else { continue }
-                    for case .tool(_, let callId, _, _, _) in steps { expanded.insert("st\(callId)") }
+                    for case .tool(_, let callId, _, _, _) in steps { disclosure.open.insert("st\(callId)") }
                 }
             }
         }
@@ -395,45 +343,100 @@ private struct ChatContent: View {
             }
             .frame(maxWidth: .infinity, minHeight: max(0, height * 0.6))
             .accessibilityElement(children: .combine)
-        } else if store.state == .connected || store.state == .connecting {
-            VStack(alignment: .leading, spacing: 16) {
-                TranscriptSkeleton()
-                if store.state == .connecting {
-                    Text("Connecting to your Mac…")
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                        .frame(maxWidth: .infinity)
-                }
+        } else if let problem = store.link.problem {
+            VStack(spacing: 8) {
+                Text(problem)
+                    .font(.headline)
+                    .foregroundStyle(Theme.text)
+                Text("Messages show up here once it’s back.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.muted)
             }
+            .frame(maxWidth: .infinity, minHeight: max(0, height * 0.6))
+            .accessibilityElement(children: .combine)
         } else {
-            Label("Message history will appear when your Mac connects.", systemImage: "wifi.slash")
-                .font(.subheadline)
-                .foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, minHeight: max(0, height * 0.6))
+            TranscriptSkeleton()
         }
-    }
-
-    private func bottomMarker(height: CGFloat) -> some View {
-        Color.clear
-            .frame(height: 1)
-            .id(Self.bottomId)
-            .onGeometryChange(for: Bool.self) { geometry in
-                let y = geometry.frame(in: .named("transcriptViewport")).midY
-                return y >= 0 && y <= height
-            } action: { visible in atBottom = visible }
-            .onDisappear { atBottom = false }
     }
 
     @ViewBuilder
     private func row(_ item: TimelineItem) -> some View {
         switch item {
         case .user(let message):
-            UserBubble(message: message)
+            UserBubble(
+                message: message,
+                canFork: model.canFork && !model.running && message.historyIndex != nil,
+                onFork: { Task { await model.fork(at: message.historyIndex) } }
+            )
+            .equatable()
         case .assistant(let turn):
-            AssistantTurnView(turn: turn, startedAt: model.turnStartedAt, expanded: $expanded)
+            AssistantTurnView(
+                turn: turn,
+                startedAt: model.turnStartedAt,
+                disclosure: disclosure,
+                canFork: model.canFork && !turn.active && turn.historyIndex != nil,
+                onFork: { Task { await model.fork(at: turn.historyIndex) } }
+            )
+            .equatable()
         }
     }
+}
 
+/// Which activity groups and steps are open. An object rather than a binding,
+/// so a settled row can skip redrawing and still react to its own toggle.
+@MainActor
+@Observable
+final class Disclosure {
+    var open: Set<String> = []
+}
+
+/// A message the Mac hasn't taken yet: in place like any other, with a word
+/// on when it goes out once that isn't obvious.
+private struct PendingBubble: View {
+    let item: OutgoingMessage
+    let link: LinkStatus
+    let onResend: () -> Void
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+
+    private var failure: String? {
+        if case .failed(let why) = item.status { return why }
+        return nil
+    }
+
+    private var message: ChatMessage {
+        var preview = ChatTimeline()
+        preview.appendUser(item.text, images: item.images.map(\.jpeg))
+        return preview.messages[0]
+    }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            UserBubble(message: message, onEdit: onEdit, onDelete: onDelete)
+            if let failure {
+                VStack(alignment: .trailing, spacing: 6) {
+                    Text("Not sent. \(failure)")
+                        .font(.caption)
+                        .foregroundStyle(Theme.danger)
+                        .multilineTextAlignment(.trailing)
+                    HStack(spacing: 16) {
+                        Button("Edit", action: onEdit).foregroundStyle(Theme.muted)
+                        Button("Try Again", action: onResend).foregroundStyle(Theme.text)
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .buttonStyle(.borderless)
+                }
+                .padding(.leading, 48)
+            } else if let note = link.pendingNote {
+                Label(note, systemImage: "clock")
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .animation(.easeInOut(duration: 0.25), value: link)
+    }
 }
 
 private extension TimelineItem {
@@ -450,15 +453,15 @@ private extension TimelineItem {
 private struct TranscriptSkeleton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dim = false
+    /// Most opens draw from the cache within a few frames; don't flash.
+    @State private var visible = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Spacer(minLength: 48)
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 18, topTrailingRadius: 4,
-                    style: .continuous)
-                    .fill(Theme.raised)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Theme.prompt)
                     .frame(width: 180, height: 40)
             }
             VStack(alignment: .leading, spacing: 10) {
@@ -472,6 +475,11 @@ private struct TranscriptSkeleton: View {
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
+        }
+        .opacity(visible ? 1 : 0)
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            withAnimation(.easeOut(duration: 0.25)) { visible = true }
         }
         .transition(.opacity)
         .accessibilityElement(children: .ignore)
@@ -490,51 +498,191 @@ private struct TranscriptSkeleton: View {
     }
 }
 
-struct UserBubble: View {
+/// The user's message on the right, drawn as the desktop does: a quoted
+/// passage above it, a long prompt folded, Cetus's own continuations as a
+/// notice across the page.
+struct UserBubble: View, Equatable {
     let message: ChatMessage
+    var canFork = false
+    var onFork: () -> Void = {}
+    /// Only for a message that hasn't gone out.
+    var onEdit: (() -> Void)?
+    var onDelete: (() -> Void)?
+    @State private var expanded = false
+    @State private var selecting = false
 
-    private var text: String {
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.message == b.message && a.canFork == b.canFork
+    }
+
+    private var source: String {
         message.blocks.compactMap { b -> String? in
             if case .text(_, let t, _) = b { return t }
             return nil
         }
         .joined(separator: "\n\n")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 48)
-            VStack(alignment: .trailing, spacing: 6) {
-                // Photos sit above the bubble, as in Messages.
-                ForEach(message.blocks) { block in
-                    if case .image(let id, let data) = block {
-                        MessageImage(id: id, data: data, maxSide: 200)
+        switch UserPrompt(source) {
+        case .continuation(let label):
+            HStack(spacing: 12) {
+                Rectangle().fill(Theme.border).frame(height: 1)
+                Label(label, systemImage: "arrow.clockwise")
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize()
+                Rectangle().fill(Theme.border).frame(height: 1)
+            }
+            .accessibilityElement(children: .combine)
+        case .written(let quote, let text):
+            HStack {
+                Spacer(minLength: 48)
+                VStack(alignment: .trailing, spacing: 6) {
+                    if let quote {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "arrow.turn.down.right").font(.system(size: 11))
+                            Text(quote.split(whereSeparator: \.isWhitespace).joined(separator: " ")).lineLimit(2)
+                        }
+                        .font(Theme.label)
+                        .foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 4)
                     }
-                }
-                if !text.isEmpty {
-                    Text(text)
-                        .font(Theme.content)
-                        .lineSpacing(Theme.contentLeading)
-                        .foregroundStyle(Theme.text)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 11)
-                        .background(Theme.raised, in: UnevenRoundedRectangle(
-                            topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 6,
-                            style: .continuous))
+                    // Photos sit above the bubble, as in Messages.
+                    ForEach(message.blocks) { block in
+                        if case .image(let id, let data) = block {
+                            MessageImage(id: id, data: data, maxSide: 200)
+                        }
+                    }
+                    if !text.isEmpty { bubble(text) }
                 }
             }
+            .sheet(isPresented: $selecting) { SelectTextSheet(text: source) }
+        }
+    }
+
+    @ViewBuilder
+    private func bubble(_ text: String) -> some View {
+        let folds = UserPrompt.folds(text)
+        let folded = folds && !expanded
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        Text(text)
+            .font(Theme.content)
+            .lineSpacing(Theme.contentLeading)
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .frame(maxHeight: folded ? 320 : nil, alignment: .top)
+            .fixedSize(horizontal: false, vertical: !folded)
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .black, location: folded ? 0.7 : 1), .init(color: folded ? .clear : .black, location: 1)],
+                    startPoint: .top, endPoint: .bottom)
+            }
+            .background(Theme.prompt, in: shape)
+            // Opaque underneath: lifted off the page it floats over other text.
+            .background(Theme.background, in: shape)
+            .contentShape(.contextMenuPreview, shape)
+            .contextMenu {
+                MessageMenu(
+                    title: "Copy", text: source, date: message.createdAt,
+                    onSelect: { selecting = true }, onFork: canFork ? onFork : nil)
+                if let onEdit { Button("Edit", systemImage: "pencil", action: onEdit) }
+                if let onDelete { Button("Delete", systemImage: "trash", role: .destructive, action: onDelete) }
+            }
+        if folds {
+            Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .buttonStyle(.borderless)
         }
     }
 }
 
+/// The desktop's row under a message (copy, fork, the time), as a long press.
+private struct MessageMenu: View {
+    let title: String
+    let text: String
+    let date: Date?
+    let onSelect: () -> Void
+    let onFork: (() -> Void)?
+
+    private var time: String {
+        guard let date else { return "" }
+        return Calendar.current.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    var body: some View {
+        Section(time) {
+            if !text.isEmpty {
+                Button(title, systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                Button("Select Text", systemImage: "selection.pin.in.out", action: onSelect)
+            }
+            if let onFork { Button("Fork from Here", systemImage: "arrow.triangle.branch", action: onFork) }
+        }
+    }
+}
+
+/// A message's words to pick a part from. In the transcript itself a long
+/// press opens the menu, and the two would fight over it.
+private struct SelectTextSheet: View {
+    let text: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            SelectableText(text: text)
+                .background(Theme.background)
+                .navigationTitle("Select Text")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// SwiftUI's selectable Text only copies all of itself on iOS.
+private struct SelectableText: UIViewRepresentable {
+    let text: String
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView()
+        v.isEditable = false
+        v.backgroundColor = .clear
+        v.font = .preferredFont(forTextStyle: .body)
+        v.adjustsFontForContentSizeCategory = true
+        v.textColor = UIColor(Theme.text)
+        v.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 24, right: 12)
+        v.text = text
+        return v
+    }
+
+    func updateUIView(_ v: UITextView, context: Context) {}
+}
+
 /// A whole assistant turn: process steps fold into one-line summaries, the
 /// answer stays open — the desktop's AssistantGroup.
-private struct AssistantTurnView: View {
+///
+/// Equatable, so a reply streaming in below doesn't redraw every turn above.
+private struct AssistantTurnView: View, Equatable {
     let turn: AssistantTurn
     let startedAt: Date
-    @Binding var expanded: Set<String>
+    let disclosure: Disclosure
+    let canFork: Bool
+    let onFork: () -> Void
+    @State private var selecting = false
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.canFork == b.canFork && a.turn == b.turn && (!a.turn.active || a.startedAt == b.startedAt)
+    }
+
+    private var expanded: Binding<Set<String>> {
+        Binding(get: { disclosure.open }, set: { disclosure.open = $0 })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -549,17 +697,17 @@ private struct AssistantTurnView: View {
                             turnEnded: !turn.active && trailing,
                             active: turn.active,
                             open: Binding(
-                                get: { expanded.contains(key) },
-                                set: { if $0 { expanded.insert(key) } else { expanded.remove(key) } }
+                                get: { disclosure.open.contains(key) },
+                                set: { if $0 { disclosure.open.insert(key) } else { disclosure.open.remove(key) } }
                             ),
-                            expanded: $expanded
+                            expanded: expanded
                         )
                     }
                 case .answer(let block):
                     if case .text(_, let text, _) = block {
-                        AssistantBubble(text: text)
+                        MarkdownText(text: text)
                     } else {
-                        StepView(block: block, active: turn.active, expanded: $expanded)
+                        StepView(block: block, active: turn.active, expanded: expanded)
                     }
                 }
             }
@@ -569,13 +717,17 @@ private struct AssistantTurnView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        // Room around the words, and a page of their own, once they lift off.
+        .background { Theme.background.padding(-10) }
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous).inset(by: -10))
         .contextMenu {
-            if !turn.active, !answerText.isEmpty {
-                Button("Copy Reply", systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = answerText
-                }
+            if !turn.active, canFork || !answerText.isEmpty {
+                MessageMenu(
+                    title: "Copy Reply", text: answerText, date: turn.createdAt,
+                    onSelect: { selecting = true }, onFork: canFork ? onFork : nil)
             }
         }
+        .sheet(isPresented: $selecting) { SelectTextSheet(text: answerText) }
     }
 
     private var answerText: String {
@@ -588,29 +740,6 @@ private struct AssistantTurnView: View {
     }
 }
 
-/// A reply's prose in a light bubble spanning the full transcript width; its
-/// tight corner points back at the sender.
-private struct AssistantBubble: View {
-    let text: String
-
-    var body: some View {
-        MarkdownText(text: text)
-            .environment(\.onBubble, true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Theme.surface, in: UnevenRoundedRectangle(
-                topLeadingRadius: 6, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 20,
-                style: .continuous))
-    }
-}
-
-extension EnvironmentValues {
-    /// Inside a gray bubble, insets (code, table headers) flip to the page
-    /// color so they still read as boxes.
-    @Entry var onBubble = false
-}
-
 /// Light Markdown: fenced code and pipe tables as horizontally scrolling
 /// boxes, `#` headings in semibold, rules, quotes and lists, everything
 /// else through Foundation's inline Markdown.
@@ -619,7 +748,8 @@ struct MarkdownText: View {
     var color: Color = Theme.text
     /// Documents size headings by level; chat replies keep them compact.
     var headings = false
-    @Environment(\.onBubble) private var onBubble
+    /// Off in the transcript, where a long press opens the message's menu.
+    var selectable = false
 
     private enum Part: Hashable {
         case prose(String)
@@ -628,7 +758,35 @@ struct MarkdownText: View {
         case rule
     }
 
+    /// Parsed text, shared by every row: scrolling, reopening a chat and each
+    /// batch of streamed words would otherwise parse the same prose again.
+    private final class Cached<T> { let value: T; init(_ v: T) { value = v } }
+    private static let partCache = cache(Cached<[Part]>.self)
+    private static let proseCache = cache(Cached<AttributedString>.self)
+
+    private static func cache<T>(_: T.Type) -> NSCache<NSString, T> {
+        let c = NSCache<NSString, T>()
+        c.countLimit = 600
+        return c
+    }
+
     private var parts: [Part] {
+        let key = text as NSString
+        if let hit = Self.partCache.object(forKey: key) { return hit.value }
+        let parsed = parse()
+        Self.partCache.setObject(Cached(parsed), forKey: key)
+        return parsed
+    }
+
+    private static func prose(_ s: String, headings: Bool) -> AttributedString {
+        let key = "\(headings ? "h" : "p")\(s)" as NSString
+        if let hit = proseCache.object(forKey: key) { return hit.value }
+        let rendered = render(s, headings: headings)
+        proseCache.setObject(Cached(rendered), forKey: key)
+        return rendered
+    }
+
+    private func parse() -> [Part] {
         var out: [Part] = []
         var prose: [Substring] = []
         var code: [Substring] = []
@@ -693,11 +851,11 @@ struct MarkdownText: View {
             ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 switch part {
                 case .prose(let s):
-                    Text(Self.render(s, headings: headings))
+                    Text(Self.prose(s, headings: headings))
                         .font(Theme.content)
                         .foregroundStyle(color)
                         .lineSpacing(Theme.contentLeading)
-                        .textSelection(.enabled)
+                        .selectable(selectable)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 case .code(let s, let language):
@@ -705,12 +863,12 @@ struct MarkdownText: View {
                         Text(SyntaxHighlighter.attributed(s, language: language))
                             .font(Theme.code)
                             .foregroundStyle(Theme.text)
-                            .textSelection(.enabled)
+                            .selectable(selectable)
                             .fixedSize()
                             .padding(12)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(onBubble ? Theme.background : Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 case .table(let rows):
                     TableBox(rows: rows)
                 case .rule:
@@ -761,7 +919,6 @@ struct MarkdownText: View {
 /// A Markdown pipe table, first row as the header.
 private struct TableBox: View {
     let rows: [[String]]
-    @Environment(\.onBubble) private var onBubble
 
     private static let maxColumn: CGFloat = 240
 
@@ -810,10 +967,16 @@ private struct TableBox: View {
                     }
                 }
             }
-            .background(onBubble ? Theme.background : Color.clear)
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func selectable(_ on: Bool) -> some View {
+        if on { textSelection(.enabled) } else { textSelection(.disabled) }
     }
 }
 
@@ -822,10 +985,10 @@ private struct TableBox: View {
 /// Follow-ups waiting for the run to end, stacked above the composer. Steer
 /// sends one into the running turn now.
 private struct QueuedMessagesView: View {
-    let items: [QueuedMessage]
-    let onSteer: (QueuedMessage) -> Void
-    let onEdit: (QueuedMessage) -> Void
-    let onRemove: (QueuedMessage) -> Void
+    let items: [OutgoingMessage]
+    let onSteer: (OutgoingMessage) -> Void
+    let onEdit: (OutgoingMessage) -> Void
+    let onRemove: (OutgoingMessage) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -839,7 +1002,7 @@ private struct QueuedMessagesView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: items.count)
     }
 
-    private func row(_ item: QueuedMessage) -> some View {
+    private func row(_ item: OutgoingMessage) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "clock")
                 .font(.system(size: 12))
@@ -1088,31 +1251,6 @@ private extension View {
             background(Theme.surface, in: Circle())
                 .overlay(Circle().strokeBorder(Theme.borderAccent, lineWidth: 1))
                 .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-        }
-    }
-}
-
-private extension View {
-    /// iOS 18+: whether the end of the transcript is within `slack` of the
-    /// visible bottom, read off the scroll geometry, and whether the reader
-    /// has dragged it. Back near the end clears the drag.
-    @ViewBuilder
-    func trackJump(near: Binding<Bool>, scrolled: Binding<Bool>, slack: CGFloat) -> some View {
-        if #available(iOS 18, *) {
-            onScrollGeometryChange(for: Bool.self) { g in
-                // SwiftUI counts the bottom safe-area padding (the dock) into
-                // the content size, and the container already stops at the dock.
-                let distance = g.contentSize.height - g.contentInsets.bottom - (g.contentOffset.y + g.containerSize.height)
-                return distance <= slack
-            } action: { _, isNear in
-                near.wrappedValue = isNear
-                if isNear { scrolled.wrappedValue = false }
-            }
-            .onScrollPhaseChange { _, phase in
-                if phase == .interacting { scrolled.wrappedValue = true }
-            }
-        } else {
-            self
         }
     }
 }

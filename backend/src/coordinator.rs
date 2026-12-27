@@ -20,7 +20,7 @@ use crate::store::Store;
 use crate::AppState;
 use host::{AppHandle, Emitter, State};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -72,6 +72,45 @@ fn save(store: &Store, reg: &CoordinatorRegistry) -> Result<(), String> {
     store
         .set_setting(SETTING_KEY, &raw)
         .map_err(|e| e.to_string())
+}
+
+impl CoordinatorRegistry {
+    /// Whether a conversation is listed under Threads rather than Chat: the
+    /// same rule as `threadTester` in src/lib/coordinator.ts.
+    fn is_thread(&self, id: &str) -> bool {
+        let mut seen = HashSet::new();
+        let mut at = id;
+        while seen.insert(at) {
+            if let Some(placed) = self.placement.get(at) {
+                return *placed == Placement::Threads;
+            }
+            if self
+                .coordinators
+                .values()
+                .chain(&self.retired)
+                .any(|c| c == at)
+            {
+                return at != id;
+            }
+            match self.threads.get(at) {
+                Some(parent) => at = parent,
+                None => return false,
+            }
+        }
+        false
+    }
+}
+
+/// A thread's fork is a thread too.
+pub fn place_fork(store: &Store, source_id: &str, fork_id: &str) -> Result<(), String> {
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut reg = load(store);
+    if !reg.is_thread(source_id) {
+        return Ok(());
+    }
+    reg.placement
+        .insert(fork_id.to_string(), Placement::Threads);
+    save(store, &reg)
 }
 
 /// Whether `conv_id` is some folder's coordinator (its pi gets the thread tools).
@@ -269,5 +308,32 @@ mod tests {
         assert!(serde_json::to_string(&reg)
             .unwrap()
             .contains(r#""t1":"chat""#));
+    }
+
+    #[test]
+    fn threads_follow_whoever_started_them() {
+        let mut reg = CoordinatorRegistry::default();
+        reg.coordinators.insert("/w".into(), "c1".into());
+        reg.retired.push("c0".into());
+        for (thread, parent) in [
+            ("t1", "c1"),
+            ("t2", "t1"),
+            ("t0", "c0"),
+            ("s1", "chat"),
+            ("a", "b"),
+            ("b", "a"),
+        ] {
+            reg.threads.insert(thread.into(), parent.into());
+        }
+        for id in ["t1", "t2", "t0"] {
+            assert!(reg.is_thread(id), "{id}");
+        }
+        for id in ["c1", "chat", "s1", "a"] {
+            assert!(!reg.is_thread(id), "{id}");
+        }
+        reg.placement.insert("t1".into(), Placement::Chat);
+        reg.placement.insert("chat".into(), Placement::Threads);
+        assert!(!reg.is_thread("t2"));
+        assert!(reg.is_thread("s1"));
     }
 }

@@ -531,6 +531,9 @@ pub fn spawn_session(
                                             "protocol": 1,
                                             // Understands push.register.
                                             "push": true,
+                                            // Repeats of a send with the same
+                                            // `clientId` run once.
+                                            "sendOnce": true,
                                         }})
                                     }
                                     Err(e) => json!({"id": id, "error": e}),
@@ -648,6 +651,7 @@ fn forwardable(event: &Value) -> bool {
                     | "conversation_deleted"
                     | "resync"
                     | "draft_updated"
+                    | "workspaces_updated"
             )
         )
 }

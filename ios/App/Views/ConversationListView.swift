@@ -44,7 +44,7 @@ struct ConversationListView: View {
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 0)
             .scrollIndicators(.hidden)
-            .refreshable { await store.refreshList() }
+            .refreshable { await store.pullToRefresh() }
             .background(Theme.background)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             .toolbar(.hidden, for: .navigationBar)
@@ -139,7 +139,7 @@ struct ConversationListView: View {
                     .frame(width: 32, height: 32)
             }
             .buttonStyle(.borderless)
-            .disabled(store.state != .connected)
+            .disabled(store.link.problem != nil)
         }
         .padding(.leading, 8)
         .padding(.top, 4)
@@ -215,13 +215,13 @@ struct ConversationListView: View {
         Group {
             if store.hasLoadedList {
                 Text(empty)
-            } else if store.state == .connected || store.state == .connecting {
+            } else if store.link.problem != nil {
+                Text("Chats will appear when your Mac is back.")
+            } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(store.state == .connecting ? "Connecting to your Mac…" : "Loading chats…")
+                    Text("Loading chats…")
                 }
-            } else {
-                Label("Chats will appear when your Mac connects.", systemImage: "wifi.slash")
             }
         }
         .font(.subheadline)
@@ -255,7 +255,7 @@ struct ConversationListView: View {
     private var bottomBar: some View {
         HStack(spacing: 4) {
             BarButton(label: "Add folder", systemImage: "folder.badge.plus") { addingFolder = true }
-                .disabled(store.state != .connected)
+                .disabled(store.link.problem != nil)
             BarButton(label: "Usage", systemImage: "gauge.with.dots.needle.33percent") { showUsage = true }
             Menu {
                 Section("Macs") {
@@ -300,7 +300,7 @@ private extension View {
     }
 }
 
-/// Mac name with its connection state, at the top of the list.
+/// Mac name and whether the list below is current, at the top of the list.
 private struct HostHeader: View {
     let onPair: () -> Void
     @Environment(RemoteStore.self) private var store
@@ -325,31 +325,42 @@ private struct HostHeader: View {
                 }
             }
             Spacer(minLength: 8)
-            if case .failed = store.state {
-                Button("Retry") { store.reconnect() }
-            } else if store.state == .unpaired {
+            if store.retryingByHand {
+                ProgressView().controlSize(.small)
+            } else if store.link.isOffline {
+                Button("Retry") { store.retryNow() }
+            } else if store.link == .unpaired {
                 Button("Pair", action: onPair)
             }
         }
         .buttonStyle(.borderless)
         .frame(minHeight: 44)
+        .animation(.easeInOut(duration: 0.25), value: store.link)
     }
 
+    /// Steady: what's on screen and how old it is, not each step of the
+    /// connection.
     private var label: String {
-        switch store.state {
-        case .connected: "Connected"
-        case .connecting: "Connecting…"
-        case .failed(let message): "Offline · \(message)"
-        case .unpaired: "Not paired"
-        default: "Offline"
+        switch store.link {
+        case .online: return "Connected"
+        case .unpaired: return "Not paired"
+        case .settling: return updated ?? "Opening…"
+        case .offline(let reason): return [reason.title, updated].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
+    private var updated: String? {
+        guard let at = store.syncedAt else { return nil }
+        let ago = at.shortAgo
+        guard ago != "now" else { return "Updated just now" }
+        return ago.last.map("mhd".contains) == true ? "Updated \(ago) ago" : "Updated \(ago)"
+    }
+
     private var color: Color {
-        switch store.state {
-        case .connected: Theme.success
-        case .connecting: .orange
-        default: .red
+        switch store.link {
+        case .online: Theme.success
+        case .settling, .offline: Theme.faint
+        case .unpaired: Theme.danger
         }
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// One row of the chat screen: a user message, or a whole assistant turn
 /// (every consecutive assistant message merged, the way the desktop does).
-public enum TimelineItem: Identifiable, Sendable {
+public enum TimelineItem: Identifiable, Hashable, Sendable {
     case user(ChatMessage)
     case assistant(AssistantTurn)
 
@@ -14,15 +14,20 @@ public enum TimelineItem: Identifiable, Sendable {
     }
 }
 
-public struct AssistantTurn: Identifiable, Sendable {
+public struct AssistantTurn: Identifiable, Hashable, Sendable {
     /// Id of the turn's first message.
     public var id: Int
     public var segments: [AssistantSegment]
     /// The turn the agent is still working on.
     public var active: Bool
+    /// Where the turn's last message sits in the Mac's history (see
+    /// `ChatMessage.historyIndex`).
+    public var historyIndex: Int?
+    /// When its last message began.
+    public var createdAt: Date?
 }
 
-public enum AssistantSegment: Identifiable, Sendable {
+public enum AssistantSegment: Identifiable, Hashable, Sendable {
     /// A run of thinking and tool calls, folded into one line.
     case activity(key: String, steps: [ChatBlock], trailing: Bool)
     case answer(ChatBlock)
@@ -46,7 +51,9 @@ extension ChatTimeline {
             out.append(.assistant(AssistantTurn(
                 id: first.id,
                 segments: Self.segments(run.flatMap(\.blocks), live: active, finalAnswers: finalAnswers),
-                active: active
+                active: active,
+                historyIndex: run.last?.historyIndex,
+                createdAt: run.last?.createdAt
             )))
             run = []
         }

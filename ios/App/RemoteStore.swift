@@ -97,16 +97,35 @@ final class RemoteStore {
                 loadedArchiveMode = nil
                 conversations = []
                 sidebar = SidebarLayout()
+                outbox = [:]
+                queued = [:]
+                running = []
+                recentChats = []
                 restoreCached()
+                loadOutbox()
+                link = .settling
                 reconnect()
+                settleLink()
             }
         }
     }
-    private(set) var state: ConnectionState = .idle
+    /// The socket's own state, for logic. Screens show `link`.
+    private(set) var state: ConnectionState = .idle {
+        didSet { if state != oldValue { stateChanged() } }
+    }
+    private(set) var link: LinkStatus = .settling
+    /// The user tapped Retry and it hasn't settled yet.
+    private(set) var retryingByHand = false
+    @ObservationIgnored private var linkTimer: Task<Void, Never>?
+    @ObservationIgnored private var lastFailure: OfflineReason = .unreachable
+    /// When the selected Mac's chats were last known to be current.
+    private(set) var syncedAt: Date?
     private(set) var conversations: [Conversation] = []
     private var loadedArchiveMode: Bool?
     var hasLoadedList: Bool { loadedArchiveMode == showArchived }
-    private(set) var running: Set<String> = []
+    var running: Set<String> = []
+    /// `running` comes from the Mac's list on this connection, not from before.
+    private(set) var runsKnown = false
     private(set) var sidebar = SidebarLayout()
     /// Model and effort catalogs by runtime, as the selected Mac reports them.
     private(set) var tunings: [String: RuntimeTuning] = [:]
@@ -122,7 +141,14 @@ final class RemoteStore {
 
     /// Follow-ups typed while a chat's agent runs, per conversation. The next
     /// one goes out when the run ends; Steer sends one right away.
-    private(set) var queued: [String: [QueuedMessage]] = [:]
+    var queued: [String: [OutgoingMessage]] = [:]
+    /// Messages the Mac hasn't taken yet, per conversation (Outbox.swift).
+    var outbox: [String: [OutgoingMessage]] = [:]
+    @ObservationIgnored var delivering: Set<String> = []
+    /// This Mac runs a repeated send only once.
+    @ObservationIgnored private(set) var sendOnce = false
+    /// The last few chats opened, so going back to one draws it at once.
+    @ObservationIgnored private var recentChats: [ChatModel] = []
 
     /// The chat on screen, fed this connection's events.
     weak var activeChat: ChatModel? {
@@ -134,6 +160,7 @@ final class RemoteStore {
     var pendingOpen: String?
     /// Whether the app is on screen; the Mac skips pushes while it is.
     @ObservationIgnored private var isForeground = false
+    @ObservationIgnored private var leftAt: Date?
     /// The last draft edit the Mac sent (DraftStore); open composers follow it.
     var remoteDraft: RemoteDraft?
     @ObservationIgnored var draftPushes: [String: Task<Void, Never>] = [:]
@@ -141,10 +168,12 @@ final class RemoteStore {
 
     @ObservationIgnored private let networkMonitor = NWPathMonitor()
     private var hadNetwork: Bool?
+    @ObservationIgnored private var networkInterface: NWInterface.InterfaceType?
     private var limitPrefetch = false
     private var connection: RemoteConnection?
     private var eventTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
+    private var pulseTask: Task<Void, Never>?
     private var attempt = 0
 
     let deviceId: String = {
@@ -159,6 +188,9 @@ final class RemoteStore {
     /// and model catalog, for screenshots without a Mac.
     private var demoReplies: [String: JSON] = [:]
     let demoList = UserDefaults.standard.string(forKey: "demoList")
+    var isDemo: Bool { demoList != nil }
+    #else
+    var isDemo: Bool { false }
     #endif
 
     init() {
@@ -172,7 +204,29 @@ final class RemoteStore {
             applySidebar(j["sidebar"])
             applyConversations(j["conversations"])
             for (k, v) in j["tunings"].object ?? [:] { tunings[k] = RuntimeTuning(v) }
-            state = j["offline"].bool == true ? .failed("No connection") : .connected
+            // `offline`: no Mac. `connectAfterMs`: one that answers late, from
+            // the calm opening state or, with `offline`, from the offline one.
+            sendOnce = true
+            let delay = j["connectAfterMs"].int
+            if j["offline"].bool == true {
+                state = .failed("No connection")
+                link = .offline(.mac)
+            } else if delay == nil {
+                state = .connected
+                link = .online
+            } else {
+                state = .connecting
+            }
+            runsKnown = state == .connected
+            if let delay {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    state = .connected
+                    runsKnown = true
+                    await activeChat?.load()
+                    pumpAll()
+                }
+            }
             return
         }
         #endif
@@ -182,6 +236,7 @@ final class RemoteStore {
         let saved = UserDefaults.standard.string(forKey: "selectedHost")
         selectedHostId = hosts.first { $0.sid == saved }?.sid ?? hosts.first?.sid
         restoreCached()
+        loadOutbox()
         networkMonitor.pathUpdateHandler = { [weak self] path in
             Task { @MainActor in self?.networkChanged(path) }
         }
@@ -197,13 +252,123 @@ final class RemoteStore {
         hadNetwork = available
         limitPrefetch = !available || path.isConstrained || path.isExpensive
         if limitPrefetch { prefetchTask?.cancel() }
-        if recovered, state != .unpaired { reconnect() }
+        let interface = path.availableInterfaces.first?.type
+        let moved = networkInterface != nil && interface != networkInterface
+        networkInterface = interface
+        if !available, link.isOffline { link = .offline(.network) }
+        if recovered, state != .unpaired {
+            if link.isOffline { link = .settling; settleLink() }
+            attempt = 0
+            reconnect()
+        } else if available, moved {
+            // Wi-Fi to cellular or back: the old socket is likely dead.
+            checkConnection(within: 5)
+        }
+    }
+
+    // MARK: Link status
+
+    /// How long a drop goes unmentioned, and how long reaching the Mac may
+    /// take before it counts as offline.
+    private static let dropGrace: Double = 2.5
+    private static let settleTime: Double = 12
+
+    private func stateChanged() {
+        switch state {
+        case .connected:
+            linkTimer?.cancel()
+            linkTimer = nil
+            retryingByHand = false
+            link = .online
+        case .unpaired:
+            linkTimer?.cancel()
+            linkTimer = nil
+            retryingByHand = false
+            link = .unpaired
+        case .idle:
+            break
+        case .connecting, .failed:
+            if link == .online, let host = selectedHostId, !isDemo {
+                syncedAt = Date()
+                UserDefaults.standard.set(syncedAt, forKey: "synced.\(host)")
+            }
+            if linkTimer == nil, !link.isOffline { settleLink() }
+        }
+    }
+
+    /// Give the connection its time before calling the Mac offline.
+    private func settleLink() {
+        linkTimer?.cancel()
+        linkTimer = nil
+        // Time in the background doesn't count: coming back starts it over.
+        guard !isDemo, isForeground, state != .connected, state != .unpaired, selectedHostId != nil else { return }
+        if link == .unpaired { link = .settling }
+        linkTimer = Task {
+            if link == .online {
+                try? await Task.sleep(for: .seconds(Self.dropGrace))
+                guard !Task.isCancelled else { return }
+                link = .settling
+            }
+            try? await Task.sleep(for: .seconds(hadNetwork == false ? 2 : Self.settleTime))
+            guard !Task.isCancelled else { return }
+            linkTimer = nil
+            retryingByHand = false
+            link = .offline(hadNetwork == false ? .network : lastFailure)
+        }
+    }
+
+    /// The Retry button, and pull to refresh while offline.
+    func retryNow() {
+        guard state != .connected else { return }
+        retryingByHand = true
+        link = .settling
+        attempt = 0
+        reconnect()
+        settleLink()
+    }
+
+    /// Ask the Mac for a sign of life; without one, connect afresh.
+    private func checkConnection(within seconds: Double) {
+        guard state == .connected, let c = connection else { return }
+        let foreground = isForeground
+        Task {
+            if await c.isAlive(foreground: foreground, within: seconds) { return }
+            guard connection === c else { return }
+            attempt = 0
+            reconnect()
+        }
+    }
+
+    /// The connection, waiting a moment for one that is still being made, so
+    /// a tap right after opening the app works instead of failing.
+    private func liveConnection() async throws -> RemoteConnection {
+        let host = selectedHostId
+        let deadline = ContinuousClock.now + .seconds(15)
+        while true {
+            if let connection { return connection }
+            guard isForeground, host != nil, link == .settling || link == .online, .now < deadline else {
+                throw RemoteError.closed
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            guard host == selectedHostId else { throw RemoteError.closed }
+        }
+    }
+
+    // MARK: Recent chats
+
+    func recentChat(_ id: String) -> ChatModel? { recentChats.first { $0.conversationId == id } }
+
+    func remember(_ chat: ChatModel) {
+        recentChats.removeAll { $0.conversationId == chat.conversationId }
+        recentChats.insert(chat, at: 0)
+        if recentChats.count > 6 { recentChats.removeLast() }
     }
 
     /// Draw the selected Mac's chat list as last seen; the Mac's answer
     /// replaces it once connected.
     private func restoreCached() {
         guard let host = selectedHostId else { return }
+        syncedAt = UserDefaults.standard.object(forKey: "synced.\(host)") as? Date
         if !showArchived, let rows = SnapshotCache.list(host: host) { applyConversations(rows, live: false) }
         if let j = SnapshotCache.sidebar(host: host) { applySidebar(j) }
     }
@@ -244,6 +409,8 @@ final class RemoteStore {
         hosts.removeAll { $0.sid == host.sid }
         saveHosts()
         SnapshotCache.forget(host: host.sid)
+        OutboxFile.forget(host: host.sid)
+        UserDefaults.standard.removeObject(forKey: "synced.\(host.sid)")
         UserDefaults.standard.removeObject(forKey: "openChat.\(host.sid)")
         if selectedHostId == host.sid {
             selectedHostId = hosts.first?.sid
@@ -268,6 +435,7 @@ final class RemoteStore {
         loadCachedIcons()
         guard let host = selectedHost else { state = .idle; return }
         state = .connecting
+        runsKnown = false
         retryTask = Task { await connect(host) }
     }
 
@@ -276,6 +444,7 @@ final class RemoteStore {
         iconTask?.cancel()
         retryTask?.cancel()
         eventTask?.cancel()
+        pulseTask?.cancel()
         let old = connection
         connection = nil
         Task { await old?.close() }
@@ -293,13 +462,22 @@ final class RemoteStore {
                 saveHosts()
             }
             connection = c
+            sendOnce = hello.sendOnce
+            runsKnown = false
             state = .connected
             attempt = 0
+            pulseTask = Task { [weak self] in
+                while true {
+                    try? await Task.sleep(for: .seconds(25))
+                    guard !Task.isCancelled, let self else { return }
+                    if self.isForeground { self.checkConnection(within: 12) }
+                }
+            }
             eventTask = Task { [weak self] in
                 for await e in c.events { self?.handle(e) }
                 await self?.connectionDropped(c)
             }
-            await syncPush(c, sid: host.sid)
+            Task { await syncPush(c, sid: host.sid) }
             await refreshAfterConnect()
         } catch RemoteError.unpaired {
             await c.close()
@@ -308,6 +486,11 @@ final class RemoteStore {
         } catch {
             await c.close()
             guard !Task.isCancelled else { return }
+            lastFailure = switch error as? RemoteError {
+            case .macOffline: .mac
+            case .handshakeFailed: .unverified
+            default: .unreachable
+            }
             state = .failed(error.localizedDescription)
             scheduleRetry()
         }
@@ -317,13 +500,18 @@ final class RemoteStore {
         let reason = await c.closeReason
         guard connection === c else { return }
         connection = nil
+        pulseTask?.cancel()
+        runsKnown = false
+        lastFailure = reason == .macOffline ? .mac : .unreachable
         state = .failed((reason ?? .closed).localizedDescription)
         scheduleRetry()
     }
 
     private func scheduleRetry() {
+        // Quick at first (most drops are a blip), then easing off.
+        let delays: [Double] = [0.5, 1.5, 3, 5, 10, 20, 30]
+        let delay = delays[min(attempt, delays.count - 1)]
         attempt += 1
-        let delay = min(30, pow(2, Double(min(attempt, 5))))
         retryTask = Task {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let host = selectedHost else { return }
@@ -334,14 +522,21 @@ final class RemoteStore {
 
     func request(_ method: String, _ params: JSON = [:]) async throws -> JSON {
         #if DEBUG
+        if isDemo {
+            while state != .connected {
+                guard link == .settling else { throw RemoteError.closed }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
         if let reply = demoReplies[method] {
             try await Task.sleep(for: .milliseconds(reply["delayMs"].int ?? 0))
             for event in reply["events"].array ?? [] { handle(event) }
+            if let refusal = reply["error"].string { throw RemoteError.server(refusal) }
             return reply["result"]
         }
+        if isDemo { throw RemoteError.closed }
         #endif
-        guard let connection else { throw RemoteError.closed }
-        return try await connection.request(method, params)
+        return try await liveConnection().request(method, params)
     }
 
     // MARK: Conversations
@@ -350,6 +545,12 @@ final class RemoteStore {
         async let list: Void = refreshList()
         await activeChat?.load()
         await list
+    }
+
+    /// Pull to refresh: also a nudge for a connection that is down.
+    func pullToRefresh() async {
+        if state != .connected, state != .unpaired { retryNow() }
+        await refreshList()
     }
 
     func refreshList() async {
@@ -491,7 +692,12 @@ final class RemoteStore {
 
     private func refreshConversations() async {
         let archived = showArchived
-        guard let host = selectedHostId, let rows = try? await request("conversations.list", ["archived": .bool(archived)]) else { return }
+        guard let host = selectedHostId else { return }
+        guard let rows = try? await request("conversations.list", ["archived": .bool(archived)]) else {
+            // Refused, with the Mac still there: don't hold messages back.
+            if host == selectedHostId, state == .connected, !runsKnown { runsKnown = true; pumpAll() }
+            return
+        }
         // A toggle while the request was out asks for the other list.
         guard archived == showArchived, host == selectedHostId else { return }
         if !archived { SnapshotCache.saveList(rows, host: host) }
@@ -539,49 +745,14 @@ final class RemoteStore {
         }
         guard live else { return }
         let observed = Set(list.map(\.id))
-        running.subtract(observed)
+        // One being sent right now is running, whatever the list says.
+        running.subtract(observed.subtracting(delivering))
         running.formUnion(list.filter { $0.runState == "running" }.map(\.id))
         // A run may have ended while the app was away from the events.
         for id in queued.keys where observed.contains(id) && !running.contains(id) { drainQueue(id) }
-    }
-
-    // MARK: Follow-up queue
-
-    func enqueue(_ text: String, images: [OutgoingImage], for id: String) {
-        queued[id, default: []].append(QueuedMessage(text: text, images: images))
-    }
-
-    func removeQueued(_ itemId: UUID, from id: String) {
-        queued[id]?.removeAll { $0.id == itemId }
-        if queued[id]?.isEmpty == true { queued[id] = nil }
-    }
-
-    /// Deliver a queued message now: pi and Claude Code inject it into the
-    /// current run, Codex interrupts and resumes.
-    func steerQueued(_ itemId: UUID, in id: String) {
-        guard let item = queued[id]?.first(where: { $0.id == itemId }) else { return }
-        removeQueued(itemId, from: id)
-        deliver(item, to: id)
-    }
-
-    private func drainQueue(_ id: String) {
-        guard !running.contains(id), let next = queued[id]?.first else { return }
-        removeQueued(next.id, from: id)
-        running.insert(id)
-        deliver(next, to: id)
-    }
-
-    private func deliver(_ item: QueuedMessage, to id: String) {
-        if activeChat?.conversationId == id { activeChat?.echo(item) }
-        Task {
-            do {
-                try await send(item.text, images: item.images, to: id)
-            } catch {
-                // Put it back at the front so nothing typed is lost.
-                queued[id, default: []].insert(item, at: 0)
-                if activeChat?.conversationId == id { activeChat?.error = error.localizedDescription }
-            }
-        }
+        guard state == .connected else { return }
+        runsKnown = true
+        pumpAll()
     }
 
     /// Fetch a runtime's model and effort catalog. The last answer stays on
@@ -615,6 +786,30 @@ final class RemoteStore {
         if let workspaceDir { params["workspaceDir"] = .string(workspaceDir) }
         let r = try await request("conversations.create", .object(params))
         guard let c = Conversation(r) else { throw RemoteError.server("Couldn't create the chat.") }
+        if c.archived == showArchived, !conversations.contains(where: { $0.id == c.id }) {
+            conversations.insert(c, at: 0)
+        }
+        return c
+    }
+
+    /// Branch a chat into a new one: all of it, or up to the end of the turn
+    /// at `messageIndex` in the Mac's history.
+    func fork(_ id: String, at messageIndex: Int?) async throws -> Conversation {
+        var params: [String: JSON] = ["id": .string(id)]
+        if let messageIndex { params["messageIndex"] = .number(Double(messageIndex)) }
+        let r: JSON
+        do {
+            r = try await request("conversations.fork", .object(params))
+        } catch RemoteError.server(let message) {
+            if message.contains("unknown method") {
+                throw RemoteError.server("Update Cetus on your Mac to fork chats from your iPhone.")
+            }
+            if message.contains("turn is still running") {
+                throw RemoteError.server("This turn is still running. Fork from an earlier reply, or wait for it to finish.")
+            }
+            throw RemoteError.server(message)
+        }
+        guard let c = Conversation(r) else { throw RemoteError.server("Couldn't fork the chat.") }
         if c.archived == showArchived, !conversations.contains(where: { $0.id == c.id }) {
             conversations.insert(c, at: 0)
         }
@@ -671,6 +866,9 @@ final class RemoteStore {
             receiveDraft(envelope)
         case "conversation_deleted":
             conversations.removeAll { $0.id == envelope["id"].string }
+        case "workspaces_updated":
+            // The Mac's sidebar gained, lost or reordered folders.
+            Task { await refreshSidebar() }
         case "resync":
             Task { await refreshAfterConnect() }
         case "pi_error":
@@ -734,8 +932,31 @@ final class RemoteStore {
     }
 
     func setForeground(_ on: Bool) {
+        guard on != isForeground else { return }
         isForeground = on
-        if on { MacLinker.linkIfDue(self) }
+        if on {
+            MacLinker.linkIfDue(self)
+            let away = leftAt.map { -$0.timeIntervalSinceNow } ?? 0
+            leftAt = nil
+            if state != .connected, !hosts.isEmpty, state != .unpaired {
+                // Back after a while: a fresh try, and a calm screen for it.
+                if away > 5 {
+                    if link.isOffline { link = .settling }
+                    attempt = 0
+                    reconnect()
+                }
+                if !link.isOffline { settleLink() }
+            } else if away > 3 {
+                // iOS may have killed the socket while we slept. This also
+                // tells the Mac we're back on screen.
+                checkConnection(within: 4)
+                return
+            }
+        } else {
+            leftAt = Date()
+            linkTimer?.cancel()
+            linkTimer = nil
+        }
         guard let connection else { return }
         // Going to the background: finish telling the Mac before iOS
         // suspends the socket, or it would keep skipping our pushes.
