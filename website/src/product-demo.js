@@ -67,13 +67,14 @@ sceneTabs.forEach((tab, index) => {
   });
 });
 function positionPicker() {
-  const boundary = demo.querySelector('.demo-workspace').getBoundingClientRect();
+  // The home panel clips the menu, so it is the room there is.
+  const boundary = demo.querySelector('.demo-home').getBoundingClientRect();
   const trigger = picker.getBoundingClientRect();
-  const below = (boundary.bottom - trigger.bottom) / scale - 16;
-  const above = (trigger.top - boundary.top) / scale - 16;
-  const up = below < 260 && above > below;
+  const below = (boundary.bottom - trigger.bottom) / scale - 4;
+  const above = (trigger.top - boundary.top) / scale - 6;
+  const up = below < 290 && above > below;
   menu.dataset.side = up ? 'above' : 'below';
-  menu.style.maxHeight = `${Math.max(0, Math.min(260, up ? above : below))}px`;
+  menu.style.maxHeight = `${Math.max(0, Math.min(296, up ? above : below))}px`;
 }
 new ResizeObserver(() => {
   const mobile = window.matchMedia("(max-width: 700px)").matches;

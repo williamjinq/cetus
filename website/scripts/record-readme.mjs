@@ -32,16 +32,17 @@ const origin = `http://127.0.0.1:${server.address().port}/`;
 
 // The preview normally scales a 1440px app down to the page. For a README the
 // text has to stay readable at ~880px, so the app is laid out at its real size
-// in a smaller window that fills the viewport.
+// in a smaller window that fills the viewport. The new-chat backdrop keeps the
+// app's own sizes (72vmin outline, 120vmin glow; see glyph-backdrop.css), and
+// the 1440px stage makes the scenes compute their scale as 1.
 const stageCss = `
 html,body{overflow:hidden!important;background:#17171a!important}
-.demo-app{position:fixed!important;inset:0!important;width:${WIDTH}px!important;height:${HEIGHT}px!important;zoom:1!important;border-radius:0!important;z-index:9000;margin:0!important}
+.demo-app{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;zoom:1!important;border-radius:0!important;z-index:9000;margin:0!important}
 .demo-app,.demo-app *{scrollbar-width:none}
-.demo-welcome{transform:translate(0,-80px)!important}
-.demo-app .demo-glyph{width:500px!important;height:500px!important;top:calc(50% - 80px)!important}
-.demo-app .demo-glow{width:834px!important;height:834px!important;top:calc(50% - 80px)!important}
+.demo-scroll{width:1440px!important;max-width:none!important}
+.demo-app .demo-glyph{width:72vmin!important;height:72vmin!important}
+.demo-app .demo-glow{width:120vmin!important;height:120vmin!important;transform:translate(-50%,calc(-50% - 1.44vmin))!important}
 .demo-threads-docked .demo-composer-bar .demo-model{display:none}
-#demo-runtime-menu{max-height:none!important}
 .demo-threads{grid-template-columns:46% minmax(0,1fr)!important}
 .demo-thread-card{max-width:100%!important}
 .demo-thread-badges .done{display:none!important}
@@ -252,8 +253,10 @@ const scenes = {
   }],
 };
 
-// Static screenshots: the runtime picker and the Threads view.
+// Static screenshots: the runtime picker, at the app's default window size so
+// the menu has room to open downwards, and the Threads view.
 scenes.stills = [null, async ({ page, run, still }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
   await run(() => {
     document.getElementById('rec-cursor').hidden = true;
     document.querySelector('[data-demo-view="home"]').click();
@@ -262,6 +265,7 @@ scenes.stills = [null, async ({ page, run, still }) => {
   });
   await page.waitForTimeout(300);
   await still('screenshot-runtime-picker.png');
+  await page.setViewportSize({ width: WIDTH, height: HEIGHT });
   await run(() => document.querySelector('#demo-mode-menu [data-demo-view="threads"]').click());
   await page.waitForTimeout(300);
   await still('screenshot-threads.png');

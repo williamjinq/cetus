@@ -347,7 +347,14 @@
 .demo-thread-composer.demo-chat-composer{margin:0 calc(14% - 20px) 14px}
 .demo-app .demo-send:not(:disabled){background:var(--app-brand);color:#fcfcfd;box-shadow:inset 0 -2px 0 #0000003d}
 /* New chat */
-.demo-app .demo-glyph{width:567px;height:567px;opacity:.3}
+.demo-app .demo-glyph{width:567px;height:567px;opacity:.22}
+.demo-welcome h3{line-height:40px;margin-bottom:16px}
+@media(min-width:701px){.demo-home .demo-composer{padding:12px 12px 8px}.demo-home .demo-prompt{height:48px}.demo-home .demo-composer-bar{height:32px}}
+.demo-branch{display:inline-flex;align-items:center;gap:4px}.demo-branch .demo-icon{width:12px;height:12px}
+.demo-runtime-menu{top:calc(100% + 4px);width:240px;max-height:296px;padding:3px;border-color:var(--app-edge);border-radius:10px}
+.demo-runtime-menu button,.demo-runtime-settings{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--app-ink)}
+.demo-runtime-menu[data-side=above]{bottom:calc(100% + 4px)}.demo-runtime-menu kbd{background:var(--app-hover)}.demo-runtime-menu .demo-icon{width:16px;height:16px;color:var(--app-muted)}
+.demo-runtime-menu button .demo-icon{display:none;width:14px;height:14px;margin-left:auto}.demo-runtime-menu button[aria-pressed=true] .demo-icon{display:block}.demo-runtime-menu button[aria-pressed=true] kbd{display:none}
 .demo-glow{position:absolute;left:50%;top:50%;width:946px;height:946px;transform:translate(-50%,calc(-50% - 11px));background:var(--app-brand);opacity:.34;pointer-events:none;-webkit-mask:url(assets/glyph-glow.webp) 0 0/100% 100% no-repeat,url(assets/glyph-grain.webp) 0 0/128px 128px;-webkit-mask-composite:source-in;mask:url(assets/glyph-glow.webp) 0 0/100% 100% no-repeat,url(assets/glyph-grain.webp) 0 0/128px 128px;mask-composite:intersect}
 .dark .demo-glow{opacity:.38;background:color-mix(in oklab,var(--app-brand) 72%,white)}
 .demo-welcome{width:672px;transform:none}
