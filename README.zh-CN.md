@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/logo.png" width="120" alt="Cetus logo" /></p>
 
-<h1 align="center">Human in the loop is the bottleneck.</h1>
+<h1 align="center">Let your agents RSI on anything.</h1>
 
-<p align="center"><strong>Cetus</strong> 是一个桌面客户端，用来审阅和管理你在用的所有 agent 的工作 —— Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI、Antigravity，或内置 runtime。</p>
+<p align="center">RSI 是递归自我改进。给 <strong>Cetus</strong> 一个带数字的目标，你的 agent 会自己交付改动、检验自己的预测，再改写自己的工作规则。支持 Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI、Antigravity 和内置 runtime。</p>
 
 <p align="center"><a href="https://cetus.run">官方网站 · cetus.run</a></p>
 
@@ -19,30 +19,37 @@
 
 <p align="center"><a href="./README.md">English</a> · <strong>简体中文</strong></p>
 
-![Cetus 操作演示 —— 选择 runtime、发出任务、回应权限请求、审批完成的工作](docs/cetus-demo.gif)
+![一个示例负责人的七周：给自己试了六条新规则，留下四条，撤回两条，每周访问量从 700 涨到 1,240。示例数据。](docs/rsi.gif)
 
-## 社区
+<p align="center"><sub>划掉的是试过又撤回的规则。示例数据。</sub></p>
 
-⭐️ 给仓库点个 Star，第一时间收到新版本通知。想交流使用体验和建议，欢迎微信扫码加入群聊。
+## 它怎么工作
 
-<p align="center"><img src="docs/cetus-community-wechat.jpg" width="280" alt="Cetus 社区微信群二维码" /></p>
+告诉 Cetus 你想提升什么，比如搜索流量、冷邮件回复率，或者你自己那个 coding agent 的通过率。它会创建一个**负责人（Owner）**：一个连续几周对这个数字负责的 agent，同时跑两个循环。
 
-<details>
-<summary>友情链接</summary>
+1. **改进工作。** 每次运行都先看数据，检查到期的实验，再选下一个赌注并交付。预测在改动上线之前就写下来。
+2. **改进自己。** 每周复盘时，它会看自己的记录，可以改一条自己的工作规则。新规则先试用，写明看哪个指标、哪天检查。没有帮助就撤回。
 
-- [LINUX DO](https://linux.do) —— 有理想的新社区。
+第二个循环才是 RSI。它改进的是写下来的工作方法，不是模型权重。
 
-</details>
+- **开工要你批准。** 它先摸清现状，问清需要什么，再提出一份章程：指标、计划和节奏。你批准后才开始日常工作。
+- **边界由你定。** 默认自主，也可以改成先问再做或只出草稿。花钱或做不可撤销的事之前一定会问你。规则要求它不能放宽自己的限制，也不能为了好看去改指标的算法。
+- **有要紧事才找你。** 审批和阻塞都进同一个收件箱，Mac 和 iPhone 上都能处理。代码改动留在独立的分支和 worktree 里。
+- **记忆就是普通文件。** `GOAL.md`、`METHOD.md`、`PLAYBOOK.md`、`EXPERIMENTS.md` 和工作日志，可以看、可以改，也可以放进 git。
 
-## 为什么做 Cetus
+只要数字能查，什么目标都行，几天到几周才见结果的事最合适。负责人目前是 Beta：两个循环都在小的测试目标上跑过，还没有经过几个月的验证。
 
-agent 已经不是慢的那一环了。Claude Code、Codex、DeepSeek Harness 都能自己连续干一个小时。真正拖慢它们的，是它们在等的那个人：一个权限请求、一个澄清问题、一个做完了却还没人审阅的任务。
+## 为什么做成桌面 app
+
+会自我改进的 agent，还是要等你。Claude Code、Codex、DeepSeek Harness 都能自己连续干一个小时。真正拖慢它们的，是它们在等的那个人：一个权限请求、一个澄清问题、一个做完了却还没人审阅的任务。
 
 而这个人通常同时在用好几个产品：Claude Code 开一个窗口，Codex 开另一个，定时任务各自在不同的客户端里汇报结果。每切换一次都要消耗注意力；agent 在等你而你没注意到的每一分钟，它都在空转。
 
 也有像 Superset 这样把不同 runtime 放到一起的工具，但它是 TUI。终端很适合 agent 运行，却不适合人阅读：所有内容都是等宽文字，计划、diff 和提问看起来都差不多，滚出屏幕就找不回来了。
 
 Cetus 是为环里"人"这一侧做的：一个真正的桌面 app，让每个 agent 的工作都容易读、容易回应、容易审阅。
+
+![Cetus 操作演示 —— 选择 runtime、发出任务、回应权限请求、审批完成的工作](docs/cetus-demo.gif)
 
 ## 一个客户端，接住所有 runtime
 
@@ -75,12 +82,6 @@ Cetus 的其它能力，都是为了缩短你在环里的那一段。
 
 ![Cetus 自动化任务演示](docs/automation.gif)
 
-### 负责人（Owners）：交出去的是目标，不是任务 *（Beta）*
-
-一个会话处理一件事，一个定时任务重复一条 prompt；而**负责人**会围绕一个目标持续工作好几周，比如提升网站的自然流量，或者不断优化 App Store 页面。你描述目标、关联它要用的仓库，它会先摸清现状、一次性问清需要你提供的东西，然后提出一份章程：北极星指标、计划和节奏。你批准之后，它自己安排运行时间，在独立的 worktree 和分支上交付改动、衡量结果，每周写一份复盘。
-
-它的记忆就是自己目录里的普通文件（`GOAL.md`、`PLAYBOOK.md`、`BACKLOG.md`、`EXPERIMENTS.md` 和工作日志），所以每次运行都能接着上次继续。你可以决定它的自主程度（只出草稿、先问再做、自主），它只会通过收件箱找你处理审批和阻塞事项，这些请求也会推送到手机上。
-
 ### Cetus Remote：把 agent 装进口袋
 
 iPhone 端和 Mac 上看到的是同一批对话，按同样的文件夹分组。窝在沙发上就能批准一次 `git push`，在地铁上回答 agent 的提问，用任意 runtime 和模型开一个新任务，或者直接打开 agent 刚发来的 CSV、报告。权限审批、提问和运行完成都会以推送通知送达，锁屏上就能直接允许或拒绝一次审批。草稿在手机和电脑之间同步。手机扫码就能和 Mac 配对，全程端到端加密，中间的中继服务器读不到你的对话。
@@ -108,9 +109,22 @@ Cetus 支持 **Apple Silicon** Mac，需要 macOS 13 或更高版本，会自动
 
 1. [下载 Cetus.dmg](https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg)，打开后把 Cetus 拖进「应用程序」。
 2. 使用内置 runtime，或选择一个已安装并登录的 CLI，包括 `claude`、`codex`、`dsh`（DeepSeek Harness）或 `agy`（[Antigravity 配置](docs/antigravity.md)）。
-3. 选一个工作区，给 agent 布置第一个任务。
+3. 打开侧边栏的 **RSI**，给它一个带数字的目标；也可以在任意工作区里正常开始聊天。
 
 > **早期版本：** Cetus 仍在快速迭代中。遇到问题或缺少某个工作流，欢迎[提 issue](https://github.com/williamjinq/cetus/issues)。
+
+## 社区
+
+⭐️ 给仓库点个 Star，第一时间收到新版本通知。想交流使用体验和建议，欢迎微信扫码加入群聊。
+
+<p align="center"><img src="docs/cetus-community-wechat.jpg" width="280" alt="Cetus 社区微信群二维码" /></p>
+
+<details>
+<summary>友情链接</summary>
+
+- [LINUX DO](https://linux.do) —— 有理想的新社区。
+
+</details>
 
 ## 许可证
 
