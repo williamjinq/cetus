@@ -499,6 +499,7 @@ impl Store {
         conn.execute_batch(owners::OWNERS_SQL)?;
         ensure_column(&conn, "automations", "owner_id", "TEXT")?;
         ensure_column(&conn, "automations", "run_kind", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(&conn, "automations", "monitor_json", "TEXT")?;
         conn.execute(&format!("PRAGMA user_version = {SCHEMA_VERSION}"), [])?;
         // Open the dedicated read connection after the schema exists. Same file,
         // same WAL pragmas; it never writes, so it can read concurrently with the
@@ -578,7 +579,7 @@ fn row_to_ax_context(r: &rusqlite::Row<'_>) -> rusqlite::Result<AxContextEntry> 
 const AUTOMATION_COLS: &str = "id, name, prompt, workspace_dir, ds_model, reasoning, \
     schedule_json, enabled, created_at, updated_at, next_run_at, last_run_at, \
     last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort, \
-    owner_id, run_kind";
+    owner_id, run_kind, monitor_json";
 
 fn row_to_automation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
     let model_str: String = r.get(4)?;
@@ -613,6 +614,9 @@ fn row_to_automation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
         cli_effort: r.get(18)?,
         owner_id: r.get(19)?,
         run_kind: r.get(20)?,
+        monitor: r
+            .get::<_, Option<String>>(21)?
+            .and_then(|s| serde_json::from_str(&s).ok()),
     })
 }
 

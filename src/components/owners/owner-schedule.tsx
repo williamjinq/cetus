@@ -22,8 +22,8 @@ import { api } from "@/lib/api";
 import { describeSchedule, formatLastRun, formatNextRun, WEEKDAYS } from "@/lib/automation";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { Automation, AutomationSchedule, Owner, OwnerScheduleInput } from "@/lib/types";
-import { EmptyNote, shortPath, useRunKindLabel } from "./owner-status";
+import type { Automation, AutomationSchedule, Owner, OwnerMonitor, OwnerScheduleInput } from "@/lib/types";
+import { EmptyNote, relativeTime, shortPath, useRunKindLabel } from "./owner-status";
 
 export function OwnerSchedule({
   owner,
@@ -107,12 +107,25 @@ export function OwnerSchedule({
                   {a.prompt && (
                     <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{a.prompt}</p>
                   )}
+                  {a.monitor && (
+                    <code
+                      className="mt-1 block truncate font-mono text-xs text-muted-foreground"
+                      title={a.monitor.command}
+                    >
+                      {a.monitor.command}
+                    </code>
+                  )}
                   <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                    <span>{describeSchedule(a.schedule)}</span>
-                    {a.enabled && a.nextRunAt && (
+                    <span>
+                      {a.monitor
+                        ? t("schedule.checks", { when: describeSchedule(a.schedule) })
+                        : describeSchedule(a.schedule)}
+                    </span>
+                    {a.monitor && <MonitorState monitor={a.monitor} />}
+                    {!a.monitor && a.enabled && a.nextRunAt && (
                       <span>{ta("card.next", { time: formatNextRun(a.nextRunAt) })}</span>
                     )}
-                    <span>{formatLastRun(a.lastRunAt)}</span>
+                    {!a.monitor && <span>{formatLastRun(a.lastRunAt)}</span>}
                     {a.lastStatus === "skipped" && a.lastError && (
                       <span className="text-warning">
                         {t("schedule.skipped", { reason: a.lastError })}
@@ -169,6 +182,24 @@ export function OwnerSchedule({
         </div>
       )}
     </div>
+  );
+}
+
+/** How the latest check went. */
+function MonitorState({ monitor: m }: { monitor: OwnerMonitor }) {
+  const { t } = useTranslation("owners");
+  if (m.failures > 0) {
+    return <span className="text-warning">{t("schedule.checkFailed", { reason: m.error ?? "" })}</span>;
+  }
+  return (
+    <>
+      <span>
+        {m.checkedAt
+          ? t("schedule.checked", { ago: relativeTime(m.checkedAt) })
+          : t("schedule.notChecked")}
+      </span>
+      {m.wokeAt && <span>{t("schedule.woke", { ago: relativeTime(m.wokeAt) })}</span>}
+    </>
   );
 }
 

@@ -685,7 +685,9 @@ export interface Automation {
   cliEffort?: string;
   /** Set when this automation is one of an Owner's schedules. */
   ownerId?: string | null;
-  /** Owner run kind for owner schedules: "work" | "review" | "followup". */
+  /** Set when this owner schedule is a monitor. */
+  monitor?: OwnerMonitor | null;
+  /** Owner run kind for owner schedules: "work" | "review" | "followup" | "monitor". */
   runKind?: string;
 }
 
@@ -698,6 +700,7 @@ export type OwnerRunKind =
   | "work"
   | "review"
   | "followup"
+  | "monitor"
   | "message"
   | "inbox";
 
@@ -809,12 +812,24 @@ export interface OwnerMetricPoint {
   value: number;
 }
 
+/** A check that runs on a schedule without a model, and starts a run only when
+ *  it has something new to report. */
+export interface OwnerMonitor {
+  command: string;
+  checkedAt: number | null;
+  wokeAt: number | null;
+  failures: number;
+  error: string | null;
+}
+
 export interface OwnerScheduleInput {
   name: string;
   note: string;
-  kind: "work" | "review" | "followup";
+  kind: "work" | "review" | "followup" | "monitor";
   schedule: AutomationSchedule;
   workspaceDir?: string | null;
+  /** Shell command that makes this a monitor. */
+  check?: string | null;
 }
 
 /** Create/update payload. Server derives run-state + next-run. */

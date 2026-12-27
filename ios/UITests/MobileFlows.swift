@@ -396,7 +396,10 @@ final class MobileFlows: XCTestCase {
             "conversations": [["id": "run", "title": "SEO Growth · Work", "workspaceDir": "/work", "ownerId": "own"]],
             "replies": [
                 "owners.list": ["result": ["owners": [project], "inbox": inbox, "asks": []]],
-                "owners.get": ["result": ["experimentsFile": "## Short titles (won)\n- Result: 118. Better than predicted.\n"]],
+                "owners.get": ["result": [
+                    "playbookFile": "## What works\n- Short titles.\n",
+                    "schedules": [["id": "m", "name": "CI on main", "enabled": true, "schedule": ["kind": "interval", "everyMinutes": 10], "monitor": ["checkedAt": 1]]],
+                ]],
                 "owners.resolve": resolve,
             ],
         ]
@@ -411,7 +414,8 @@ final class MobileFlows: XCTestCase {
         shot("rsi tab")
         text("Shipped two pages").tap()
         XCTAssertTrue(app.navigationBars["SEO Growth"].waitForExistence(timeout: 5))
-        XCTAssertTrue(text("118. Better than predicted").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("CI on main").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Short titles.").exists)
         XCTAssertFalse(app.tabBars.buttons["RSI"].isHittable)
         shot("rsi project")
         app.navigationBars.buttons.element(boundBy: 0).tap()

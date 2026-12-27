@@ -11,8 +11,8 @@ impl Store {
                 (id, name, prompt, workspace_dir, ds_model, reasoning, schedule_json,
                  enabled, created_at, updated_at, next_run_at, last_run_at,
                  last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort,
-                 owner_id, run_kind)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
+                 owner_id, run_kind, monitor_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)",
             params![
                 a.id,
                 a.name,
@@ -35,6 +35,7 @@ impl Store {
                 a.cli_effort,
                 a.owner_id,
                 a.run_kind,
+                a.monitor.as_ref().map(serde_json::to_string).transpose()?,
             ],
         )?;
         Ok(())
@@ -50,7 +51,7 @@ impl Store {
                 schedule_json=?7, enabled=?8, updated_at=?9, next_run_at=?10,
                 last_run_at=?11, last_conversation_id=?12, last_status=?13,
                 last_error=?14, run_count=?15, backend=?16, cli_model=?17, cli_effort=?18,
-                owner_id=?19, run_kind=?20
+                owner_id=?19, run_kind=?20, monitor_json=?21
              WHERE id=?1",
             params![
                 a.id,
@@ -73,7 +74,20 @@ impl Store {
                 a.cli_effort,
                 a.owner_id,
                 a.run_kind,
+                a.monitor.as_ref().map(serde_json::to_string).transpose()?,
             ],
+        )?;
+        Ok(())
+    }
+
+    /// Save what a monitor saw, unless the schedule was edited or removed
+    /// while its check ran.
+    pub fn save_monitor(&self, id: &str, m: &crate::monitor::Monitor) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE automations SET monitor_json=?2
+             WHERE id=?1 AND json_extract(monitor_json, '$.command')=?3",
+            params![id, serde_json::to_string(m)?, m.command],
         )?;
         Ok(())
     }

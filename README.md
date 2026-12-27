@@ -25,19 +25,20 @@
 
 ## How it works
 
-Tell Cetus what to improve, such as search traffic, cold email replies, or the pass rate of your own coding agent. It starts an **RSI project**: an agent that is responsible for that number for weeks, and runs two loops.
+Tell Cetus what to take care of, such as search traffic, a repo's health, or the pass rate of your own coding agent. It starts an **RSI project**: an agent that is responsible for that goal for weeks, and runs two loops.
 
-1. **It improves the work.** Each run measures, checks the experiments that are due, picks the next bet, and ships it. The prediction is written down before the change goes out.
-2. **It improves itself.** At each weekly review it looks at its own record and may change one of its working rules. The new rule is a trial with a measure and a check date. If it does not help, it is reverted.
+1. **It improves the work.** Each run looks at how things stand, follows up on earlier work, picks what matters most now, and does it.
+2. **It improves itself.** At each weekly review it looks at its own record and may change one of its working rules. The new rule is a trial with a check date. If it does not help, it is reverted.
 
 The second loop is what makes it RSI. The agent improves its written method, not the model's weights.
 
-- **You approve the start.** It audits the current state, asks what it needs, and proposes a charter: metric, plan, and schedule. Regular work begins once you approve.
+- **It decides when to wake up.** It sets its own schedule and follow-ups, and writes monitors: small checks that run without a model and wake it only when something new happens, like a failing build.
+- **You approve the start.** It audits the current state, asks what it needs, and proposes a charter: what good looks like, a plan, and a schedule. Regular work begins once you approve.
 - **You set the limits.** Autonomous by default, or switch it to ask first or draft only. It always asks before spending money or doing something it can't undo. It is told never to loosen its own limits, and never to change how its number is measured to look better.
 - **It only interrupts when it matters.** Approvals and blockers land in one inbox, on your Mac and your iPhone. Code changes stay on their own branches, in separate worktrees.
-- **Its memory is plain files.** `GOAL.md`, `METHOD.md`, `PLAYBOOK.md`, `EXPERIMENTS.md`, and a journal. Read them, edit them, or put them in git.
+- **Its memory is plain files.** `GOAL.md`, `METHOD.md`, `PLAYBOOK.md`, and a journal. Read them, edit them, or put them in git.
 
-Any goal works if you can check the number. Results that take days or weeks fit best. RSI projects are in beta: both loops have run on small test goals and are not yet proven over months.
+The goal can be a number to move, something to keep healthy, or a stream of work to handle. Work that takes days or weeks fits best. RSI projects are in beta: both loops have run on small test goals and are not yet proven over months.
 
 ## Why it lives in a desktop app
 

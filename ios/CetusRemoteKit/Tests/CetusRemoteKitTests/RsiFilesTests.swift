@@ -43,30 +43,41 @@ final class RsiFilesTests: XCTestCase {
     func testFreshFilesAreEmpty() {
         let m = RsiFiles.method("# Method\n\n## Rules\n\n1. One.\n\n## On trial\n\nNone.\n\n```\n- New rule:\n- Started: YYYY-MM-DD\n```\n\n## History\n\nNewest last.\n")
         XCTAssertEqual(m, RsiMethod(rules: ["One."], trial: nil, history: []))
-        XCTAssertEqual(RsiFiles.bets("# Experiments\n\n```\n## <short name> — <status: running | won | lost | inconclusive>\n- Hypothesis:\n```\n"), [])
     }
 
-    func testBets() {
-        let bets = RsiFiles.bets("""
-        # Experiments
+    func testLessons() {
+        let lessons = RsiFiles.lessons("""
+        # Playbook
 
-        ## Shorter titles — won
-        - Metric + predicted move: clicks +10%
-        - Check on: 2026-11-01
-        - Result: +14%
+        ## Current focus
+        - Not a lesson
 
-        ## FAQ blocks (lost)
-        - Result: no move
+        ## What works
+        - Reproduce first.
+        - Fix one thing
+          per PR.
 
-        ## 中文标题 — status: running
-        - Metric + predicted move: 点击 +5%
-        - Check on: 2027-01-03
+        ## What doesn't work
+        - Polling by hand.
         """)
-        XCTAssertEqual(bets.map(\.name), ["中文标题", "FAQ blocks", "Shorter titles"])
-        XCTAssertEqual(bets.map(\.status), [.running, .lost, .won])
-        XCTAssertEqual(bets[0].checkOn, "2027-01-03")
-        XCTAssertEqual(bets[0].prediction, "点击 +5%")
-        XCTAssertEqual(bets[2].result, "+14%")
+        XCTAssertEqual(lessons, [
+            .init(works: true, text: "Reproduce first."), .init(works: true, text: "Fix one thing per PR."),
+            .init(works: false, text: "Polling by hand."),
+        ])
+        XCTAssertEqual(RsiFiles.lessons("## What works\n\n## What does not work\n"), [])
+    }
+
+    func testWakesPutMonitorsLastAndSkipSpentOnes() {
+        let r = RsiRecord(["schedules": [
+            ["id": "m", "name": "CI", "enabled": true, "nextRunAt": 5, "schedule": ["kind": "interval", "everyMinutes": 10],
+             "monitor": ["checkedAt": 4000, "wokeAt": .null, "failing": false]],
+            ["id": "late", "name": "Review", "enabled": true, "nextRunAt": 90, "schedule": ["kind": "daily", "time": "09:00"], "monitor": .null],
+            ["id": "soon", "name": "Look again", "enabled": true, "nextRunAt": 50, "schedule": ["kind": "once", "atMs": 50]],
+            ["id": "spent", "name": "Done", "enabled": false, "schedule": ["kind": "once", "atMs": 1]],
+        ]])
+        XCTAssertEqual(r.wakes.map(\.id), ["soon", "late", "m"])
+        XCTAssertEqual(r.wakes[2].when, "Every 10 minutes")
+        XCTAssertEqual(r.wakes[2].monitor, .init(checkedAt: Date(timeIntervalSince1970: 4), wokeAt: nil, failing: false))
     }
 
     func testRecordLeadsWithTheNorthStar() {
@@ -74,12 +85,9 @@ final class RsiFilesTests: XCTestCase {
         let r = RsiRecord([
             "goalFile": "# Goal\n\n## North-star metric\n\nWeekly organic_clicks from search.\n",
             "metrics": .array([point(2, "pages", 4), point(1, "prediction_hit_rate", 0.5), point(5, "organic_clicks", 30), point(3, "organic_clicks", 20)]),
-            "experimentsFile": "## A — won\n\n## B — lost\n\n## C — inconclusive\n",
         ])
         XCTAssertEqual(r.metrics.map(\.name), ["organic_clicks", "pages"])
         XCTAssertEqual(r.metrics[0].points.map(\.value), [20, 30])
-        XCTAssertEqual(r.predictions.right, 1)
-        XCTAssertEqual(r.predictions.settled, 2)
         XCTAssertTrue(RsiRecord(["metrics": .array([point(1, "prediction_hit_rate", 1)])]).metrics.isEmpty)
     }
 
@@ -88,10 +96,11 @@ final class RsiFilesTests: XCTestCase {
             "id": "i", "ownerId": "o", "kind": "charter",
             "payload": ["schedules": [
                 ["name": "Daily work", "schedule": ["kind": "daily", "time": "09:30", "weekdays": [1, 2, 3, 4, 5]]],
-                ["name": "Check", "schedule": ["kind": "interval", "everyMinutes": 120]],
+                ["name": "Check", "schedule": ["kind": "interval", "everyMinutes": 120], "check": "scripts/ci.sh"],
             ]],
         ])
         XCTAssertEqual(item?.schedules.map(\.when), ["Weekdays at 09:30", "Every 2 hours"])
+        XCTAssertEqual(item?.schedules.map(\.watches), [false, true])
         XCTAssertEqual(item?.isDecision, true)
     }
 }

@@ -10,6 +10,8 @@ enum Theme {
     static let surface = dynamic(light: 0xF4F4F5, dark: 0x1E2120)
     /// The user's own messages: a light wash of the text color, as on the desktop.
     static let prompt = Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? 0xFAFAFA : 0x1A1A1E).withAlphaComponent($0.userInterfaceStyle == .dark ? 0.09 : 0.06) })
+    /// A borderless card: far enough from the background to need no outline.
+    static let card = dynamic(light: 0xF5F5F7, dark: 0x222625)
     static let raised = dynamic(light: 0xE4E4E7, dark: 0x272A29)
     static let border = dynamic(light: 0xE4E4E7, dark: 0x252B2A)
     static let borderAccent = dynamic(light: 0xECECF1, dark: 0x2F3534)

@@ -151,6 +151,7 @@ fn op_create(ctx: &AutomationToolCtx, p: &Value) -> Value {
         cli_effort: String::new(),
         owner_id: None,
         run_kind: String::new(),
+        monitor: None,
     };
     if let Err(e) = ctx.store.insert_automation(&automation) {
         return json!({ "ok": false, "error": e.to_string() });
@@ -242,6 +243,7 @@ fn op_update(ctx: &AutomationToolCtx, p: &Value) -> Value {
         cli_effort: existing.cli_effort,
         owner_id: existing.owner_id,
         run_kind: existing.run_kind,
+        monitor: existing.monitor,
     };
     if let Err(e) = ctx.store.update_automation(&updated) {
         return json!({ "ok": false, "error": e.to_string() });

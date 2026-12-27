@@ -96,7 +96,7 @@ export function OwnerOverview({
   return (
     <div className="grid grid-cols-1 gap-6">
       {pulse && (
-        <OwnerPulse rsi={rsi} onShowMethod={onShowMethod} />
+        <OwnerPulse owner={owner} rsi={rsi} onShowMethod={onShowMethod} />
       )}
       {open.length + asks.length > 0 && (
         <section>
@@ -148,20 +148,16 @@ export function OwnerOverview({
         )}
       </section>
 
-      {(others.length > 0 || !headline) && (
+      {others.length > 0 && (
         <section>
           <SectionLabel>
             {t(headline ? "overview.otherMetrics" : "overview.metrics")}
           </SectionLabel>
-          {others.length > 0 ? (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
-              {others.map(([name, pts]) => (
-                <MetricChart key={name} name={name} points={pts} />
-              ))}
-            </div>
-          ) : (
-            <EmptyNote>{t("overview.noMetrics")}</EmptyNote>
-          )}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
+            {others.map(([name, pts]) => (
+              <MetricChart key={name} name={name} points={pts} />
+            ))}
+          </div>
         </section>
       )}
 

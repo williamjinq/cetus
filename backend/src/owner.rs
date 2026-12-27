@@ -141,7 +141,7 @@ pub struct OwnerInboxItem {
 pub struct OwnerRun {
     pub conversation_id: String,
     pub owner_id: String,
-    /// "onboard" | "work" | "review" | "followup" | "message" | "inbox"
+    /// "onboard" | "work" | "review" | "followup" | "monitor" | "message" | "inbox"
     pub kind: String,
     pub automation_id: Option<String>,
     pub started_at: i64,
@@ -218,6 +218,10 @@ pub struct OwnerScheduleInput {
     /// Run in this linked repo instead of the owner's home.
     #[serde(default)]
     pub workspace_dir: Option<String>,
+    /// Shell command that makes this a monitor: it runs in the home on the
+    /// schedule, and a run starts only when it prints something new.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
 }
 
 fn default_kind() -> String {
@@ -243,7 +247,7 @@ pub fn validate_autonomy(a: &str) -> Result<(), String> {
 
 pub fn validate_run_kind(k: &str) -> Result<(), String> {
     match k {
-        "onboard" | "work" | "review" | "followup" | "message" | "inbox" => Ok(()),
+        "onboard" | "work" | "review" | "followup" | "monitor" | "message" | "inbox" => Ok(()),
         other => Err(format!(
             "invalid run kind {other:?} (expected work | review | followup)"
         )),
@@ -314,7 +318,8 @@ pub fn scaffold_home(home: &Path, name: &str, goal: &str) -> std::io::Result<()>
         (
             "GOAL.md",
             format!(
-                "# Goal\n\n{goal}\n\n## North-star metric\n\n_To be set during onboarding._\n\n\
+                "# Goal\n\n{goal}\n\n## What good looks like\n\n_To be set during onboarding. If one number captures it, name that number under its own \
+                 `## North-star metric` heading._\n\n\
                  ## Scope\n\n_What this owner is responsible for, and where (repos, sites, accounts)._\n\n\
                  ## Constraints\n\n_Budget, tone, platforms, things that need the human._\n\n\
                  ## Never do\n\n- Spam, fake engagement, or anything against a platform's rules.\n\
@@ -331,8 +336,8 @@ pub fn scaffold_home(home: &Path, name: &str, goal: &str) -> std::io::Result<()>
             "METHOD.md",
             "# Method\n\nHow I work. Changed only at reviews, one rule at a time, and kept only if \
              it helps.\n\n## Rules\n\n\
-             1. Prefer the experiment that gives an answer soonest.\n\
-             2. Change one thing at a time when the results would be hard to tell apart.\n\n\
+             1. Finish what is started before starting something new.\n\
+             2. Check that a change did what it was meant to do.\n\n\
              ## On trial\n\nNone.\n\n\
              ```\n- New rule:\n- Replaces:\n- Why:\n- Measure, and its value now:\n\
              - Started: YYYY-MM-DD\n- Check on: YYYY-MM-DD\n```\n\n\
@@ -347,10 +352,11 @@ pub fn scaffold_home(home: &Path, name: &str, goal: &str) -> std::io::Result<()>
         ),
         (
             "EXPERIMENTS.md",
-            "# Experiments\n\nEvery change is a bet. One entry per experiment:\n\n\
-             ```\n## <short name> — <status: running | won | lost | inconclusive>\n\
-             - Hypothesis:\n- Change:\n- Metric + predicted move:\n- Shipped: YYYY-MM-DD\n\
-             - Check on: YYYY-MM-DD\n- Result:\n```\n"
+            "# Experiments\n\nA log of things I tried to find out if they work. Only for changes whose \
+             result is uncertain and can be checked. One entry each:\n\n\
+             ```\n## <short name> — <running | worked | did not work | unclear>\n\
+             - What I tried, and why:\n- What I expect:\n- Started: YYYY-MM-DD\n\
+             - Check on: YYYY-MM-DD\n- What happened:\n```\n"
                 .to_string(),
         ),
         (

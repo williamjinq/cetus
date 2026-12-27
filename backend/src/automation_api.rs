@@ -10,6 +10,7 @@
 
 use crate::app_event::AppEvent;
 use crate::automation::{Automation, AutomationInput};
+use crate::monitor::Monitor;
 use crate::store::now_ms;
 use crate::AppState;
 use host::{AppHandle, Emitter, Manager};
@@ -29,6 +30,19 @@ pub fn get(state: &AppState, id: &str) -> Result<Automation, String> {
         .get_automation(id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "automation not found".to_string())
+}
+
+/// A monitor keeps what it has seen unless its command changes.
+fn next_monitor(stored: Option<Monitor>, check: Option<&str>) -> Option<Monitor> {
+    match check.map(str::trim) {
+        None => stored,
+        Some("") => None,
+        Some(c) => Some(
+            stored
+                .filter(|m| m.command == c)
+                .unwrap_or_else(|| Monitor::new(c)),
+        ),
+    }
 }
 
 pub fn create(handle: &AppHandle, input: AutomationInput) -> Result<Automation, String> {
@@ -65,6 +79,7 @@ pub fn create(handle: &AppHandle, input: AutomationInput) -> Result<Automation, 
         cli_effort: input.cli_effort,
         owner_id: input.owner_id.filter(|o| !o.is_empty()),
         run_kind: input.run_kind.unwrap_or_default(),
+        monitor: next_monitor(None, input.check.as_deref()),
     };
     state
         .store
@@ -117,6 +132,7 @@ pub fn update(handle: &AppHandle, id: &str, input: AutomationInput) -> Result<Au
         // Owner tag is sticky: an edit that doesn't mention it keeps it.
         owner_id: input.owner_id.or(existing.owner_id),
         run_kind: input.run_kind.unwrap_or(existing.run_kind),
+        monitor: next_monitor(existing.monitor, input.check.as_deref()),
     };
     state
         .store

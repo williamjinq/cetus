@@ -46,7 +46,8 @@ pub fn view(store: &Store, o: Owner) -> OwnerView {
         .list_owner_automations(&o.id)
         .unwrap_or_default()
         .into_iter()
-        .filter(|a| a.enabled)
+        // A monitor's next check is not a run.
+        .filter(|a| a.enabled && a.monitor.is_none())
         .filter_map(|a| a.next_run_at)
         .min();
     let runs_today = store
@@ -423,6 +424,7 @@ fn kind_label(kind: &str) -> &'static str {
         "onboard" => "Onboarding",
         "review" => "Review",
         "followup" => "Follow-up",
+        "monitor" => "Monitor",
         "message" => "Message",
         "inbox" => "Inbox",
         _ => "Work",
@@ -623,6 +625,13 @@ fn schedule_to_input(
     enabled: bool,
 ) -> Result<AutomationInput, String> {
     owner::validate_run_kind(&s.kind)?;
+    let check = s.check.as_deref().map(str::trim).unwrap_or("");
+    if !check.is_empty() && !s.schedule.is_recurring() {
+        return Err("a monitor needs a repeating schedule".into());
+    }
+    if check.is_empty() && s.kind == "monitor" {
+        return Err("a monitor needs a `check` command".into());
+    }
     if matches!(s.kind.as_str(), "onboard" | "message" | "inbox") {
         return Err(format!("{} runs can't be scheduled", s.kind));
     }
@@ -647,7 +656,12 @@ fn schedule_to_input(
         cli_model: o.cli_model.clone(),
         cli_effort: o.cli_effort.clone(),
         owner_id: Some(o.id.clone()),
-        run_kind: Some(s.kind.clone()),
+        run_kind: Some(if check.is_empty() {
+            s.kind.clone()
+        } else {
+            "monitor".into()
+        }),
+        check: Some(check.to_string()),
     })
 }
 
@@ -691,7 +705,7 @@ fn owned_schedule(store: &Store, owner_id: &str, sched_id: &str) -> Result<Autom
 }
 
 /// Merge a partial patch (`name`, `note`, `kind`, `schedule`, `workspaceDir`,
-/// `enabled`) into one of the owner's schedules.
+/// `enabled`, `check`) into one of the owner's schedules.
 pub fn edit_schedule(
     handle: &AppHandle,
     owner_id: &str,
@@ -704,13 +718,14 @@ pub fn edit_schedule(
     let obj = patch
         .as_object()
         .ok_or_else(|| "patch must be a JSON object".to_string())?;
-    const FIELDS: [&str; 6] = [
+    const FIELDS: [&str; 7] = [
         "name",
         "note",
         "kind",
         "schedule",
         "workspaceDir",
         "enabled",
+        "check",
     ];
     if let Some(k) = obj.keys().find(|k| !FIELDS.contains(&k.as_str())) {
         return Err(format!(
@@ -718,7 +733,7 @@ pub fn edit_schedule(
             FIELDS.join(", ")
         ));
     }
-    let s = OwnerScheduleInput {
+    let mut s = OwnerScheduleInput {
         name: obj
             .get("name")
             .and_then(Value::as_str)
@@ -751,7 +766,16 @@ pub fn edit_schedule(
             .and_then(Value::as_str)
             .map(str::to_string)
             .or(Some(a.workspace_dir.clone())),
+        check: obj
+            .get("check")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or(a.monitor.as_ref().map(|m| m.command.clone())),
     };
+    // Without its check, a monitor is a plain slot again.
+    if s.kind == "monitor" && s.check.as_deref().unwrap_or("").trim().is_empty() {
+        s.kind = "work".into();
+    }
     check_schedule_dir(&state.store, &o, &s)?;
     let enabled = obj
         .get("enabled")

@@ -5,17 +5,14 @@ import {
   headlineSeries,
   methodSteps,
   parseMethod,
-  parseSettledBets,
   type MethodStep,
   type OwnerMethod,
-  type SettledBet,
 } from "@/lib/owner-method";
 import type { OwnerMetricPoint } from "@/lib/types";
 
 export interface OwnerRsi {
   method: OwnerMethod;
   steps: MethodStep[];
-  bets: SettledBet[];
   /** The goal's own metric, oldest first. */
   series: OwnerMetricPoint[];
   /** METHOD.md exists but could not be read. */
@@ -26,7 +23,7 @@ export interface OwnerRsi {
  *  Refetches when `version` changes. */
 export function useOwnerRsi(ownerId: string, version: string): OwnerRsi | null {
   const [raw, setRaw] = useState<{
-    files: [string, string, string];
+    files: [string, string];
     points: OwnerMetricPoint[];
     error: string | null;
   } | null>(null);
@@ -42,11 +39,10 @@ export function useOwnerRsi(ownerId: string, version: string): OwnerRsi | null {
       });
     Promise.all([
       read("METHOD.md"),
-      read("EXPERIMENTS.md"),
       read("GOAL.md"),
       api.ownerMetrics(ownerId).catch(() => [] as OwnerMetricPoint[]),
-    ]).then(([method, experiments, goal, points]) => {
-      if (alive) setRaw({ files: [method, experiments, goal], points, error });
+    ]).then(([method, goal, points]) => {
+      if (alive) setRaw({ files: [method, goal], points, error });
     });
     return () => {
       alive = false;
@@ -59,8 +55,7 @@ export function useOwnerRsi(ownerId: string, version: string): OwnerRsi | null {
     return {
       method,
       steps: methodSteps(method),
-      bets: parseSettledBets(raw.files[1]),
-      series: headlineSeries(raw.points, raw.files[2]),
+      series: headlineSeries(raw.points, raw.files[1]),
       error: raw.error,
     };
   }, [raw]);

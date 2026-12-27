@@ -27,21 +27,17 @@ public struct RsiMethod: Hashable, Sendable {
     public var history: [Change]
 }
 
-/// A change the project made, with the prediction it wrote down first.
-public struct RsiBet: Hashable, Sendable {
-    public enum Status: String, Sendable { case running, won, lost, inconclusive }
-    public var name: String
-    public var status: Status
-    public var prediction: String
-    /// YYYY-MM-DD, or "".
-    public var checkOn: String
-    public var result: String
+/// What a project found out about its goal.
+public struct RsiLesson: Hashable, Sendable {
+    public var works: Bool
+    public var text: String
 }
 
-/// Reads METHOD.md, EXPERIMENTS.md and GOAL.md the way the desktop does
-/// (src/lib/owner-method.ts). Agents write these files by hand, so anything
+/// Reads METHOD.md and GOAL.md the way the desktop does
+/// (src/lib/owner-method.ts), and the lessons in PLAYBOOK.md. Agents write these files by hand, so anything
 /// that makes no sense is skipped.
 public enum RsiFiles {
+    /// Older projects recorded this about themselves; it is not the goal's number.
     static let hitRateMetric = "prediction_hit_rate"
 
     public static func method(_ source: String) -> RsiMethod {
@@ -66,23 +62,13 @@ public enum RsiFiles {
         return RsiMethod(rules: items(section(lines, "^rules\\b")), trial: trial, history: sorted)
     }
 
-    /// Running first, then the settled ones, newest first.
-    public static func bets(_ source: String) -> [RsiBet] {
+    /// What works first, then what does not.
+    public static func lessons(_ source: String) -> [RsiLesson] {
         let lines = prose(source)
-        var out: [RsiBet] = []
-        for (i, line) in lines.enumerated() {
-            guard let m = match(line, #"^##\s+(.*?)[\s:—–(\[*-]*\b(running|won|lost|inconclusive)\b[)\]*\s]*$"#),
-                  let status = RsiBet.Status(rawValue: m[2].lowercased()) else { continue }
-            let rest = lines[(i + 1)...]
-            let body = items(Array(rest.prefix { match($0, #"^#{1,2}\s"#) == nil }))
-            out.append(RsiBet(
-                name: trim(m[1].replacingOccurrences(of: #"\s*[—–-]*\s*status$"#, with: "", options: [.regularExpression, .caseInsensitive])),
-                status: status,
-                prediction: field(body, "^(metric|predict)"),
-                checkOn: dates(field(body, "^check")).first ?? "",
-                result: field(body, "^result")))
+        let read = { (title: String, works: Bool) in
+            items(section(lines, title)).map { RsiLesson(works: works, text: $0) }
         }
-        return out.filter { $0.status == .running } + out.filter { $0.status != .running }.reversed()
+        return read("^what works\\b", true) + read("^what (does not|doesn[’']t) work\\b", false)
     }
 
     /// The metric GOAL.md calls its north star; without one, the first recorded.

@@ -80,17 +80,13 @@ export const owners = {
     "overview.noReport": "No report yet. The agent files one at the end of every run.",
     "overview.metrics": "Metrics",
     "overview.otherMetrics": "Other metrics",
-    "overview.noMetrics":
-      "No metrics yet. The agent records a baseline during setup, then every run.",
 
-    "pulse.predictions": "Predictions right",
-    "pulse.ofSettled": "{right} of {of}",
-    "pulse.noneSettled": "None due yet",
+    "pulse.nextRun": "Next run",
+    "pulse.noneScheduled": "None scheduled",
     "pulse.rules": "Own rules",
     "pulse.changes": "{kept} kept, {reverted} reverted",
     "pulse.noChanges": "No changes yet",
     "pulse.open": "See how its method changed",
-    "pulse.noMetric": "No reading yet",
     "method.replay": "Replay",
     "method.pause": "Pause",
     "method.start": "Day one",
@@ -127,6 +123,7 @@ export const owners = {
     "run.kind.work": "Work",
     "run.kind.review": "Review",
     "run.kind.followup": "Follow-up",
+    "run.kind.monitor": "Monitor",
     "run.kind.message": "Message",
     "run.kind.inbox": "Inbox",
 
@@ -156,9 +153,14 @@ export const owners = {
     "inbox.openRun": "Open the run that asked",
 
     "schedule.explainer":
-      "The agent manages its own schedule and adds one-off follow-ups as it goes. Scheduled runs are skipped while paused, past the daily cap, or within 20 minutes of another run.",
+      "The agent manages its own schedule and adds follow-ups and monitors as it goes. A monitor runs a small check without a model and starts a run only when it finds something new. Scheduled runs are skipped while paused, past the daily cap, or within 20 minutes of another run.",
     "schedule.empty": "No schedules. Add one, or ask the agent to set its cadence.",
     "schedule.emptyOnboarding": "Schedules are created when you approve the charter.",
+    "schedule.checks": "Checks: {when}",
+    "schedule.checked": "Last checked {ago}",
+    "schedule.notChecked": "Not checked yet",
+    "schedule.woke": "Started a run {ago}",
+    "schedule.checkFailed": "Check failed: {reason}",
     "schedule.skipped": "Skipped: {reason}",
     "schedule.runNow": "Run now",
     "schedule.remove": "Remove",
@@ -189,7 +191,7 @@ export const owners = {
       "How the agent works: its own rules, the one on trial, and what happened to earlier trials.",
     "memory.about.BACKLOG.md": "Candidate work, highest value first.",
     "memory.about.EXPERIMENTS.md":
-      "Every change as a bet: hypothesis, expected metric move, check date, result.",
+      "A log of things the agent tried to find out if they work.",
     "memory.about.FEEDBACK.md":
       "Your standing guidance. Messages you send land here; the agent always follows it.",
 
@@ -304,16 +306,13 @@ export const owners = {
     "overview.noReport": "还没有汇报。agent 每次运行结束时都会提交一份。",
     "overview.metrics": "指标",
     "overview.otherMetrics": "其他指标",
-    "overview.noMetrics": "还没有指标。agent 会在启动时记录基线，之后每次运行都会更新。",
 
-    "pulse.predictions": "预测命中",
-    "pulse.ofSettled": "{of} 次中 {right} 次",
-    "pulse.noneSettled": "还没有到期的",
+    "pulse.nextRun": "下次运行",
+    "pulse.noneScheduled": "还没安排",
     "pulse.rules": "自己的规则",
     "pulse.changes": "留下 {kept} 条，撤回 {reverted} 条",
     "pulse.noChanges": "还没改过",
     "pulse.open": "看它怎么改进方法",
-    "pulse.noMetric": "还没有数据",
     "method.replay": "回放",
     "method.pause": "暂停",
     "method.start": "第一天",
@@ -349,6 +348,7 @@ export const owners = {
     "run.kind.work": "工作",
     "run.kind.review": "复盘",
     "run.kind.followup": "跟进",
+    "run.kind.monitor": "监控",
     "run.kind.message": "留言",
     "run.kind.inbox": "收件箱",
 
@@ -378,9 +378,14 @@ export const owners = {
     "inbox.openRun": "打开提问的那次运行",
 
     "schedule.explainer":
-      "agent 自己管理日程，也会随时添加一次性的跟进。暂停、超过每日上限、或与另一次运行间隔不足 20 分钟时，定时运行会被跳过。",
+      "agent 自己管理日程，也会随时添加跟进和监控。监控按时跑一个小检查，不用模型，发现新情况才启动一次运行。暂停、超过每日上限、或与另一次运行间隔不足 20 分钟时，定时运行会被跳过。",
     "schedule.empty": "没有日程。可以手动添加，或让 agent 自己设定节奏。",
     "schedule.emptyOnboarding": "批准章程后会自动创建日程。",
+    "schedule.checks": "检查：{when}",
+    "schedule.checked": "上次检查：{ago}",
+    "schedule.notChecked": "还没检查过",
+    "schedule.woke": "上次触发运行：{ago}",
+    "schedule.checkFailed": "检查失败：{reason}",
     "schedule.skipped": "已跳过：{reason}",
     "schedule.runNow": "立即运行",
     "schedule.remove": "删除",
@@ -407,7 +412,7 @@ export const owners = {
     "memory.about.PLAYBOOK.md": "agent 当前的策略和学到的经验，每次复盘时重写。",
     "memory.about.METHOD.md": "agent 的工作方法：自己的规则、正在试用的规则，以及过去每次试用的结果。",
     "memory.about.BACKLOG.md": "候选工作，价值最高的排在前面。",
-    "memory.about.EXPERIMENTS.md": "每个改动都是一次实验：假设、预期指标变化、检查日期、结果。",
+    "memory.about.EXPERIMENTS.md": "实验记录：agent 试过什么，效果怎么样。",
     "memory.about.FEEDBACK.md": "你的长期指示。你发的留言都会记在这里，agent 始终遵守。",
 
     "settings.saved": "已保存",

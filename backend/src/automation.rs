@@ -60,6 +60,10 @@ pub struct Automation {
     /// empty for plain automations.
     #[serde(default)]
     pub run_kind: String,
+    /// Set on an owner schedule that runs a check first and starts a run only
+    /// when it has something to report (see `monitor.rs`).
+    #[serde(default)]
+    pub monitor: Option<crate::monitor::Monitor>,
 }
 
 /// How often an automation fires. Tagged union shared verbatim with the
@@ -190,6 +194,10 @@ pub struct AutomationInput {
     pub owner_id: Option<String>,
     #[serde(default)]
     pub run_kind: Option<String>,
+    /// The check of an owner's monitor. Only `owner_api` sets it, so a client
+    /// can't slip a command in; None keeps the stored one, "" removes it.
+    #[serde(skip)]
+    pub check: Option<String>,
 }
 
 fn default_true() -> bool {

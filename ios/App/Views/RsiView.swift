@@ -9,13 +9,13 @@ struct RsiView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    HostHeader().padding(.horizontal, 8).padding(.top, 6)
+                VStack(alignment: .leading, spacing: 28) {
+                    HostHeader().padding(.horizontal, 4).padding(.top, 6)
                     if store.rsi.waitingCount > 0 { waiting }
                     if store.rsi.projects.isEmpty { placeholder } else { projects }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 24)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 28)
             }
             .refreshable {
                 await store.pullToRefresh()
@@ -46,49 +46,43 @@ struct RsiView: View {
         .onChange(of: store.selectedHostId) { path = [] }
     }
 
-    private func title(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.meta)
-            .foregroundStyle(Theme.muted)
-            .padding(.leading, 8)
-            .accessibilityAddTraits(.isHeader)
-    }
-
     // MARK: Waiting
 
     private var waiting: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            title("Waiting on you")
-            // A run that stopped mid-turn costs the most; it goes first.
-            ForEach(store.rsi.blocked) { p in
-                WaitingCard(name: p.name, kind: "Needs your reply", title: "Its current run is stopped until you answer", urgent: true) {
-                    if let run = p.lastConversationId { path.append(.chat(run)) }
+        RsiSection(title: "Waiting on you", aside: store.rsi.waitingCount > 1 ? "\(store.rsi.waitingCount)" : "") {
+            VStack(spacing: 0) {
+                // A run that stopped mid-turn costs the most; it goes first.
+                ForEach(store.rsi.blocked) { p in
+                    WaitingRow(
+                        title: "Stopped until you answer", about: "\(p.name) · Needs your reply",
+                        icon: "exclamationmark", color: Theme.danger, divided: p.id != store.rsi.blocked.first?.id
+                    ) {
+                        if let run = p.lastConversationId { path.append(.chat(run)) }
+                    }
+                }
+                ForEach(store.rsi.open) { item in
+                    WaitingRow(
+                        title: item.title,
+                        about: [store.rsi.project(item.projectId)?.name, item.kindLabel].compactMap { $0 }.joined(separator: " · "),
+                        at: item.createdAt, icon: item.icon, color: item.color,
+                        divided: !store.rsi.blocked.isEmpty || item.id != store.rsi.open.first?.id
+                    ) { path.append(.rsiReview(item.id)) }
                 }
             }
-            ForEach(store.rsi.open) { item in
-                WaitingCard(
-                    name: store.rsi.project(item.projectId)?.name ?? "", kind: item.kindLabel, title: item.title,
-                    detail: item.body, at: item.createdAt, urgent: item.kind == "blocker"
-                ) { path.append(.rsiReview(item.id)) }
-            }
+            .rsiCard()
         }
     }
 
     // MARK: Projects
 
     private var projects: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            title("Projects")
-            VStack(spacing: 0) {
+        RsiSection(title: "Projects") {
+            VStack(spacing: 12) {
                 ForEach(store.rsi.projects) { p in
-                    if p.id != store.rsi.projects.first?.id {
-                        Rectangle().fill(Theme.border).frame(height: 0.5).padding(.leading, 14)
-                    }
-                    Button { path.append(.rsiProject(p.id)) } label: { ProjectRow(project: p) }
-                        .buttonStyle(RowButtonStyle())
+                    Button { path.append(.rsiProject(p.id)) } label: { ProjectCard(project: p) }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .rsiPanel()
         }
     }
 
@@ -96,8 +90,9 @@ struct RsiView: View {
         VStack(spacing: 10) {
             Image("RsiGlyph")
                 .resizable()
-                .frame(width: 44, height: 44)
-                .foregroundStyle(Theme.faint)
+                .frame(width: 56, height: 56)
+                .foregroundStyle(Theme.accent)
+                .padding(.bottom, 6)
                 .accessibilityHidden(true)
             if store.rsi.unsupported {
                 Text("Update Cetus on your Mac").font(.headline)
@@ -120,81 +115,89 @@ struct RsiView: View {
     }
 }
 
-private struct WaitingCard: View {
-    let name: String
-    let kind: String
+private struct WaitingRow: View {
     let title: String
-    var detail = ""
+    let about: String
     var at: Date?
-    var urgent = false
+    let icon: String
+    let color: Color
+    let divided: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(name).foregroundStyle(Theme.muted).lineLimit(1)
-                    Text(kind).foregroundStyle(urgent ? Theme.danger : Theme.warning).fixedSize()
-                    Spacer(minLength: 8)
-                    if let at { Text(at.shortAgo).foregroundStyle(Theme.faint).fixedSize() }
-                }
-                .font(Theme.meta.weight(.medium))
-                Text(title)
-                    .font(Theme.row.weight(.medium))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(3)
-                if !detail.isEmpty {
-                    Text(InlineMarkdown.line(detail.replacingOccurrences(of: #"\s*\n\s*"#, with: " ", options: .regularExpression)))
-                        .font(Theme.label)
-                        .foregroundStyle(Theme.muted)
+            HStack(alignment: .top, spacing: 12) {
+                RsiBadge(icon: icon, color: color)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(Theme.row.weight(.medium))
+                        .foregroundStyle(Theme.text)
                         .lineLimit(2)
+                    HStack(spacing: 8) {
+                        Text(about).foregroundStyle(Theme.muted).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let at { Text(at.shortAgo).foregroundStyle(Theme.faint).fixedSize() }
+                    }
+                    .font(Theme.meta)
                 }
+                .multilineTextAlignment(.leading)
             }
-            .multilineTextAlignment(.leading)
-            .padding(14)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .rsiPanel()
+            .overlay(alignment: .top) { if divided { RsiDivider(inset: 60) } }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .buttonStyle(RsiRowStyle())
     }
 }
 
-private struct ProjectRow: View {
+/// Rows inside a card dim while pressed; the card itself stays put.
+struct RsiRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.55 : 1)
+    }
+}
+
+private struct ProjectCard: View {
     let project: RsiProject
     @Environment(RemoteStore.self) private var store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(project.name)
-                    .font(Theme.row.weight(.medium))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                RsiStatus(project: project)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                RsiMark(project: project)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(project.name).font(.headline).foregroundStyle(Theme.text).lineLimit(1)
+                    RsiStatus(project: project)
+                }
+                Spacer(minLength: 0)
             }
             if let metric = store.rsi.records[project.id]?.metrics.first, let last = metric.points.last {
-                HStack(spacing: 10) {
-                    Text(RsiFormat.number(last.value))
-                        .font(.title3.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Theme.text)
-                    Text(metric.name).lineLimit(1)
+                HStack(alignment: .bottom, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(RsiFormat.number(last.value))
+                            .font(.title.weight(.semibold).monospacedDigit())
+                            .tracking(-0.5)
+                            .foregroundStyle(Theme.text)
+                        Text(metric.name).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .layoutPriority(1)
                     Spacer(minLength: 0)
-                    RsiTrend(points: metric.points, line: 1.4, filled: false).frame(width: 88, height: 24)
+                    RsiTrend(points: metric.points).frame(minWidth: 80, maxWidth: 150).frame(height: 46)
                 }
-                .font(Theme.meta)
-                .foregroundStyle(Theme.muted)
                 .accessibilityElement(children: .combine)
             }
-            Text(project.lastReport?.summary ?? project.goal)
+            Text(InlineMarkdown.line(project.lastReport?.summary ?? project.goal))
                 .font(Theme.label)
                 .foregroundStyle(Theme.muted)
+                .lineSpacing(2)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .rsiCard()
         .contentShape(Rectangle())
     }
 }
@@ -206,11 +209,7 @@ struct RsiStatus: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if running {
-                ProgressView().controlSize(.mini).tint(Theme.accent)
-            } else {
-                Circle().fill(state.color).frame(width: 6, height: 6)
-            }
+            Circle().fill(running ? Theme.accent : state.color).frame(width: 6, height: 6)
             Text(running ? "Running" : state.label)
         }
         .font(Theme.meta)

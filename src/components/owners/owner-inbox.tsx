@@ -278,12 +278,22 @@ function OpenItem({
             </p>
             <ul className="divide-y divide-border">
               {schedules.map((s, idx) => (
-                <li key={idx} className="flex items-center gap-2 px-3 py-1.5 text-xs">
-                  <Badge>{kindLabel(s.kind)}</Badge>
-                  <span className="min-w-0 truncate text-foreground">{s.name}</span>
-                  <span className="ml-auto shrink-0 text-muted-foreground">
-                    {describeSchedule(s.schedule)}
-                  </span>
+                <li key={idx} className="px-3 py-1.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <Badge>{kindLabel(s.check ? "monitor" : s.kind)}</Badge>
+                    <span className="min-w-0 truncate text-foreground">{s.name}</span>
+                    <span className="ml-auto shrink-0 text-muted-foreground">
+                      {s.check
+                        ? t("schedule.checks", { when: describeSchedule(s.schedule) })
+                        : describeSchedule(s.schedule)}
+                    </span>
+                  </div>
+                  {/* It runs unattended, so approving means having seen it. */}
+                  {s.check && (
+                    <code className="mt-1 block whitespace-pre-wrap break-words font-mono text-2xs text-muted-foreground">
+                      {s.check}
+                    </code>
+                  )}
                 </li>
               ))}
             </ul>

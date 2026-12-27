@@ -44,6 +44,7 @@ mod locale;
 mod mac_presence;
 mod model;
 mod model_bridge;
+mod monitor;
 mod notify;
 mod ocr;
 mod owner;

@@ -2141,8 +2141,8 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 "asks": asks,
             }))
         }
-        // One project's record: the files its method and bets are read from,
-        // its numbers and its latest runs.
+        // One project's record: the files its method and lessons are read
+        // from, its numbers, its latest runs, and what will wake it.
         "owners.get" => {
             let id = require_str(&params, "id")?;
             let state = app.state::<AppState>();
@@ -2153,9 +2153,13 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
             Ok(json!({
                 "goalFile": file("GOAL.md"),
                 "methodFile": file("METHOD.md"),
-                "experimentsFile": file("EXPERIMENTS.md"),
+                "playbookFile": file("PLAYBOOK.md"),
                 "metrics": latest_points(crate::owner_api::metrics(&state.store, &id)?, PHONE_METRIC_POINTS),
                 "runs": crate::owner_api::runs(&state.store, &id, 20)?,
+                "schedules": crate::owner_api::schedules(&state.store, &id)?
+                    .iter()
+                    .map(phone_schedule)
+                    .collect::<Vec<_>>(),
             }))
         }
         "owners.resolve" => {
@@ -2203,6 +2207,23 @@ fn phone_owner(owner: &crate::owner::OwnerView) -> Value {
         o.remove("workspaces");
     }
     v
+}
+
+/// What the phone shows of a schedule: no folders, and no check command.
+fn phone_schedule(a: &crate::automation::Automation) -> Value {
+    json!({
+        "id": a.id,
+        "name": a.name,
+        "kind": a.run_kind,
+        "schedule": a.schedule,
+        "enabled": a.enabled,
+        "nextRunAt": a.next_run_at,
+        "monitor": a.monitor.as_ref().map(|m| json!({
+            "checkedAt": m.checked_at,
+            "wokeAt": m.woke_at,
+            "failing": m.failures > 0,
+        })),
+    })
 }
 
 /// Runs stopped mid-turn on a question or permission, as conversation ids.
@@ -2600,6 +2621,16 @@ mod tests {
     }
 
     #[test]
+    fn phone_schedules_leave_out_folders_and_commands() {
+        let mut a = sample_automation("s", "/Users/me/x");
+        assert!(super::phone_schedule(&a)["monitor"].is_null());
+        a.monitor = Some(crate::monitor::Monitor::new("/Users/me/x/ci.sh"));
+        let v = super::phone_schedule(&a);
+        assert_eq!(v["monitor"]["failing"], false);
+        assert!(!v.to_string().contains("/Users/"));
+    }
+
+    #[test]
     fn only_runs_with_an_open_prompt_are_blocked() {
         let owners = [
             sample_owner("a", Some("c1")),
@@ -2768,6 +2799,7 @@ mod tests {
             cli_effort: String::new(),
             owner_id: None,
             run_kind: String::new(),
+            monitor: None,
         }
     }
 

@@ -25,7 +25,7 @@ struct RsiReviewView: View {
         Group {
             if let index {
                 let item = items[index]
-                ScrollView { content(item).padding(16).id(item.id) }
+                ScrollView { content(item).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24).id(item.id) }
                     .safeAreaInset(edge: .bottom, spacing: 0) { controls(item) }
                     .toolbar { toolbar(item, index: index, items: items) }
             } else if store.rsi.loaded, store.link == .online || store.rsi.inbox.contains(where: { $0.id == id }) {
@@ -71,80 +71,80 @@ struct RsiReviewView: View {
     // MARK: What it wants
 
     private func content(_ item: RsiInboxItem) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(store.rsi.project(item.projectId)?.name ?? "").foregroundStyle(Theme.muted).lineLimit(1)
-                    Text(item.kindLabel).foregroundStyle(item.kind == "blocker" ? Theme.danger : Theme.warning).fixedSize()
-                    Spacer(minLength: 8)
-                    if let at = item.createdAt { Text(at.shortAgo).foregroundStyle(Theme.faint) }
+        VStack(alignment: .leading, spacing: 20) {
+            if let p = store.rsi.project(item.projectId) {
+                HStack(spacing: 10) {
+                    RsiMark(project: p, size: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.name).font(Theme.label.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(item.kindLabel).foregroundStyle(item.color)
+                            if let at = item.createdAt { Text("· \(RsiFormat.ago(at))").foregroundStyle(Theme.muted) }
+                        }
+                        .font(Theme.meta)
+                    }
                 }
-                .font(Theme.meta.weight(.medium))
-                Text(item.title)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
             }
+            Text(item.title)
+                .font(.title2.weight(.semibold))
+                .tracking(-0.3)
+                .foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             if !item.body.isEmpty { MarkdownText(text: item.body, selectable: true) }
             if !item.schedules.isEmpty { schedules(item) }
             if let p = store.rsi.project(item.projectId) { evidence(p) }
-            if item.isDecision, let note = notes[item.id], !note.isEmpty {
-                Text(note)
-                    .font(Theme.label)
-                    .foregroundStyle(Theme.text)
-                    .padding(.leading, 10)
-                    .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: 2) }
-                    .accessibilityLabel("Your note: \(note)")
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func schedules(_ item: RsiInboxItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Schedules created on approval").font(Theme.meta).foregroundStyle(Theme.muted)
-            ForEach(item.schedules, id: \.self) { s in
-                HStack(alignment: .firstTextBaseline) {
-                    Text(s.name).foregroundStyle(Theme.text)
-                    Spacer(minLength: 12)
-                    Text(s.when).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
+        RsiSection(title: "Schedules created on approval") {
+            VStack(spacing: 0) {
+                ForEach(Array(item.schedules.enumerated()), id: \.offset) { i, s in
+                    HStack(spacing: 12) {
+                        RsiBadge(icon: s.watches ? "eye" : "clock", color: s.watches ? Theme.accent : Theme.muted, size: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.name).font(Theme.label.weight(.medium)).foregroundStyle(Theme.text)
+                            Text(s.watches ? "Looks \(s.when.prefix(1).lowercased() + s.when.dropFirst())" : s.when).font(Theme.meta).foregroundStyle(Theme.muted)
+                            // It runs unattended, so approving means having seen it.
+                            if s.watches {
+                                Text(s.check)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .foregroundStyle(Theme.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 3)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .overlay(alignment: .top) { if i > 0 { RsiDivider(inset: 56) } }
                 }
-                .font(Theme.label)
             }
+            .rsiCard()
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .rsiPanel()
     }
 
-    /// Where its number stands and how often it has been right.
+    /// Where its number stands, for a project that has one.
     @ViewBuilder
     private func evidence(_ p: RsiProject) -> some View {
-        let record = store.rsi.records[p.id]
-        let metric = record?.metrics.first
-        let predictions: (right: Int, settled: Int) = record?.predictions ?? (0, 0)
-        if metric != nil || predictions.settled > 0 {
+        if let metric = store.rsi.records[p.id]?.metrics.first, let last = metric.points.last {
             Button { open(.rsiProject(p.id)) } label: {
                 HStack(spacing: 14) {
-                    if let metric, let last = metric.points.last {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(metric.name).font(.caption).foregroundStyle(Theme.muted)
-                            Text(RsiFormat.number(last.value)).font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.text)
-                        }
-                        .lineLimit(1)
-                        RsiTrend(points: metric.points, line: 1.4).frame(height: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(metric.name).font(Theme.meta).foregroundStyle(Theme.muted)
+                        Text(RsiFormat.number(last.value)).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.text)
                     }
-                    if predictions.settled > 0 {
-                        VStack(alignment: metric == nil ? .leading : .trailing, spacing: 2) {
-                            Text("Predictions right").font(.caption).foregroundStyle(Theme.muted)
-                            Text("\(predictions.right) of \(predictions.settled)").font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.text)
-                        }
-                        .fixedSize()
-                    }
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    RsiTrend(points: metric.points, line: 1.5).frame(minWidth: 40, maxWidth: 130).frame(height: 36)
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .rsiPanel()
+                .rsiCard()
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -162,23 +162,31 @@ struct RsiReviewView: View {
         let charter = item.kind == "charter"
         return Group {
             if item.isDecision {
-                HStack(alignment: .bottom, spacing: 0) {
-                    RoundControl(title: charter ? "Changes" : "Reject", icon: charter ? "arrow.uturn.backward" : "xmark") { rejecting = true }
-                        .frame(maxWidth: .infinity)
-                    HoldRing(label: charter ? "Hold to start" : "Hold to approve") { decide(item, "approve") }
-                        .id(item.id)
-                    RoundControl(title: "Note", icon: "text.alignleft", active: !(notes[item.id] ?? "").isEmpty) { writingNote = true }
-                        .frame(maxWidth: .infinity)
+                VStack(spacing: 10) {
+                    noteRow(notes[item.id] ?? "")
+                    HStack(spacing: 10) {
+                        Button { rejecting = true } label: {
+                            Text(charter ? "Changes" : "Reject")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Theme.text)
+                                .padding(.horizontal, 24)
+                                .frame(minHeight: 54)
+                                .background(Theme.raised, in: Capsule())
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.96))
+                        HoldButton(label: charter ? "Hold to start" : "Hold to approve") { decide(item, "approve") }
+                            .id(item.id)
+                    }
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             } else {
                 RsiField(prompt: "Your answer", label: "Send answer", text: note(item)) { decide(item, "answer") }
+                    .padding(.vertical, 8)
             }
         }
         .frame(maxWidth: .infinity)
-        .background(Theme.background)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 0.5) }
+        .rsiBottomFade()
         .sheet(isPresented: $writingNote) { NoteSheet(text: note(item)) }
         .confirmationDialog(
             charter ? "Ask for changes to this charter?" : "Reject this?", isPresented: $rejecting, titleVisibility: .visible
@@ -188,6 +196,28 @@ struct RsiReviewView: View {
         } message: {
             Text((notes[item.id] ?? "").isEmpty ? "A note tells the agent what to do instead." : "Your note goes with it.")
         }
+    }
+
+    /// The note that goes along, or the way to add one.
+    private func noteRow(_ text: String) -> some View {
+        Button { writingNote = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "square.and.pencil").foregroundStyle(text.isEmpty ? Theme.muted : Theme.accent)
+                Text(text.isEmpty ? "Add a note for the agent" : text)
+                    .foregroundStyle(text.isEmpty ? Theme.muted : Theme.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .font(Theme.label)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 46)
+            .rsiCard(23)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RsiRowStyle())
+        .accessibilityLabel(text.isEmpty ? "Add a note" : "Your note: \(text)")
     }
 
     private func decide(_ item: RsiInboxItem, _ decision: String) {
@@ -211,31 +241,7 @@ struct RsiReviewView: View {
     }
 }
 
-private struct RoundControl: View {
-    let title: String
-    let icon: String
-    var active = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(active ? Theme.accent : Theme.text)
-                    .frame(width: 52, height: 52)
-                    .background(Theme.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(active ? Theme.accent : Theme.borderAccent))
-                Text(title).font(Theme.meta).foregroundStyle(Theme.muted)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(title)
-    }
-}
-
-/// One growing text field with a send button.
+/// One growing text field with its send button inside, like the chat composer.
 struct RsiField: View {
     let prompt: String
     let label: String
@@ -251,23 +257,24 @@ struct RsiField: View {
                 .lineLimit(1...6)
                 .font(Theme.content)
                 .foregroundStyle(Theme.text)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .rsiPanel(22)
+                .padding(.vertical, 7)
             Button(action: send) {
                 Group {
-                    if sending { ProgressView().tint(Theme.background) } else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold)) }
+                    if sending { ProgressView().controlSize(.small).tint(.white) } else { Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)) }
                 }
-                .foregroundStyle(empty ? Theme.faint : Theme.background)
-                .frame(width: 44, height: 44)
-                .background(empty ? Theme.surface : Theme.text, in: Circle())
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(empty && !sending ? Theme.faint.opacity(0.45) : Theme.accent, in: Circle())
             }
             .buttonStyle(PressScaleStyle())
             .disabled(empty || sending)
             .accessibilityLabel(label)
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 18)
+        .padding(.trailing, 8)
         .padding(.vertical, 8)
+        .composerSurface(26)
+        .padding(.horizontal, 12)
     }
 }
 

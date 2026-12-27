@@ -540,7 +540,8 @@ final class RemoteStore {
                 try await Task.sleep(for: .milliseconds(50))
             }
         }
-        if let reply = demoReplies[method] {
+        // A reply can be canned for one id: "owners.get:seo".
+        if let reply = params["id"].string.flatMap({ demoReplies["\(method):\($0)"] }) ?? demoReplies[method] {
             try await Task.sleep(for: .milliseconds(reply["delayMs"].int ?? 0))
             for event in reply["events"].array ?? [] { handle(event) }
             if let refusal = reply["error"].string { throw RemoteError.server(refusal) }

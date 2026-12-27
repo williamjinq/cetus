@@ -74,6 +74,10 @@ public struct RsiInboxItem: Identifiable, Hashable, Sendable {
     public struct Schedule: Hashable, Sendable {
         public var name: String
         public var when: String
+        /// A monitor: `when` is how often it looks, not how often it runs.
+        public var watches: Bool { !check.isEmpty }
+        /// The shell command a monitor runs; empty for a plain schedule.
+        public var check: String
     }
 
     public init?(_ j: JSON) {
@@ -89,7 +93,7 @@ public struct RsiInboxItem: Identifiable, Hashable, Sendable {
         createdAt = Date(ms: j["createdAt"])
         delivered = !j["deliveredAt"].isNull
         schedules = (j["payload"]["schedules"].array ?? []).compactMap { s in
-            s["name"].string.map { Schedule(name: $0, when: Self.describe(s["schedule"])) }
+            s["name"].string.map { Schedule(name: $0, when: Self.describe(s["schedule"]), check: (s["check"].string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
     }
 
@@ -143,6 +147,7 @@ public struct RsiRun: Identifiable, Hashable, Sendable {
         case "onboard": "Setup"
         case "review": "Review"
         case "followup": "Follow-up"
+        case "monitor": "Monitor"
         case "message": "Message"
         case "inbox": "Inbox"
         default: "Work"
@@ -161,13 +166,43 @@ public struct RsiMetric: Identifiable, Hashable, Sendable {
     public var points: [Point]
 }
 
-/// How a project is doing: its number, its bets, and what it changed about
-/// the way it works.
+/// Something that will wake a project: a time, or a monitor that looks on a
+/// schedule and starts a run only when it finds something.
+public struct RsiWake: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var when: String
+    public var nextAt: Date?
+    public var monitor: Monitor?
+
+    public struct Monitor: Hashable, Sendable {
+        public var checkedAt: Date?
+        public var wokeAt: Date?
+        /// Its latest check could not run.
+        public var failing: Bool
+    }
+
+    /// Nil when it is switched off or spent.
+    public init?(_ j: JSON) {
+        guard let id = j["id"].string, j["enabled"].bool ?? true else { return nil }
+        self.id = id
+        name = j["name"].string ?? ""
+        when = RsiInboxItem.describe(j["schedule"])
+        nextAt = Date(ms: j["nextRunAt"])
+        let m = j["monitor"]
+        monitor = m.isNull ? nil : Monitor(checkedAt: Date(ms: m["checkedAt"]), wokeAt: Date(ms: m["wokeAt"]), failing: m["failing"].bool ?? false)
+    }
+}
+
+/// How a project is doing: its numbers if it has any, what will wake it, what
+/// it learned, and what it changed about the way it works.
 public struct RsiRecord: Hashable, Sendable {
     /// The goal's own metric first.
     public var metrics: [RsiMetric]
     public var method: RsiMethod
-    public var bets: [RsiBet]
+    public var lessons: [RsiLesson]
+    /// The soonest first, then monitors.
+    public var wakes: [RsiWake]
     public var runs: [RsiRun]
 
     public init(_ j: JSON) {
@@ -182,17 +217,13 @@ public struct RsiRecord: Hashable, Sendable {
         metrics = ([main].compactMap { $0 } + order.filter { $0 != main }).map { name in
             RsiMetric(name: name, points: by[name, default: []].sorted { $0.at < $1.at })
         }
-        // The hit rate is shown as "predictions right"; it is not the goal's number.
         if main == nil { metrics.removeAll() } else { metrics.removeAll { $0.name == RsiFiles.hitRateMetric } }
         method = RsiFiles.method(j["methodFile"].string ?? "")
-        bets = RsiFiles.bets(j["experimentsFile"].string ?? "")
+        lessons = RsiFiles.lessons(j["playbookFile"].string ?? "")
+        let all = (j["schedules"].array ?? []).compactMap(RsiWake.init)
+        wakes = all.filter { $0.monitor == nil }.sorted { ($0.nextAt ?? .distantFuture) < ($1.nextAt ?? .distantFuture) }
+            + all.filter { $0.monitor != nil }
         runs = (j["runs"].array ?? []).compactMap(RsiRun.init)
-    }
-
-    /// Predictions that came true, of those with an answer.
-    public var predictions: (right: Int, settled: Int) {
-        let won = bets.filter { $0.status == .won }.count
-        return (won, won + bets.filter { $0.status == .lost }.count)
     }
 }
 

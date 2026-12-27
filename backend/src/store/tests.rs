@@ -658,15 +658,29 @@ fn owners_round_trip_runs_inbox_and_scoping() {
         cli_effort: String::new(),
         owner_id: Some("own_a".into()),
         run_kind: "work".into(),
+        monitor: Some(crate::monitor::Monitor::new("scripts/ci.sh")),
     };
     store.insert_automation(&a).unwrap();
     a.id = "auto-2".into();
     a.owner_id = None;
     a.run_kind = String::new();
+    a.monitor = None;
     store.insert_automation(&a).unwrap();
     let mine = store.list_owner_automations("own_a").unwrap();
     assert_eq!(mine.len(), 1);
     assert_eq!(mine[0].run_kind, "work");
+
+    // A check's result is saved, but not over an edit made while it ran.
+    let mut m = mine[0].monitor.clone().unwrap();
+    m.woke("CI is red", 7);
+    store.save_monitor("auto-1", &m).unwrap();
+    let saved = |id: &str| store.get_automation(id).unwrap().unwrap().monitor;
+    assert_eq!(saved("auto-1"), Some(m));
+    let mut stale = crate::monitor::Monitor::new("scripts/old.sh");
+    stale.woke("old", 8);
+    store.save_monitor("auto-1", &stale).unwrap();
+    assert_eq!(saved("auto-1").unwrap().command, "scripts/ci.sh");
+    assert_eq!(saved("auto-2"), None);
     assert_eq!(
         store.get_automation("auto-2").unwrap().unwrap().owner_id,
         None

@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useTranslation } from "@/lib/i18n";
-import { hitRate, readingBy, sameRule, type MethodStep, type StepKind } from "@/lib/owner-method";
+import { readingBy, sameRule, type MethodStep, type StepKind } from "@/lib/owner-method";
 import type { Owner } from "@/lib/types";
+import { formatNextRun } from "@/lib/automation";
 import { cn } from "@/lib/utils";
 import { MetricTable } from "./metric-chart";
 import { fmt, signed } from "./metric-format";
@@ -42,58 +43,63 @@ function visibleSteps(all: MethodStep[]): MethodStep[] {
     : all;
 }
 
-/** Leads the Overview: the goal's number and its line, then the record of the
- *  owner's own judgment, which opens the Method tab. */
+/** Leads the Overview: the goal's number and its line if it has one, then when
+ *  it wakes up next and how its own rules stand, which opens the Method tab. */
 export function OwnerPulse({
+  owner,
   rsi,
   onShowMethod,
 }: {
+  owner: Owner;
   /** Null while loading. */
   rsi: OwnerRsi | null;
   onShowMethod: () => void;
 }) {
   const { t } = useTranslation("owners");
-  // Same height while loading, so the page below doesn't jump.
-  if (!rsi) return <div className="h-[213px]" aria-hidden />;
+  if (!rsi) return <div className="h-[53px]" aria-hidden />;
   const { series } = rsi;
   const last = series.at(-1);
-  const rate = hitRate(rsi.bets);
   const kept = rsi.method.history.filter((h) => h.outcome === "kept").length;
   const reverted = rsi.method.history.filter((h) => h.outcome === "reverted").length;
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <div className="flex h-40 gap-8 px-5 pb-3 pt-4">
-        <div className="flex w-44 min-w-0 shrink-0 flex-col">
-          <span className="line-clamp-2 text-xs text-muted-foreground" title={last?.name}>
-            {last?.name ?? t("overview.metrics")}
-          </span>
-          <span className="mt-1 text-4xl font-semibold tracking-tight tabular-nums text-foreground">
-            {last ? fmt(last.value) : "—"}
-          </span>
-          <span className="mt-1 text-xs tabular-nums text-muted-foreground">
-            {!last
-              ? t("pulse.noMetric")
-              : series.length > 1 &&
-                `${signed(last.value - series[0].value)} ${t("metrics.sinceFirst")}`}
-          </span>
-        </div>
-        {last && series.length > 1 && (
-          <div className="min-w-0 flex-1 pt-1">
-            <TrendLine points={series} hover className="h-28" />
-            <MetricTable name={last.name} points={series} />
+      {last && (
+        <div className="flex h-40 gap-8 px-5 pb-3 pt-4">
+          <div className="flex w-44 min-w-0 shrink-0 flex-col">
+            <span className="line-clamp-2 text-xs text-muted-foreground" title={last.name}>
+              {last.name}
+            </span>
+            <span className="mt-1 text-4xl font-semibold tracking-tight tabular-nums text-foreground">
+              {fmt(last.value)}
+            </span>
+            <span className="mt-1 text-xs tabular-nums text-muted-foreground">
+              {series.length > 1 && `${signed(last.value - series[0].value)} ${t("metrics.sinceFirst")}`}
+            </span>
           </div>
-        )}
-      </div>
+          {series.length > 1 && (
+            <div className="min-w-0 flex-1 pt-1">
+              <TrendLine points={series} hover className="h-28" />
+              <MetricTable name={last.name} points={series} />
+            </div>
+          )}
+        </div>
+      )}
       <button
         type="button"
         onClick={onShowMethod}
         aria-label={t("pulse.open")}
-        className="group flex h-[51px] w-full items-center gap-8 border-t border-border px-5 text-left outline-none transition-colors duration-(--motion-fast) hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+        className="group flex h-[51px] w-full items-center gap-8 px-5 text-left not-first:border-t not-first:border-border outline-none transition-colors duration-(--motion-fast) hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
       >
         <Figure
-          label={t("pulse.predictions")}
-          value={rate.of > 0 ? `${Math.round((rate.right / rate.of) * 100)}%` : "—"}
-          note={rate.of > 0 ? t("pulse.ofSettled", rate) : t("pulse.noneSettled")}
+          label={t("pulse.nextRun")}
+          value={
+            owner.status === "paused"
+              ? t("state.paused")
+              : owner.nextRunAt
+                ? formatNextRun(owner.nextRunAt)
+                : t("pulse.noneScheduled")
+          }
+          note=""
           className="min-w-44"
         />
         <Figure
@@ -181,29 +187,31 @@ function Replay({ rsi }: { rsi: OwnerRsi }) {
   const whole = series.every((p) => Number.isInteger(p.value));
   const value = series.length > 0 ? valueAt(series, at) : null;
   const metric = value !== null && whole ? Math.round(value) : value;
-  const rate = by === "" ? { right: 0, of: 0 } : hitRate(rsi.bets, by);
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <Card className="relative grid grid-cols-1 gap-0 overflow-hidden py-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-        <div className="flex min-w-0 flex-col p-5 md:pr-6">
-          <span className="truncate text-xs text-muted-foreground">
-            {rsi.series[0]?.name ?? t("pulse.noMetric")}
-          </span>
-          <span className="mt-1 text-4xl font-semibold tracking-tight tabular-nums text-foreground">
-            {metric === null ? "—" : fmt(metric)}
-          </span>
-          <span className="mt-1.5 text-xs tabular-nums text-muted-foreground">
-            {t("pulse.predictions")}:{" "}
-            {rate.of > 0 ? t("pulse.ofSettled", rate) : t("pulse.noneSettled")}
-          </span>
-          {series.length > 1 && (
-            <div className="mt-6 flex min-h-48 flex-1 flex-col *:flex-1">
-              <TrendLine points={series} at={at} className="flex-1" />
-            </div>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-col border-t border-border p-3 md:border-l md:border-t-0">
+      <Card
+        className={cn(
+          "relative grid grid-cols-1 gap-0 overflow-hidden py-0",
+          series.length > 0 && "md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]",
+        )}
+      >
+        {series.length > 0 && (
+          <div className="flex min-w-0 flex-col p-5 md:pr-6">
+            <span className="truncate text-xs text-muted-foreground">
+              {series[0].name}
+            </span>
+            <span className="mt-1 text-4xl font-semibold tracking-tight tabular-nums text-foreground">
+              {metric === null ? "—" : fmt(metric)}
+            </span>
+            {series.length > 1 && (
+              <div className="mt-6 flex min-h-48 flex-1 flex-col *:flex-1">
+                <TrendLine points={series} at={at} className="flex-1" />
+              </div>
+            )}
+          </div>
+        )}
+        <div className="flex min-w-0 flex-col border-border p-3 not-first:border-t md:not-first:border-l md:not-first:border-t-0">
           <ol
             aria-label={t("method.changes")}
             className={cn(

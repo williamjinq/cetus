@@ -13,12 +13,13 @@
 
 use crate::app_event::AppEvent;
 use crate::automation::Automation;
+use crate::monitor::Monitor;
 use crate::pi_rpc::PiRpc;
 use crate::secrets;
 use crate::store::{now_ms, Conversation, Store};
 use host::{AppHandle, Emitter};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
@@ -186,8 +187,12 @@ async fn run_and_record(
     // An Owner's schedule: the owner builds the run (prompt from its home,
     // limits, inbox hand-off) and fires it; we only record the outcome here.
     if let Some(owner_id) = auto.owner_id.clone() {
+        if let (Some(monitor), false) = (&auto.monitor, manual) {
+            // Holds the claim, so a slow check never overlaps itself.
+            return check_monitor(ctx, auto, &owner_id, monitor.clone(), guard).await;
+        }
         drop(guard);
-        return fire_owner_schedule(ctx, auto, &owner_id, manual).await;
+        return fire_owner_schedule(ctx, auto, &owner_id, manual, auto.prompt.clone()).await;
     }
 
     // CLI backends (claude-code / codex) fire through the shared CLI-turn
@@ -548,6 +553,47 @@ pub async fn launch(
     Ok(conv)
 }
 
+/// Run a monitor's check, and start a run if it found something new. A run
+/// that couldn't start (daily cap, too soon) is asked for again next check.
+async fn check_monitor(
+    ctx: &SchedulerCtx,
+    auto: &Automation,
+    owner_id: &str,
+    mut monitor: Monitor,
+    guard: InFlightGuard,
+) -> Result<Conversation, String> {
+    let owner = ctx.store.get_owner(owner_id).map_err(|e| e.to_string())?;
+    let Some(owner) = owner.filter(|o| o.status == "active") else {
+        return Err("the project is not active".into());
+    };
+    let result = crate::monitor::check(&monitor.command, Path::new(&owner.home_dir)).await;
+    let news = monitor.observe(result, now_ms());
+    let fired = match &news {
+        Some(news) => {
+            let note = crate::monitor::wake_note(&auto.name, &auto.prompt, news);
+            let fired = fire_owner_schedule(ctx, auto, owner_id, false, note).await;
+            if fired.is_ok() {
+                monitor.woke(news, now_ms());
+            }
+            fired
+        }
+        None => Err("nothing new".into()),
+    };
+    if let Err(e) = ctx.store.save_monitor(&auto.id, &monitor) {
+        tracing::warn!("scheduler: saving monitor {} failed: {e}", auto.id);
+    }
+    drop(guard);
+    if let Ok(Some(updated)) = ctx.store.get_automation(&auto.id) {
+        emit(
+            ctx,
+            AppEvent::AutomationUpdated {
+                automation: Box::new(updated),
+            },
+        );
+    }
+    fired
+}
+
 /// Fire one of an owner's schedules and record the outcome on the automation.
 /// A one-shot follow-up that collides with another run is pushed back rather
 /// than dropped.
@@ -556,6 +602,7 @@ async fn fire_owner_schedule(
     auto: &Automation,
     owner_id: &str,
     manual: bool,
+    note: String,
 ) -> Result<Conversation, String> {
     let kind = if auto.run_kind.is_empty() {
         "work"
@@ -568,7 +615,7 @@ async fn fire_owner_schedule(
         owner_id,
         crate::owner_api::RunRequest {
             kind: kind.to_string(),
-            note: auto.prompt.clone(),
+            note,
             message: String::new(),
             automation_id: Some(auto.id.clone()),
             workspace_dir: workspace,

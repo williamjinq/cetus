@@ -41,8 +41,8 @@ USAGE
   cetus thread list                    Your threads: id, title, runtime, status
   cetus thread read <id>               A thread's task + latest full reply
   cetus thread stop <id>               Interrupt a thread's running turn
-  cetus rsi …                          RSI projects: agents that keep improving
-                                       one number for weeks (see RSI below)
+  cetus rsi …                          RSI projects: agents that own a goal
+                                       for weeks (see RSI below)
   cetus ping | version | help
 
 WHEN TO REACH FOR WHAT
@@ -87,7 +87,7 @@ Don't poll it or narrate its result.
 
 RSI — an RSI project is an agent that owns a goal end to end and improves how it
 works: its memory lives as files in a home folder (~/Cetus/rsi/<slug>), it works
-across linked repos, keeps its own schedules, and asks the human through an
+across linked repos, keeps its own schedules and monitors, and asks the human through an
 inbox. Creating one starts a setup chat where it audits, asks what it needs, and
 files a charter for the human to approve. Before creating, confirm name, goal,
 and repos with the user.
@@ -114,6 +114,9 @@ Inside a project's run these default to that project (outside one, add
   cetus rsi charter '{"summary":"…","schedules":[…]}'
   cetus rsi runs
   cetus rsi schedule list | add '<json>' | edit <id> '<patch>' | rm <id>
+                                       (add "check":"<shell>" for a monitor: it
+                                       wakes the agent only when that prints
+                                       something new)
 The full protocol a project's agent follows is the RSI manual
 (~/Library/Application Support/dev.cetus.app/owner/MANUAL.md).
 

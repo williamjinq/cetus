@@ -300,12 +300,12 @@ extension Runtime {
     }
 }
 
-private extension View {
+extension View {
     /// Liquid Glass on iOS 26, so the transcript shows through as it
     /// scrolls under the box; the flat raised card before that.
     @ViewBuilder
-    func composerSurface() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+    func composerSurface(_ radius: CGFloat = 28) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if #available(iOS 26, *) {
             // Not `.interactive()`: that glass reacts to every touch with its
             // own press effect and swallowed taps meant for the text view, so

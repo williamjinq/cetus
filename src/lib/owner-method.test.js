@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  headlineSeries, hitRate, methodSteps, ownerNameFromGoal, parseMethod, parseSettledBets, readingBy,
+  headlineSeries, methodSteps, ownerNameFromGoal, parseMethod, readingBy,
 } from "./owner-method.ts";
 
 const METHOD = `# Method
@@ -49,12 +49,6 @@ describe("owner method", () => {
     const m = parseMethod("# Method\n\n## Rules\n\n1. One.\n\n## On trial\n\nNone.\n\n```\n- New rule:\n- Replaces:\n- Started: YYYY-MM-DD\n```\n\n## History\n\nNewest last.\n");
     expect(m).toEqual({ rules: ["One."], trial: null, history: [] });
     expect(methodSteps(parseMethod(""))).toHaveLength(1);
-  });
-
-  test("counts settled bets only, in both heading styles", () => {
-    const bets = parseSettledBets("```\n## <short name> — <status: running | won | lost>\n```\n## Titles (lost)\n- Check on: 2026-10-28\n## Links — won\n- Check on: 2026-11-03\n## We won customers (running)\n## Speed (inconclusive)\n");
-    expect(hitRate(bets)).toEqual({ right: 1, of: 2 });
-    expect(hitRate(bets, "2026-10-30")).toEqual({ right: 0, of: 1 });
   });
 
   test("the headline metric is the one the goal names", () => {
