@@ -142,7 +142,8 @@
 .rsi-replay{display:grid;grid-template-columns:1fr 1.08fr;margin-top:48px;border-radius:22px;overflow:hidden;background:#0f0e16;color:#ececef;--rsi-dim:#a3a2b8}
 .rsi-stage{position:relative;display:grid;place-items:center;min-height:500px;padding:28px}
 .rsi-glyph{position:relative;width:min(100%,400px);aspect-ratio:1}
-.rsi-glyph svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+/* Same faint inside stroke and edge fade as the app's new-chat backdrop with RSI picked. */
+.rsi-glyph svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;mask-image:radial-gradient(70% 70% at 50% 47%,#000 48%,transparent 86%)}
 /* The new-chat glyph's light: the icon shader baked to alpha, plus grain. The outline is .6 of its box. */
 .rsi-glow{position:absolute;left:50%;top:50%;width:166.7%;height:166.7%;transform:translate(-50%,-50%);clip-path:inset(1%);background:#a79ff2;opacity:var(--rsi-glow,.95);mask-image:url(assets/glyph-glow.webp),url(assets/glyph-grain.webp);mask-size:100% 100%,128px 128px;mask-repeat:no-repeat,repeat;mask-composite:intersect;transition:opacity .9s ease-out}
 .rsi-reading{position:absolute;inset:-64px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;text-shadow:0 1px 14px #0f0e16}
