@@ -425,6 +425,31 @@ async fn dispatch(app: &AppHandle, req: &Value) -> Value {
             Err(e) => Err(e),
         },
 
+        // User slash commands (`cetus slash …`): the composer's `/name` prompts.
+        "slash.list" => to_value(crate::slash_commands::list(&app.state::<AppState>().store)),
+        "slash.get" => {
+            crate::slash_commands::cli_get(&app.state::<AppState>().store, &str_arg(req, "name"))
+                .and_then(to_value)
+        }
+        "slash.create" => json_arg(req, "input")
+            .and_then(|input| {
+                crate::slash_commands::cli_create(&app.state::<AppState>().store, input)
+            })
+            .and_then(to_value),
+        "slash.edit" => json_arg(req, "patch")
+            .and_then(|patch| {
+                crate::slash_commands::cli_edit(
+                    &app.state::<AppState>().store,
+                    &str_arg(req, "name"),
+                    patch,
+                )
+            })
+            .and_then(to_value),
+        "slash.delete" => {
+            crate::slash_commands::cli_delete(&app.state::<AppState>().store, &str_arg(req, "name"))
+                .and_then(to_value)
+        }
+
         other => Err(format!("unknown op: {other}")),
     };
 
@@ -605,6 +630,14 @@ fn context_range(req: &Value) -> Result<(i64, i64), String> {
         req.get("toMs").and_then(|v| v.as_i64()),
         req.get("lastMs").and_then(|v| v.as_i64()),
     )
+}
+
+fn json_arg<T: serde::de::DeserializeOwned>(req: &Value, key: &str) -> Result<T, String> {
+    let v = req
+        .get(key)
+        .cloned()
+        .ok_or_else(|| format!("missing `{key}`"))?;
+    serde_json::from_value(v).map_err(|e| format!("bad `{key}`: {e}"))
 }
 
 fn str_arg(req: &Value, key: &str) -> String {

@@ -44,6 +44,11 @@ USAGE
   cetus review <summary…>              Ask the user to check your work or decide
                                        something: the chat waits in their "Needs
                                        review" column. End your turn after it
+  cetus slash list | get <name>        The user's own slash commands: prompts they
+                                       insert by typing /<name> in the composer
+  cetus slash create <name> [--description <text>] <prompt…>
+  cetus slash edit <name> [--name <new>] [--description <text>] [<prompt…>]
+  cetus slash rm <name>                (see SLASH below)
   cetus rsi …                          RSI projects: agents that own a goal
                                        for weeks (see RSI below)
   cetus ping | version | help
@@ -55,6 +60,7 @@ WHEN TO REACH FOR WHAT
   You made or fetched a file the user should receive    → `cetus artifact`
   Recurring or scheduled work                           → `cetus cron`
   Long or parallel work best done in its own session    → `cetus thread`
+  "Make this a slash command", or change one of theirs   → `cetus slash`
   An open-ended goal to keep improving over weeks (grow SEO traffic, iterate
   ASO, keep sourcing candidates) rather than one task   → `cetus rsi create`
   Another product, repo, or number to grow, even when a
@@ -94,6 +100,16 @@ $ in the user's words survive the shell:
   …
   CETUS_TASK
 Don't poll it or narrate its result.
+
+SLASH — a slash command is a saved prompt: picking /<name> in the composer
+replaces it with the prompt's text, on every runtime. Names take only ASCII
+letters, digits, - and _; put wording in the user's language in --description,
+which the menu shows and searches. The agent sees only the prompt, in a fresh
+conversation, so it must stand on its own. `create` refuses a name that exists;
+`edit` changes only what you pass. Pass `-` as the prompt to read it from stdin:
+  cetus slash create weekly-report --description "Write my weekly report" - <<'CETUS_PROMPT'
+  …
+  CETUS_PROMPT
 
 RSI — an RSI project is an agent that owns a goal end to end and improves how it
 works: its memory lives as files in a home folder (~/Cetus/rsi/<slug>), it works
@@ -192,6 +208,19 @@ fn run_inner(args: &[String]) -> Result<String, String> {
         ["rsi" | "owner"] | ["rsi" | "owner", "help" | "--help" | "-h"] => Ok(HELP.to_string()),
         // `owner` is the old name; schedules and notes written before 0.5.34 use it.
         ["rsi" | "owner", rest @ ..] => owner_cmd(rest),
+        ["slash"] | ["slash", "help" | "--help" | "-h"] | ["slash", _, "--help" | "-h"] => {
+            Ok(HELP.to_string())
+        }
+        ["slash", rest @ ..] => {
+            let req = slash_request(rest)?;
+            let reply = request(&req)?;
+            Ok(match req["op"].as_str() {
+                Some("slash.delete") => {
+                    format!("deleted /{}", reply["name"].as_str().unwrap_or_default())
+                }
+                _ => pretty(reply),
+            })
+        }
         ["review", note @ ..] if !note.is_empty() => request(&json!({
             "op": "review.request",
             "conversationId": std::env::var("CETUS_CONVERSATION_ID").unwrap_or_default(),
@@ -340,6 +369,63 @@ fn owner_request(rest: &[&str], conv: &str) -> Result<Value, String> {
         req["ownerId"] = json!(o);
     }
     Ok(req)
+}
+
+/// argv → the control-socket request for `cetus slash …`.
+fn slash_request(rest: &[&str]) -> Result<Value, String> {
+    let (verb, name, args) = match rest {
+        ["list"] => return Ok(json!({ "op": "slash.list" })),
+        ["get", name] => return Ok(json!({ "op": "slash.get", "name": name })),
+        ["rm", name] => return Ok(json!({ "op": "slash.delete", "name": name })),
+        [verb @ ("create" | "edit"), name, args @ ..] if !name.starts_with('-') => {
+            (*verb, *name, args)
+        }
+        other => {
+            return Err(format!(
+                "unknown slash command: {:?} — run `cetus help`",
+                other.join(" ")
+            ))
+        }
+    };
+    let mut fields = serde_json::Map::new();
+    let mut prompt = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match *a {
+            // Flags come before the prompt; after it starts, every word is prompt.
+            "--description" | "--name"
+                if prompt.is_empty() && (*a != "--name" || verb == "edit") =>
+            {
+                let v = it.next().ok_or_else(|| format!("{a} needs a value"))?;
+                fields.insert(a.trim_start_matches("--").into(), json!(v));
+            }
+            other if prompt.is_empty() && other.starts_with("--") => {
+                return Err(format!("unknown flag {other:?} — run `cetus help`"))
+            }
+            other => prompt.push(other),
+        }
+    }
+    if !prompt.is_empty() {
+        let text = text_arg(&prompt)?;
+        if text.trim().is_empty() {
+            return Err("the prompt is empty".into());
+        }
+        fields.insert("prompt".into(), json!(text));
+    }
+    if verb == "create" {
+        if !fields.contains_key("prompt") {
+            return Err(
+                "missing prompt — usage: cetus slash create <name> [--description <text>] <prompt…>"
+                    .into(),
+            );
+        }
+        fields.insert("name".into(), json!(name));
+        return Ok(json!({ "op": "slash.create", "input": fields }));
+    }
+    if fields.is_empty() {
+        return Err("nothing to change — pass --name, --description, or a new prompt".into());
+    }
+    Ok(json!({ "op": "slash.edit", "name": name, "patch": fields }))
 }
 
 /// Free text from argv, or from stdin when it is a lone `-`.
@@ -914,6 +1000,32 @@ mod tests {
     }
 
     #[test]
+    fn slash_requests_parse() {
+        let r =
+            slash_request(&["create", "daily", "--description", "日报", "write", "--it"]).unwrap();
+        assert_eq!(r["op"], "slash.create");
+        assert_eq!(
+            r["input"],
+            json!({ "name": "daily", "description": "日报", "prompt": "write --it" })
+        );
+        let r = slash_request(&["edit", "/daily", "--name", "weekly"]).unwrap();
+        assert_eq!(r["name"], "/daily");
+        assert_eq!(r["patch"], json!({ "name": "weekly" }));
+        for bad in [
+            &["create", "daily"][..],
+            &["create", "--description", "x"],
+            &["create", "daily", "--desc", "x", "p"],
+            &["create", "daily", "--name", "x", "p"],
+            &["edit", "daily"],
+            &["edit", "daily", "--name"],
+            &["rm"],
+            &["bogus"],
+        ] {
+            assert!(slash_request(bad).is_err(), "{bad:?} should be refused");
+        }
+    }
+
+    #[test]
     fn help_covers_every_subcommand() {
         for cmd in [
             "artifact",
@@ -929,6 +1041,9 @@ mod tests {
             "context timeline",
             "context search",
             "context get",
+            "slash create",
+            "slash edit",
+            "slash rm",
         ] {
             assert!(HELP.contains(cmd), "help is missing `{cmd}`");
         }
