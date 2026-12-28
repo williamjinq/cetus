@@ -265,7 +265,7 @@ jobs:
           gh release download "$PREBUILT" --dir release-assets \
             --pattern "Cetus_${VERSION}_aarch64.dmg" --pattern Cetus.app.tar.gz
           BUILT="$(tar -xzOf release-assets/Cetus.app.tar.gz Cetus.app/Contents/Info.plist \
-            | python3 -c 'import plistlib,sys; print(plistlib.load(sys.stdin.buffer)["CFBundleShortVersionString"])')"
+            | python3 -c 'import plistlib,sys; print(plistlib.loads(sys.stdin.buffer.read())["CFBundleShortVersionString"])')"
           [ "$BUILT" = "$VERSION" ] || { echo "The build is $BUILT, not $VERSION" >&2; exit 1; }
           cp "release-assets/Cetus_${VERSION}_aarch64.dmg" release-assets/Cetus.dmg
           npx --yes @tauri-apps/cli@2 signer sign \
