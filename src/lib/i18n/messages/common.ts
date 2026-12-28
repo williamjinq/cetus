@@ -4,6 +4,8 @@ import type { NamespaceMessages } from "./types";
 // language-picker labels. Feature-specific strings live in their own namespace.
 export const common = {
   en: {
+    "update.restartConfirm":
+      "Agents or terminal commands are still running. Restarting now will stop them. Restart anyway?",
     "action.back": "Back",
     "action.save": "Save",
     "action.cancel": "Cancel",
@@ -28,6 +30,8 @@ export const common = {
     "language.system": "System",
   },
   zh: {
+    "update.restartConfirm":
+      "还有 agent 或终端命令在运行，现在重启会中断它们。仍要重启吗？",
     "action.back": "返回",
     "action.save": "保存",
     "action.cancel": "取消",
@@ -50,6 +54,8 @@ export const common = {
     "language.system": "跟随系统",
   },
   ja: {
+    "update.restartConfirm":
+      "エージェントまたはターミナルコマンドが実行中です。今すぐ再起動すると中断されます。再起動しますか？",
     "action.back": "戻る",
     "action.save": "保存",
     "action.cancel": "キャンセル",
@@ -72,6 +78,8 @@ export const common = {
     "language.system": "システムに従う",
   },
   ko: {
+    "update.restartConfirm":
+      "에이전트 또는 터미널 명령이 아직 실행 중입니다. 지금 재시작하면 중단됩니다. 재시작할까요?",
     "action.back": "뒤로",
     "action.save": "저장",
     "action.cancel": "취소",
@@ -94,6 +102,8 @@ export const common = {
     "language.system": "시스템 설정",
   },
   es: {
+    "update.restartConfirm":
+      "Todavía hay agentes o comandos de terminal en ejecución. Si reinicias ahora, se detendrán. ¿Reiniciar de todos modos?",
     "action.back": "Atrás",
     "action.save": "Guardar",
     "action.cancel": "Cancelar",
@@ -117,6 +127,8 @@ export const common = {
     "language.system": "Sistema",
   },
   pt: {
+    "update.restartConfirm":
+      "Ainda há agentes ou comandos de terminal em execução. Reiniciar agora vai interrompê-los. Reiniciar mesmo assim?",
     "action.back": "Voltar",
     "action.save": "Salvar",
     "action.cancel": "Cancelar",
@@ -140,6 +152,8 @@ export const common = {
     "language.system": "Sistema",
   },
   fr: {
+    "update.restartConfirm":
+      "Des agents ou des commandes de terminal sont encore en cours. Redémarrer maintenant les arrêtera. Redémarrer quand même ?",
     "action.back": "Retour",
     "action.save": "Enregistrer",
     "action.cancel": "Annuler",
@@ -163,6 +177,8 @@ export const common = {
     "language.system": "Système",
   },
   de: {
+    "update.restartConfirm":
+      "Es laufen noch Agenten oder Terminalbefehle. Ein Neustart bricht sie ab. Trotzdem neu starten?",
     "action.back": "Zurück",
     "action.save": "Speichern",
     "action.cancel": "Abbrechen",
@@ -186,6 +202,8 @@ export const common = {
     "language.system": "System",
   },
   it: {
+    "update.restartConfirm":
+      "Ci sono ancora agenti o comandi del terminale in esecuzione. Riavviando ora verranno interrotti. Riavviare comunque?",
     "action.back": "Indietro",
     "action.save": "Salva",
     "action.cancel": "Annulla",
@@ -209,6 +227,8 @@ export const common = {
     "language.system": "Sistema",
   },
   ru: {
+    "update.restartConfirm":
+      "Агенты или команды терминала ещё выполняются. Перезапуск прервёт их. Всё равно перезапустить?",
     "action.back": "Назад",
     "action.save": "Сохранить",
     "action.cancel": "Отмена",

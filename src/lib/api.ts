@@ -610,6 +610,9 @@ export const api = {
   /** Version the sidebar should offer "Restart to update" for, if any. Null
    *  while a silent auto-update is still waiting for an idle moment. */
   pendingRestartPrompt: () => invoke<string | null>("pending_restart_prompt"),
+  /** Whether a restart would cut down running work (turns, background tasks,
+   *  pending retries, terminal commands). */
+  restartWouldInterrupt: () => invoke<boolean>("restart_would_interrupt"),
   /** Relaunch the app to apply an already-downloaded update. */
   relaunchApp: () => invoke<void>("relaunch_app"),
   /** Hide panel, capture screen, restore panel. For the in-panel toggle. */

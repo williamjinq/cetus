@@ -15,6 +15,7 @@ import {
 } from "@/lib/folder-sessions";
 import { useInputIds } from "@/lib/session-activity";
 import { api, onUpdateAvailable, onUpdateReady } from "@/lib/api";
+import { restartToUpdate } from "@/lib/restart-to-update";
 import {
   isRemote,
   machineFolders,
@@ -1300,7 +1301,7 @@ export default function Home() {
     };
   }, []);
   const onRestartToUpdate = useCallback(() => {
-    api.relaunchApp().catch(console.error);
+    restartToUpdate().catch(console.error);
   }, []);
 
   const openSettings = useCallback(() => setSettingsOpen(true), []);

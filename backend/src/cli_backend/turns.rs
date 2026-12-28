@@ -781,6 +781,32 @@ const CLI_AUTO_RETRY_PROMPT: &str = "The previous turn stopped early due to a tr
      done in this conversation, then continue the original task from where it left off. Don't \
      redo work that has already completed.";
 
+/// Auto-retries sleeping through their backoff, across all conversations.
+static PENDING_AUTO_RETRIES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether a turn is waiting to retry itself. It isn't registered as running,
+/// yet a restart would drop the retry.
+pub fn auto_retry_pending() -> bool {
+    PENDING_AUTO_RETRIES.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
+/// Counts one scheduled retry until it has dispatched or stood down.
+struct PendingRetryGuard;
+
+impl PendingRetryGuard {
+    fn new() -> Self {
+        PENDING_AUTO_RETRIES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for PendingRetryGuard {
+    fn drop(&mut self) {
+        PENDING_AUTO_RETRIES.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// Schedule an automatic continuation turn when a CLI turn settled on a
 /// transient provider failure (429 burst, upstream overload — see
 /// `is_transient_agent_error`; quota exhaustion and hard failures keep the
@@ -820,7 +846,9 @@ fn maybe_auto_retry_cli_turn(
     );
     let handle = handle.clone();
     let conv_id = conv_id.to_string();
+    let pending = PendingRetryGuard::new();
     host::async_runtime::spawn(async move {
+        let _pending = pending;
         tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
         let state = handle.state::<AppState>();
         // Stand down if anything else dispatched during the backoff (the

@@ -369,6 +369,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         updater::ignore_update_version,
         updater::pending_update_version,
         updater::pending_restart_prompt,
+        updater::restart_would_interrupt,
         updater::relaunch_app,
         quick::quick_recapture_screenshot,
         quick::quick_dismiss,

@@ -33,6 +33,10 @@ struct Inner {
     remote_pref: bool,
     /// Conversation ids with work in flight.
     work: HashSet<String>,
+    /// Conversation ids whose CLI session owns live background tasks (Bash,
+    /// subagents, Monitors). These outlive the turn that launched them. They
+    /// don't hold the Mac awake, but a restart would kill them.
+    background: HashSet<String>,
     /// Whether the remote server is currently up.
     remote_active: bool,
     /// Whether the OS assertion is currently held.
@@ -104,6 +108,28 @@ pub fn work_end(id: &str) {
     });
 }
 
+/// Record whether a conversation still owns live background tasks.
+fn set_background(id: &str, live: bool) {
+    with(|s| {
+        if live {
+            s.background.insert(id.to_string());
+        } else {
+            s.background.remove(id);
+        }
+    });
+}
+
+/// Whether any turn is streaming, including the continuations Claude Code
+/// starts by itself, which `AppState::any_turn_active` doesn't know about.
+pub fn work_active() -> bool {
+    with(|s| !s.work.is_empty())
+}
+
+/// Whether any conversation has live background tasks.
+pub fn background_active() -> bool {
+    with(|s| !s.background.is_empty())
+}
+
 /// Load the preferences and start tracking agent turns off the app-event
 /// stream. Every runtime (pi, Claude Code, Codex, ACP) brackets a turn with
 /// `agent_start` / `agent_end`, and a process that dies mid-turn surfaces as
@@ -132,13 +158,20 @@ pub fn initialize(app: &AppHandle) {
         };
         match value.get("type").and_then(|v| v.as_str()) {
             Some("pi_event") => {
-                match value
-                    .get("event")
-                    .and_then(|e| e.get("type"))
-                    .and_then(|t| t.as_str())
-                {
+                let Some(event) = value.get("event") else {
+                    return;
+                };
+                match event.get("type").and_then(|t| t.as_str()) {
                     Some("agent_start") => work_begin(conv),
                     Some("agent_end") => work_end(conv),
+                    // Always the full live set; a dying session sends `[]`.
+                    Some("cli_background_tasks") => set_background(
+                        conv,
+                        event
+                            .get("tasks")
+                            .and_then(|t| t.as_array())
+                            .is_some_and(|tasks| !tasks.is_empty()),
+                    ),
                     _ => {}
                 }
             }
@@ -277,6 +310,28 @@ mod tests {
         assert!(!snapshot().0);
         work_end("c3");
         set_work_pref(true);
+    }
+
+    #[test]
+    fn background_tasks_are_tracked_without_holding() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        with(|s| {
+            s.work.clear();
+            s.background.clear();
+            s.remote_active = false;
+            s.work_pref = true;
+        });
+        work_begin("c1");
+        set_background("c1", true);
+        work_end("c1");
+        assert!(!work_active());
+        assert!(background_active(), "the task outlives its turn");
+        assert!(
+            !snapshot().0,
+            "background tasks alone don't keep the Mac up"
+        );
+        set_background("c1", false);
+        assert!(!background_active());
     }
 
     /// The OS really sees the assertion: `pmset -g assertions` lists every

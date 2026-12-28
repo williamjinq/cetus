@@ -30,6 +30,7 @@ import {
   useConversationAutoSort,
 } from "@/lib/conversation-order";
 import { api, onUpdateDownloadProgress, onUpdateReady } from "@/lib/api";
+import { restartToUpdate } from "@/lib/restart-to-update";
 import type { UpdateMeta, UpdateDownloadProgress } from "@/lib/types";
 import { DEFAULT_QUICK_SETTINGS, type QuickSettings } from "@/lib/types";
 import {
@@ -203,7 +204,7 @@ export function GeneralSection() {
   }
 
   function restartNow() {
-    api.relaunchApp().catch(() => {});
+    restartToUpdate().catch(() => {});
   }
 
   const downloadPercent = updateDownloadPercent(downloadProgress);

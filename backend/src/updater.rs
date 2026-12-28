@@ -15,7 +15,6 @@
 use crate::quick;
 use crate::AppState;
 use host::AppHandle;
-#[cfg(not(debug_assertions))]
 use host::Manager;
 use serde::Serialize;
 #[cfg(not(debug_assertions))]
@@ -362,7 +361,7 @@ pub async fn startup_check(app: AppHandle, auto: bool) {
 #[cfg(not(debug_assertions))]
 async fn check_once(app: AppHandle, auto: bool) {
     use host::plugins::updater::UpdaterExt;
-    use host::{Emitter, Manager};
+    use host::Emitter;
 
     mark_check_started(&app);
     let updater = match app.updater() {
@@ -590,11 +589,16 @@ pub async fn pending_restart_prompt(app: AppHandle) -> Result<Option<String>, St
 /// nothing in flight that a restart would cut down. Then install and relaunch
 /// in the background, keeping the main window hidden if it was.
 ///
+/// Two quiet polls in a row are required: work can hand over between forms
+/// (a background task finishes, then Claude starts a continuation turn) with
+/// a moment in between where nothing is registered.
 #[cfg(all(not(debug_assertions), target_os = "macos"))]
 pub fn spawn_idle_restart(app: AppHandle) {
     host::async_runtime::spawn(async move {
+        let mut was_quiet = false;
         loop {
             tokio::time::sleep(IDLE_POLL_INTERVAL).await;
+            let quiet_before = std::mem::replace(&mut was_quiet, false);
             let Some(version) = pending_version() else {
                 continue;
             };
@@ -617,6 +621,10 @@ pub fn spawn_idle_restart(app: AppHandle) {
                 tracing::debug!("cetus: update {version} waiting — {reason}");
                 continue;
             }
+            was_quiet = true;
+            if !quiet_before {
+                continue;
+            }
             tracing::info!("cetus: user idle and nothing running — applying update {version}");
             relaunch(&app, true);
             return;
@@ -628,12 +636,16 @@ pub fn spawn_idle_restart(app: AppHandle) {
 #[allow(dead_code)]
 pub fn spawn_idle_restart(_app: AppHandle) {}
 
-/// What a restart right now would interrupt, if anything.
-#[cfg(all(not(debug_assertions), target_os = "macos"))]
-async fn busy_reason(app: &AppHandle) -> Option<&'static str> {
-    let state = app.state::<AppState>();
-    if state.any_turn_active() {
+/// Work a restart right now would cut down, if any.
+fn running_work(app: &AppHandle) -> Option<&'static str> {
+    if app.state::<AppState>().any_turn_active() || crate::awake::work_active() {
         return Some("an agent turn is running");
+    }
+    if crate::awake::background_active() {
+        return Some("an agent's background task is running");
+    }
+    if crate::cli_backend::auto_retry_pending() {
+        return Some("an agent turn is waiting to retry");
     }
     if app
         .state::<crate::terminal::TerminalRuntime>()
@@ -641,6 +653,23 @@ async fn busy_reason(app: &AppHandle) -> Option<&'static str> {
     {
         return Some("a terminal command is running");
     }
+    None
+}
+
+/// Whether restarting now would cut down running work, so the restart buttons
+/// can ask first.
+#[host::command]
+pub fn restart_would_interrupt(app: AppHandle) -> bool {
+    running_work(&app).is_some()
+}
+
+/// Why the unattended restart should wait, if it should.
+#[cfg(all(not(debug_assertions), target_os = "macos"))]
+async fn busy_reason(app: &AppHandle) -> Option<&'static str> {
+    if let Some(reason) = running_work(app) {
+        return Some(reason);
+    }
+    let state = app.state::<AppState>();
     let horizon = crate::store::now_ms() + AUTOMATION_GUARD.as_millis() as i64;
     let automation_due = state
         .store
@@ -729,7 +758,6 @@ fn relaunch(app: &AppHandle, background: bool) {
 /// The main window is parked or hidden, i.e. the user isn't looking at Cetus.
 #[cfg(target_os = "macos")]
 fn main_window_hidden(app: &AppHandle) -> bool {
-    use host::Manager;
     crate::main_is_parked()
         || !app
             .get_webview_window("main")
