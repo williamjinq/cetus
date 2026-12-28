@@ -2,13 +2,13 @@
 // final state's numbers, so without JavaScript the section still reads correctly.
 const root = document.getElementById('rsi-replay');
 const weeks = [
-  { visits: 700, rate: null }, { visits: 760, rate: 40 }, { visits: 770, rate: 38 },
-  { visits: 880, rate: 50 }, { visits: 1010, rate: 55 }, { visits: 1060, rate: 54 },
-  { visits: 1240, rate: 63 },
+  { visits: 700, rules: 'Two rules to start' }, { visits: 760, rules: '1 rule kept' }, { visits: 770, rules: '1 rule kept, 1 reverted' },
+  { visits: 880, rules: '2 rules kept, 1 reverted' }, { visits: 1010, rules: '3 rules kept, 1 reverted' }, { visits: 1060, rules: '3 rules kept, 2 reverted' },
+  { visits: 1240, rules: '4 rules kept, 2 reverted' },
 ];
 const last = weeks.length - 1;
 const metric = root.querySelector('[data-rsi-metric]');
-const rate = root.querySelector('[data-rsi-rate]');
+const rules = root.querySelector('[data-rsi-rules]');
 const steps = [...root.querySelectorAll('[data-rsi-step]')];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let shown = weeks[last].visits, frame = 0, timer = 0;
@@ -31,7 +31,7 @@ function show(index) {
   });
   steps.forEach((step, i) => step.firstElementChild.setAttribute('aria-pressed', String(i === index)));
   root.style.setProperty('--rsi-glow', String(0.3 + (index / last) * 0.65));
-  rate.textContent = weeks[index].rate === null ? 'No predictions checked yet' : `${weeks[index].rate}% of predictions right`;
+  rules.textContent = weeks[index].rules;
   countTo(weeks[index].visits);
 }
 function stop() { clearTimeout(timer); }

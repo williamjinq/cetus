@@ -2,7 +2,9 @@
 
 <h1 align="center">Let your agents RSI on anything.</h1>
 
-<p align="center">RSI is recursive self-improvement. Give <strong>Cetus</strong> a goal with a number. Your agents ship changes, check their own predictions, and rewrite the rules they work by. Runs on Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, Kimi CLI, Antigravity, or the built-in runtime.</p>
+<p align="center">RSI is recursive self-improvement. Hand <strong>Cetus</strong> a goal. For weeks, your agent does the work, checks what worked, and rewrites the rules it works by. You approve what matters, from your Mac or your iPhone.</p>
+
+<p align="center">Free, open-source Mac app. Runs on Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, Kimi CLI, Antigravity, or the built-in runtime.</p>
 
 <p align="center"><a href="https://cetus.run">Official website · cetus.run</a></p>
 
@@ -21,88 +23,89 @@
 
 ![An example RSI project over seven weeks: it tries six new rules for itself, keeps four, reverts two, and weekly visits go from 700 to 1,240. Example data.](docs/rsi.gif)
 
-<p align="center"><sub>Crossed-out rules are ones it tried and threw away. Example data.</sub></p>
+<p align="center"><sub>One goal, seven weekly reviews. Crossed-out rules are ones it tried and dropped. Example data.</sub></p>
 
-## How it works
+## Two loops
 
-Tell Cetus what to take care of, such as search traffic, a repo's health, or the pass rate of your own coding agent. It starts an **RSI project**: an agent that is responsible for that goal for weeks, and runs two loops.
+Give Cetus a goal: search traffic, a repo's health, or your coding agent's pass rate. That starts an **RSI project**: one agent on one goal for weeks. It runs two loops.
 
 1. **It improves the work.** Each run looks at how things stand, follows up on earlier work, picks what matters most now, and does it.
-2. **It improves itself.** At each weekly review it looks at its own record and may change one of its working rules. The new rule is a trial with a check date. If it does not help, it is reverted.
+2. **It improves itself.** Once a week it reviews its own runs and may put one new rule on trial, with a check date. If the rule helps, it stays. If not, it is reverted.
 
-The second loop is what makes it RSI. The agent improves its written method, not the model's weights.
+The second loop is what makes it RSI. What improves is the agent's written method, not the model's weights.
 
-- **It decides when to wake up.** It sets its own schedule and follow-ups, and writes monitors: small checks that run without a model and wake it only when something new happens, like a failing build.
-- **You approve the start.** It audits the current state, asks what it needs, and proposes a charter: what good looks like, a plan, and a schedule. Regular work begins once you approve.
-- **You set the limits.** Autonomous by default, or switch it to ask first or draft only. It always asks before spending money or doing something it can't undo. It is told never to loosen its own limits, and never to change how its number is measured to look better.
-- **It only interrupts when it matters.** Approvals and blockers land in one inbox, on your Mac and your iPhone. Code changes stay on their own branches, in separate worktrees.
+## What a project looks like
+
+Every project has a page: the latest report, what is waiting on you, the rules the agent has kept and dropped, and what wakes it up next.
+
+![An RSI project in Cetus: approve a request, replay how the agent changed its own rules, and see the schedule and monitors it set. Example data.](docs/rsi-project.gif)
+
+- **You approve the start.** The agent checks where things stand, asks what it can't find out, and proposes a charter: what good looks like, a plan, and a schedule. Regular work waits for your yes.
+- **It decides when to wake up.** It sets its own runs and follow-ups. It also writes monitors: small shell checks that use no tokens and wake it only when something new happens, like a failing build.
+- **You set the limits.** Autonomous by default, or set it to ask first or draft only. It always asks before spending money or doing anything it can't undo. It is told never to loosen its own limits, and never to change how a number is measured to look better.
+- **It stays out of your way.** Approvals and blockers land in one inbox. Code changes stay on separate branches, in their own worktrees.
 - **Its memory is plain files.** `GOAL.md`, `METHOD.md`, `PLAYBOOK.md`, and a journal. Read them, edit them, or put them in git.
 
-The goal can be a number to move, something to keep healthy, or a stream of work to handle. Work that takes days or weeks fits best. RSI projects are in beta: both loops have run on small test goals and are not yet proven over months.
+The goal can be a number to move, something to keep healthy, or work that keeps coming in. Work that takes days or weeks fits best. RSI projects are in beta: both loops have run on small test goals and are not yet proven over months.
 
-## Why it lives in a desktop app
+## Approve from your iPhone
 
-An agent that improves itself still waits on you. Claude Code, Codex, and DeepSeek Harness can work for an hour on their own. What slows them down is the person they are waiting on: a permission prompt, a clarifying question, a finished task that nobody has reviewed yet.
+An agent that improves itself still waits on you. When a project needs a decision, **Cetus Remote** brings it to your iPhone: read what the agent did, approve it, or send it back. Your chats are there too. Answer a question on the train, start a task on any runtime, or open the CSV an agent just made.
 
-And that person is usually juggling several products. Claude Code in one window, Codex in another, scheduled jobs that each report back in a different client. Every switch costs attention, and every minute you don't notice an agent waiting is a minute it sits idle.
+![Cetus Remote on iPhone: RSI approvals and projects, one project's page, and chats with your agents. Example data.](docs/screenshot-iphone.png)
 
-Some tools, like Superset, put different runtimes side by side, but in a TUI. A terminal is a fine place for an agent to run and a poor place for a person to read: everything is monospaced text, plans, diffs, and questions all look alike, and whatever scrolls off is gone.
+Permission requests, questions, and finished runs arrive as push notifications. You can allow or deny ordinary permission prompts from the lock screen. Pair by QR code over an end-to-end encrypted link so the relay can't read your chats. Free on the [App Store](https://apps.apple.com/app/cetus-remote/id6832189457).
 
-Cetus is built for the human side of the loop: a real desktop app where every agent's work is easy to read, easy to answer, and easy to review.
+## One app for the agents you already use
 
-![Cetus demo — pick a runtime, send a task, answer a permission prompt, and approve finished work](docs/cetus-demo.gif)
+Claude Code in one window, Codex in another, scheduled jobs reporting somewhere else. Sooner or later each one stops at a permission prompt, a question, or a finished task nobody has reviewed. Cetus brings them into one Mac app where plans, diffs, and questions are easy to tell apart and answer.
 
-## One client for every runtime
-
-![Cetus runtime picker — Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, Kimi CLI, and Antigravity in one macOS app](docs/screenshot-runtime-picker.png)
+![Cetus runtime picker: Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, Kimi CLI, and Antigravity in one macOS app](docs/screenshot-runtime-picker.png)
 
 - **Every runtime in one window.** Use the CLI you already have installed and signed in to. Cetus reuses its login, model, and tools, so there is no second account to set up.
-- **One place to respond.** Permission prompts, questions, and plans from any runtime show up as cards in the conversation. Steer a running turn or queue the next message without waiting for it to finish.
-- **One board for review.** Every conversation is a card in **In progress · Needs review · Done**. Finished work waits for you instead of scrolling away in a terminal.
+- **One place to respond.** Permission prompts, questions, and plans show up as cards in the conversation. Steer a running turn or queue the next message without waiting for it to finish.
+- **One board for review.** Every conversation is a card in **In progress · Needs review · Done**.
 - **Parallel without collisions.** Per-conversation git worktrees let several agents edit the same repo at once.
 
-## Built around the same loop
+<details>
+<summary>Watch a task go from prompt to approval</summary>
 
-Everything else in Cetus exists to make your part of the loop shorter.
+![Pick a runtime, send a task, answer a permission prompt, and approve finished work](docs/cetus-demo.gif)
 
-### Threads — see all your sessions at once
+</details>
+
+## The rest of the app
+
+Everything else shortens your part of the loop.
+
+### Threads: all your sessions at once
 
 A workspace feed where every message starts its own session, on whichever runtime you `@mention`. Open any thread docked beside the feed, and follow the activity badges to the next session that needs you.
 
 ![Cetus Threads view](docs/screenshot-threads.png)
 
-### Quick Launcher — any runtime, one hotkey away
+### Quick Launcher: any runtime, one hotkey away
 
-Hold **both ⌘ keys** to summon an agent over any app. Cetus brings along the current screenshot, frontmost app, browser URL, and selected text as removable context chips, so you can ask in place instead of switching windows and explaining what you are looking at.
+Hold **both ⌘ keys** to open an agent over any app. Cetus attaches the current screenshot, frontmost app, browser URL, and selected text as removable chips. Ask in place instead of switching windows to explain what you see.
 
 ![Cetus quick launcher demo](docs/quick-launcher.gif)
 
-### Automations — scheduled work lands in the same place
+### Automations: scheduled work lands in the same place
 
-Turn any prompt into a one-off or recurring job (`at` / `every` / `cron` / `daily`) on any runtime. Each run works in a fresh background conversation and lands on the board for review, instead of reporting back in yet another client.
+Turn any prompt into a one-off or recurring job (`at` / `every` / `cron` / `daily`) on any runtime. Each run starts a fresh background conversation and lands on your review board.
 
 ![Cetus Automations demo](docs/automation.gif)
 
-### Cetus Remote — your agents in your pocket
+### Screen context: less to explain
 
-The iPhone companion shows the same chats as your Mac, grouped by the same folders. Approve a `git push` from the couch, answer an agent's question on the train, start a new task on any runtime and model, or open the CSV or report an agent just sent. Approvals, questions, and finished runs arrive as push notifications, and you can allow or deny an approval right from the lock screen. Drafts follow you between phone and desktop. The phone pairs with your Mac by QR code over an end-to-end encrypted link, so the relay in between can't read your chats.
-
-Free on the [App Store](https://apps.apple.com/app/cetus-remote/id6832189457).
-
-![Cetus Remote on iPhone: chat list, an approval, a new chat, a CSV artifact, and a morning brief](docs/screenshot-iphone.png)
-
-### Less explaining
-
-The less context you have to type, the faster you get back out of the loop.
-
-- **Screen context.** Cetus captures frames, dedupes them, and OCRs them on-device with Apple Vision, so the agent can recall what was on screen. Opt-in, with retention controls and an excluded-apps list.
+Cetus captures frames, dedupes them, and OCRs them on-device with Apple Vision, so the agent can recall what was on screen. Opt-in, with retention controls and an excluded-apps list.
 
 ### And more
 
 - **Parallel solutions**: fan one prompt into N candidate runs, keep one, archive the rest
 - **30+ model providers** for the built-in runtime, including Anthropic, OpenAI, Google, Bedrock, Ollama, LM Studio, and OpenRouter
 
-Every capability that touches your screen, mic, or apps is opt-in, and everything stays on your Mac.
+Screen, mic, and app access are all opt-in, and what they capture is stored on your Mac.
 
 ## Get started
 
@@ -110,7 +113,7 @@ Cetus runs on **Apple Silicon** Macs with macOS 13 or later, and updates itself.
 
 1. [Download Cetus.dmg](https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg), open it, and move Cetus to Applications.
 2. Use the built-in runtime, or pick an installed and signed-in CLI, including `claude`, `codex`, `dsh` (DeepSeek Harness), or `agy` ([Antigravity setup](docs/antigravity.md)).
-3. Open **RSI** in the sidebar and give it a goal with a number, or start a normal chat in any workspace.
+3. Open **RSI** in the sidebar and give it a goal, or start a normal chat in any workspace.
 
 > **Early release:** Cetus is under active development. Please [open an issue](https://github.com/williamjinq/cetus/issues) if something breaks or a workflow is missing.
 

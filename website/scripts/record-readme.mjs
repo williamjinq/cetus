@@ -1,11 +1,11 @@
 // Records the README animations from the coded product scenes in index.html,
 // so they follow the sample UI instead of going stale like screen recordings.
 //
-//   node scripts/record-readme.mjs [rsi|demo|quick|automation|stills ...]
+//   node scripts/record-readme.mjs [rsi|project|demo|quick|automation|stills|og ...]
 //
 // Needs Google Chrome, ffmpeg and gifsicle; Playwright comes from the repo root.
-// Writes docs/rsi.gif, docs/cetus-demo.gif, docs/quick-launcher.gif and docs/automation.gif;
-// `stills` writes the two static README screenshots.
+// Writes docs/rsi.gif, docs/rsi-project.gif, docs/cetus-demo.gif, docs/quick-launcher.gif and docs/automation.gif;
+// `stills` writes the static README screenshots, `og` the website's social card.
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -157,6 +157,29 @@ const scenes = {
     await hold(2600);
     // The grain compresses badly; it hides the extra loss too.
   }, 110],
+  // One RSI project in the app: approve a request, replay how its own rules
+  // changed, then see what wakes it up.
+  project: ['rsi-project.gif', async ({ page, run, hold, moveTo, click }) => {
+    const pane = '[data-owner-detail="traffic"]';
+    await page.addStyleTag({ content: '.demo-owners{grid-template-columns:164px minmax(0,1fr)!important}.demo-owner-detail{padding-inline:24px!important}.demo-owner-head h3{white-space:nowrap}.demo-owner-head>div{min-width:0;flex:1}.demo-owner-tabs [data-owner-tab="settings"]{display:none!important}' });
+    await run(() => {
+      document.querySelector('.demo-nav-item[data-demo-view="owners"]').click();
+      document.querySelector('[data-owner="traffic"]').click();
+      document.activeElement?.blur();
+    });
+    await hold(1800);
+    await click(`${pane} .demo-owner-waiting button`, { after: 1300 });
+    await click(`${pane} [data-owner-decision="Approved"]`, { after: 1300 });
+    await click(`${pane} .demo-owner-tabs [data-owner-tab="method"]`, { after: 700 });
+    const steps = await page.locator(`${pane} [data-method-step]`).count();
+    for (let index = 0; index < steps; index++) {
+      await run(([target, at]) => document.querySelectorAll(target)[at].click(), [`${pane} [data-method-step]`, index]);
+      await hold(index === steps - 1 ? 1500 : 850);
+    }
+    await click(`${pane} .demo-owner-tabs [data-owner-tab="schedule"]`, { after: 1700 });
+    await click('[data-owner="ci"]', { after: 1600 });
+    await click('[data-owner-detail="ci"] .demo-owner-tabs [data-owner-tab="activity"]', { after: 2200 });
+  }],
   // Pick a runtime, send a task, answer a permission in Threads, approve on the board.
   demo: ['cetus-demo.gif', async ({ run, hold, moveTo, click, type, hide, stream }) => {
     await run(() => {
@@ -277,6 +300,27 @@ scenes.stills = [null, async ({ page, run, still }) => {
   await run(() => document.querySelector('#demo-mode-menu [data-demo-view="threads"]').click());
   await page.waitForTimeout(300);
   await still('screenshot-threads.png');
+}];
+
+// The social card, from the replay's outline and the hero's own words.
+scenes.og = [null, async ({ page, run }) => {
+  await page.setViewportSize({ width: 1200, height: 630 });
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await page.addStyleTag({ content: `.demo-app,#rec-cursor{display:none!important}
+#og{position:fixed;inset:0;z-index:9000;display:grid;grid-template-columns:1fr 520px;align-items:center;padding:0 24px 0 76px;background:#0f0e16;color:#ececef}
+#og img{display:inline-block;width:72px;height:72px;margin-left:-6px;vertical-align:middle}#og b{margin-left:12px;font-size:26px;font-weight:500;vertical-align:middle}#og h1{margin:26px 0 0;font-size:58px;line-height:1.12;font-weight:500;letter-spacing:-.045em}
+#og em{font-family:'PP Kyoto',Georgia,serif;font-weight:400;font-size:1.14em}#og p{margin-top:24px;max-width:500px;font-size:23px;line-height:1.5;color:#a3a2b8}
+#og .rsi-stage{min-height:0;padding:0}#og .rsi-glyph{width:400px}#og .rsi-reading strong{font-size:60px}#og .rsi-reading span,#og .rsi-reading small{font-size:16px}` });
+  await run(() => {
+    const card = document.createElement('div'); card.id = 'og';
+    card.innerHTML = '<div><img src="assets/logo.png" alt=""><b>Cetus</b><h1>Let your agents RSI<br><em>on anything.</em></h1><p>It improves the work.<br>Then it improves itself.</p></div>';
+    const stage = document.querySelector('.rsi-stage');
+    stage.style.setProperty('--rsi-glow', '.95');
+    stage.querySelector('strong').textContent = '1,240';
+    card.append(stage); document.body.append(card);
+  });
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(site, 'assets/og.png'), scale: 'css' });
 }];
 
 const wanted = process.argv.slice(2);

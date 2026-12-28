@@ -160,13 +160,12 @@ function showStep(step) {
   const pane = step.closest('[data-owner-pane]');
   const steps = [...pane.querySelectorAll('[data-method-step]')];
   const index = steps.indexOf(step), latest = index === steps.length - 1;
-  const { x, y, value, rate, day } = step.dataset;
+  const { x, y, value, day } = step.dataset;
   steps.forEach((item, i) => {
     item.setAttribute('aria-pressed', String(i === index));
     item.parentElement.classList.toggle('later', i > index);
   });
   pane.querySelector('[data-method-value]').textContent = value;
-  pane.querySelector('[data-method-rate]').textContent = rate;
   pane.querySelector('[data-method-title]').textContent = latest ? 'Rules it follows now' : `Rules it followed on ${day}`;
   pane.querySelector('.demo-line').style.setProperty('--at', latest ? '101%' : `${x}%`);
   Object.assign(pane.querySelector('.demo-line i').style, { left: `${x}%`, top: `${y}%` });
@@ -295,5 +294,5 @@ document.addEventListener('click', event => {
     demo.querySelector('.demo-conversation[aria-current=true]').focus({ preventScroll: true });
   }
 });
-// Owners lead the page; the markup starts on Chat so the README recorder and no-JS readers get a plain first scene.
+// Owners lead the page; the markup starts on Chat, a plain first scene for the README recorder and no-JS readers.
 if (!new URLSearchParams(location.search).has('record')) showView('owners');
