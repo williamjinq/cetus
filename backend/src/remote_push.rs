@@ -13,12 +13,12 @@
 //! Phones with the app on screen (`push.presence {foreground: true}`) are
 //! skipped — their live session already shows the card.
 //!
-//! While the user is at this Mac (see [`crate::mac_presence`]) pushes to
-//! phones that opted in (`quietWhenMacActive`, default on) are held for
-//! [`HOLD`]. If the thing is still waiting after that — the approval or
-//! question unanswered, the finished chat still unread — the push goes out
-//! then; otherwise it is dropped. Like a desktop chat client that only rings
-//! the phone when the desktop didn't get your attention.
+//! While this Mac is online (see [`crate::mac_presence`]) phones that opted in
+//! (`quietWhenMacActive`, default on) get nothing, however long that lasts:
+//! the Mac shows its own banner, like a chat app that mutes the phone while
+//! the desktop is online. Once the user leaves, an approval or question that
+//! is still open goes out, because an agent is stuck on it. A finished run
+//! goes out only if they were already gone when it finished ([`verdict`]).
 //!
 //! Approvals and questions are pushed straight off the `app-event` stream.
 //! "Finished" is not: whether a run is really done (no queued follow-up about
@@ -28,7 +28,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use chacha20poly1305::{
@@ -46,11 +46,11 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 /// Keeps the encrypted payload well under APNs' 4 KB limit.
 const BODY_MAX: usize = 240;
 const TITLE_MAX: usize = 80;
-/// How long a push waits while the user is at the Mac.
-const HOLD: Duration = Duration::from_secs(120);
+/// How often a held push checks whether the user has left the Mac.
+const HOLD_CHECK: Duration = Duration::from_secs(15);
 
 /// Held approval/question pushes still awaiting an answer: `conv \0 requestId`.
-/// Cleared by `cli_control_resolved` / `agent_end`.
+/// Cleared by `cli_control_resolved` / `agent_end`, or once the push goes out.
 static HELD: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -66,7 +66,7 @@ pub struct PushRegistration {
     pub approvals: bool,
     #[serde(default = "yes")]
     pub finished: bool,
-    /// Hold pushes while the user is at this Mac.
+    /// No pushes while this Mac is online.
     #[serde(default = "yes")]
     pub quiet_when_mac_active: bool,
 }
@@ -357,7 +357,29 @@ fn release_held(payload: &Value) {
     }
 }
 
-/// After the hold: is this still waiting on the user?
+#[derive(Debug, PartialEq)]
+enum Verdict {
+    Hold,
+    Drop,
+    Send,
+}
+
+/// What to do with a push held for `held` seconds. `idle` is how long the Mac
+/// has gone without input: less than `held` means the user was still there
+/// after the banner showed.
+fn verdict(kind: Kind, waiting: bool, online: bool, held: f64, idle: f64) -> Verdict {
+    if !waiting {
+        Verdict::Drop
+    } else if online {
+        Verdict::Hold
+    } else if kind == Kind::Done && idle < held {
+        Verdict::Drop
+    } else {
+        Verdict::Send
+    }
+}
+
+/// Is this held notice still waiting on the user?
 fn still_waiting(app: &AppHandle, n: &Notice) -> bool {
     let state = app.state::<AppState>();
     match (&n.kind, &n.request_id, &n.inbox_id) {
@@ -376,7 +398,7 @@ fn still_waiting(app: &AppHandle, n: &Notice) -> bool {
         (_, Some(r), _) => HELD
             .lock()
             .unwrap()
-            .remove(&held_key(&n.conversation_id, r)),
+            .contains(&held_key(&n.conversation_id, r)),
         // Nothing to check against: better a late push than none.
         _ => true,
     }
@@ -397,15 +419,15 @@ fn targets_for(secure: &SecureState, n: &Notice) -> Vec<(String, PushRegistratio
         .collect()
 }
 
-/// Push `n` now, or — for phones that asked to stay quiet while the user is at
-/// the Mac — after [`HOLD`], and only if it still needs the user.
+/// Push `n` now, or, for phones that stay quiet while the Mac is online, once
+/// the user has left it and only if [`verdict`] says it's still worth it.
 fn send(app: &AppHandle, n: Notice) {
     let secure = app.state::<Arc<SecureState>>().inner().clone();
     let targets = targets_for(&secure, &n);
     if targets.is_empty() {
         return;
     }
-    let (held, now): (Vec<_>, Vec<_>) = if crate::mac_presence::user_at_mac() {
+    let (held, now): (Vec<_>, Vec<_>) = if crate::mac_presence::mac_online() {
         targets
             .into_iter()
             .partition(|(_, p)| p.quiet_when_mac_active)
@@ -422,9 +444,25 @@ fn send(app: &AppHandle, n: Notice) {
         let n = n.clone();
         let devices: HashSet<String> = held.into_iter().map(|(d, _)| d).collect();
         host::async_runtime::spawn(async move {
-            tokio::time::sleep(HOLD).await;
-            if !still_waiting(&app, &n) {
-                return;
+            let since = Instant::now();
+            loop {
+                tokio::time::sleep(HOLD_CHECK).await;
+                match verdict(
+                    n.kind,
+                    still_waiting(&app, &n),
+                    crate::mac_presence::mac_online(),
+                    since.elapsed().as_secs_f64(),
+                    crate::mac_presence::idle_seconds(),
+                ) {
+                    Verdict::Hold => {}
+                    Verdict::Drop => return,
+                    Verdict::Send => break,
+                }
+            }
+            if let Some(r) = &n.request_id {
+                HELD.lock()
+                    .unwrap()
+                    .remove(&held_key(&n.conversation_id, r));
             }
             // Re-read registrations: a phone may have unpaired or changed its
             // preferences during the hold.
@@ -625,7 +663,31 @@ mod tests {
     #[test]
     #[ignore = "reads this machine's live input state"]
     fn print_presence() {
-        println!("user_at_mac = {}", crate::mac_presence::user_at_mac());
+        println!(
+            "mac_online = {}, idle = {:.0}s",
+            crate::mac_presence::mac_online(),
+            crate::mac_presence::idle_seconds()
+        );
+    }
+
+    #[test]
+    fn held_pushes_wait_for_the_user_to_leave() {
+        // Online: quiet, no matter how long it has been.
+        for kind in [Kind::Approval, Kind::Question, Kind::Done] {
+            assert_eq!(verdict(kind, true, true, 7200.0, 300.0), Verdict::Hold);
+            // Dealt with on the Mac.
+            assert_eq!(verdict(kind, false, true, 15.0, 1.0), Verdict::Drop);
+            assert_eq!(verdict(kind, false, false, 900.0, 900.0), Verdict::Drop);
+            // Gone before it came up.
+            assert_eq!(verdict(kind, true, false, 500.0, 600.0), Verdict::Send);
+        }
+        // They were around after it came up, then left: a blocked agent still
+        // needs them, a finished run doesn't.
+        assert_eq!(
+            verdict(Kind::Approval, true, false, 900.0, 20.0),
+            Verdict::Send
+        );
+        assert_eq!(verdict(Kind::Done, true, false, 900.0, 20.0), Verdict::Drop);
     }
 
     #[test]

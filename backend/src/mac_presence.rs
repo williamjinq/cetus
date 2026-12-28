@@ -1,12 +1,12 @@
-//! Is the user sitting at this Mac right now?
+//! Is this Mac online, i.e. is its user around to see its banners?
 //!
-//! Used to hold phone pushes while the desktop is in use (the Mac already
-//! shows the banner). "At the Mac" means: keyboard/mouse/trackpad input in the
-//! last [`ACTIVE_WINDOW_SECS`], the session isn't locked and the main display
-//! isn't asleep. Read straight from the window server — no permission needed.
+//! Used to keep the phone quiet meanwhile. "Online" means: the session isn't
+//! locked, the main display isn't asleep, and there was keyboard/mouse/trackpad
+//! input in the last [`ACTIVE_WINDOW_SECS`]. Reading or sitting in a call
+//! counts; the window only catches a Mac left unlocked with its screen on. Read straight from the window server — no permission needed.
 
-/// Input more recent than this counts as "at the Mac".
-pub const ACTIVE_WINDOW_SECS: f64 = 120.0;
+/// Without input for this long, an unlocked Mac counts as left alone.
+pub const ACTIVE_WINDOW_SECS: f64 = 600.0;
 
 #[cfg(target_os = "macos")]
 mod imp {
@@ -35,7 +35,7 @@ mod imp {
         unsafe {
             let raw = CGSessionCopyCurrentDictionary();
             if raw.is_null() {
-                // No GUI session (e.g. fast-user-switched away): not at the Mac.
+                // No GUI session (e.g. fast-user-switched away): not online.
                 return true;
             }
             let dict: CFDictionary<CFString, CFType> = CFDictionary::wrap_under_create_rule(raw);
@@ -51,13 +51,24 @@ mod imp {
     }
 }
 
-/// True when the user is actively using this Mac.
+/// True while the user is around this Mac.
 #[cfg(target_os = "macos")]
-pub fn user_at_mac() -> bool {
+pub fn mac_online() -> bool {
     imp::idle_seconds() < ACTIVE_WINDOW_SECS && !imp::screen_locked() && !imp::display_asleep()
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn user_at_mac() -> bool {
+pub fn mac_online() -> bool {
     false
+}
+
+/// Seconds since the last keyboard, mouse or trackpad input.
+#[cfg(target_os = "macos")]
+pub fn idle_seconds() -> f64 {
+    imp::idle_seconds()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn idle_seconds() -> f64 {
+    f64::INFINITY
 }

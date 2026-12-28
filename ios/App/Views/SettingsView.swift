@@ -77,12 +77,12 @@ private struct NotificationSettingsSection: View {
             } else {
                 Toggle("Approvals & questions", isOn: $push.approvals)
                 Toggle("Finished tasks", isOn: $push.finished)
-                Toggle("Quiet While I'm at My Mac", isOn: $push.quietWhenMacActive)
+                Toggle("Mute While Mac Is Online", isOn: $push.quietWhenMacActive)
             }
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Your Mac notifies this iPhone when an agent is waiting on you or a run finishes, unless Cetus is open here. While you're using your Mac, it waits two minutes and only notifies this iPhone if you haven't handled it there. Notification text is encrypted on your Mac; only this iPhone can read it.")
+            Text("Your Mac notifies this iPhone when an agent is waiting on you or a run finishes, unless Cetus is open here. With Mute While Mac Is Online, this iPhone stays quiet until your Mac is locked, its screen is off or it hasn't been used for 10 minutes. Then you're notified only about approvals and questions still waiting, and runs that finished while you were away. Notification text is encrypted on your Mac; only this iPhone can read it.")
         }
         .task { await push.refreshAuthorization() }
     }
