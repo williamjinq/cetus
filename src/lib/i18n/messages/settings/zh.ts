@@ -372,6 +372,9 @@ export const zh = {
   "archived.archivedOn": "归档于 {date}",
   "archived.restore": "恢复",
   "archived.deleteAria": "删除对话",
+  "archived.range": "第 {from}–{to} 个，共 {count} 个",
+  "archived.previousPage": "上一页",
+  "archived.nextPage": "下一页",
 
   "autoArchive.enable.label": "自动归档闲置对话",
   "autoArchive.enable.description":

@@ -156,5 +156,8 @@ export const it = {
   "archived.archivedOn": "Archiviata il {date}",
   "archived.restore": "Ripristina",
   "archived.deleteAria": "Elimina chat",
+  "archived.range": "{from}–{to} di {count}",
+  "archived.previousPage": "Pagina precedente",
+  "archived.nextPage": "Pagina successiva",
 
 };

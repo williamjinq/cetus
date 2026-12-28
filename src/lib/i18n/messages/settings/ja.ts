@@ -156,5 +156,8 @@ export const ja = {
   "archived.archivedOn": "{date} にアーカイブ",
   "archived.restore": "復元",
   "archived.deleteAria": "チャットを削除",
+  "archived.range": "{count} 件中 {from}–{to} 件",
+  "archived.previousPage": "前のページ",
+  "archived.nextPage": "次のページ",
 
 };

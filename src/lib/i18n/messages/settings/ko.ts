@@ -153,5 +153,8 @@ export const ko = {
   "archived.archivedOn": "{date}에 보관됨",
   "archived.restore": "복원",
   "archived.deleteAria": "대화 삭제",
+  "archived.range": "{count}개 중 {from}–{to}",
+  "archived.previousPage": "이전 페이지",
+  "archived.nextPage": "다음 페이지",
 
 };

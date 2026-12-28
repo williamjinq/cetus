@@ -155,5 +155,8 @@ export const ru = {
   "archived.archivedOn": "Заархивировано {date}",
   "archived.restore": "Восстановить",
   "archived.deleteAria": "Удалить чат",
+  "archived.range": "{from}–{to} из {count}",
+  "archived.previousPage": "Предыдущая страница",
+  "archived.nextPage": "Следующая страница",
 
 };

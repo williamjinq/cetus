@@ -98,11 +98,37 @@ fn conversation_search_trigram_like_fallback_and_archived_filter() {
         stale.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
         vec!["a"]
     );
-    store.delete_conversation_index("b").unwrap();
+    store.delete_all(&["b".into()]).unwrap();
     assert!(store
         .search_conversations_raw("thread", None, 10)
         .unwrap()
         .is_empty());
+    std::fs::remove_file(path).ok();
+}
+
+#[test]
+fn delete_all_takes_everything_of_the_listed_chats_only() {
+    let (store, path) = temp_store();
+    for id in ["a", "b", "keep"] {
+        store.insert(&search_conv(id, id, true)).unwrap();
+        store
+            .upsert_conversation_index(id, id, "shared words", 1)
+            .unwrap();
+        store
+            .append_cli_message(id, &json!({"role": "user", "content": id}), None, 1)
+            .unwrap();
+    }
+    // Twice, with repeats and unknown ids: the scratch table must not linger.
+    for ids in [vec!["a", "a", "gone"], vec!["b"], vec![]] {
+        let ids: Vec<String> = ids.into_iter().map(String::from).collect();
+        store.delete_all(&ids).unwrap();
+    }
+    let left = store.list(true).unwrap();
+    assert_eq!(left.iter().map(|c| &c.id).collect::<Vec<_>>(), ["keep"]);
+    let hits = store.search_conversations_raw("shared", None, 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(store.list_cli_messages("a").unwrap().is_empty());
+    assert_eq!(store.list_cli_messages("keep").unwrap().len(), 1);
     std::fs::remove_file(path).ok();
 }
 
@@ -189,7 +215,7 @@ fn cli_messages_round_trip_retry_and_fork_copy() {
     store.copy_cli_messages("c1", "c3", None).unwrap();
     assert_eq!(store.list_cli_messages("c3").unwrap().len(), 2);
 
-    store.delete_cli_messages("c1").unwrap();
+    store.delete_all(&["c1".into()]).unwrap();
     assert!(store.list_cli_messages("c1").unwrap().is_empty());
 
     drop(store);

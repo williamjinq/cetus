@@ -155,5 +155,8 @@ export const pt = {
   "archived.archivedOn": "Arquivada em {date}",
   "archived.restore": "Restaurar",
   "archived.deleteAria": "Excluir conversa",
+  "archived.range": "{from}–{to} de {count}",
+  "archived.previousPage": "Página anterior",
+  "archived.nextPage": "Próxima página",
 
 };

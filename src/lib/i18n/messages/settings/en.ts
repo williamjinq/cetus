@@ -410,6 +410,9 @@ export const en = {
   "archived.archivedOn": "Archived {date}",
   "archived.restore": "Restore",
   "archived.deleteAria": "Delete chat",
+  "archived.range": "{from}–{to} of {count}",
+  "archived.previousPage": "Previous page",
+  "archived.nextPage": "Next page",
 
   "autoArchive.enable.label": "Auto-archive idle chats",
   "autoArchive.enable.description":

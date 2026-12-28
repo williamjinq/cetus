@@ -6,8 +6,8 @@
 // as a dedicated page rather than a modal dialog, with a left section rail and
 // a scrollable content pane. Opened from the sidebar, the command palette, or
 // ⌘, ; closed with Back or Esc.
-import { useEffect, useState } from "react";
-import { ArchiveRestore, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArchiveRestore, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { NumberInput } from "@/components/ui/number-input";
 import { Button } from "@/components/ui/button";
 import {
@@ -149,6 +149,9 @@ function AutoArchiveSettingsBlock() {
   );
 }
 
+/** Archives run to thousands of rows; mounting them all froze the page. */
+const PAGE_SIZE = 50;
+
 export function ArchivedChatsSection({
   open,
   onConversationsChanged,
@@ -161,6 +164,8 @@ export function ArchivedChatsSection({
   const [chats, setChats] = useState<Conversation[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmingAll, setConfirmingAll] = useState(false);
+  const [page, setPage] = useState(0);
+  const listTop = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -178,7 +183,10 @@ export function ArchivedChatsSection({
 
   // (Re)load whenever the page is opened, so the list is fresh each visit.
   useEffect(() => {
-    if (open) load();
+    if (open) {
+      setPage(0);
+      load();
+    }
   }, [open]);
 
   // The auto-delete sweep purges rows out-of-band (including right after the
@@ -245,13 +253,13 @@ export function ArchivedChatsSection({
     setBusy("__all__");
     setError(null);
     try {
-      await Promise.all(chats.map((c) => api.deleteConversation(c.id)));
-      setChats([]);
+      await api.deleteArchivedConversations(chats.map((c) => c.id));
+      await load();
       onConversationsChanged?.();
     } catch (e) {
+      // Reconcile against the backend first (it clears the error).
+      await load();
       setError(String(e));
-      // Reconcile against the backend — some may have been deleted.
-      load();
     } finally {
       setBusy(null);
       setConfirmingAll(false);
@@ -260,6 +268,17 @@ export function ArchivedChatsSection({
 
   const count = chats?.length ?? 0;
   const deletingAll = busy === "__all__";
+  const lastPage = Math.max(0, Math.ceil(count / PAGE_SIZE) - 1);
+  // Restoring or deleting the last page's only row steps back a page.
+  const current = Math.min(page, lastPage);
+  const start = current * PAGE_SIZE;
+  const visible = chats?.slice(start, start + PAGE_SIZE) ?? [];
+
+  function goTo(next: number) {
+    setPage(next);
+    // Only scrolls when the list's start is off screen above.
+    listTop.current?.scrollIntoView({ block: "nearest" });
+  }
 
   return (
     <section>
@@ -270,16 +289,47 @@ export function ArchivedChatsSection({
 
       <AutoArchiveSettingsBlock />
 
-      <div className="mt-8 flex min-h-8 items-center justify-between gap-4">
-        <p className="px-0.5 text-xs font-medium text-muted-foreground">
+      <div ref={listTop} className="mt-6" />
+      {/* Sticky, so the page buttons stay put under the pointer: anywhere in
+          the list, a repeated click could land on a row's delete button. */}
+      <div className="sticky top-0 z-10 flex min-h-12 items-center gap-2 bg-background py-2">
+        <p className="mr-auto px-0.5 text-xs font-medium tabular-nums text-muted-foreground">
           {chats === null
             ? t("archived.loading")
             : count === 0
               ? t("archived.empty")
-              : count === 1
-                ? t("archived.count.one", { count })
-                : t("archived.count.other", { count })}
+              : lastPage > 0
+                ? t("archived.range", {
+                    from: start + 1,
+                    to: start + visible.length,
+                    count,
+                  })
+                : count === 1
+                  ? t("archived.count.one", { count })
+                  : t("archived.count.other", { count })}
         </p>
+        {lastPage > 0 && !confirmingAll && (
+          <>
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => goTo(current - 1)}
+              disabled={current === 0}
+              aria-label={t("archived.previousPage")}
+            >
+              <ChevronLeft className="size-3.5" />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => goTo(current + 1)}
+              disabled={current === lastPage}
+              aria-label={t("archived.nextPage")}
+            >
+              <ChevronRight className="size-3.5" />
+            </Button>
+          </>
+        )}
         {count > 0 &&
           (confirmingAll ? (
             <div className="flex items-center gap-2">
@@ -319,7 +369,7 @@ export function ArchivedChatsSection({
       {chats === null && <SettingsRowsSkeleton />}
       {count > 0 && (
         <SettingsGroup className="mt-3">
-          {chats!.map((c) => {
+          {visible.map((c) => {
             const rowBusy = busy === c.id || deletingAll;
             return (
               <div

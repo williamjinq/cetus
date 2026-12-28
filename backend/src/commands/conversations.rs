@@ -400,37 +400,60 @@ pub async fn delete_conversation(state: State<'_, AppState>, id: String) -> CmdR
     purge_conversation(&state, &id).await
 }
 
-/// Permanently delete a conversation and everything hanging off it: live
-/// runtimes, the CLI worktree, transcript, attachments, artifacts, and the
-/// search index. Shared by the `delete_conversation` command and the
-/// auto-delete sweep in `auto_archive.rs` so both paths clean up identically.
+/// Delete many archived chats at once (Settings › Archived › Delete all). Ones
+/// restored since the page listed them are left alone.
+#[host::command]
+pub async fn delete_archived_conversations(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> CmdResult<()> {
+    let listed: std::collections::HashSet<String> = ids.into_iter().collect();
+    let archived = state.store.list(true).map_err(err)?;
+    let doomed = archived.into_iter().filter(|c| listed.contains(&c.id));
+    purge(&state, doomed.collect()).await
+}
+
+/// Permanently delete a conversation and everything hanging off it. Shared by
+/// the `delete_conversation` command and the auto-delete sweep in
+/// `auto_archive.rs` so both paths clean up identically.
 pub async fn purge_conversation(state: &AppState, id: &str) -> CmdResult<()> {
-    let id = id.to_string();
-    state.abort_cli_turn(&id);
-    state.kill_claude_session(&id);
-    state.kill_codex_session(&id);
-    state.kill_acp_session(&id);
-    // CLI-backend leftovers: the git worktree (its branch survives so finished
-    // work isn't lost), the persisted transcript, and on-disk attachments.
-    // All no-ops for pi conversations.
-    if let Ok(Some(conv)) = state.store.get(&id) {
-        if cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend).is_some() {
-            let ws = std::path::PathBuf::from(&conv.workspace_dir);
-            if cetus_bridge::worktree::is_git_repo(&ws) {
-                if let Err(e) = cetus_bridge::worktree::remove_worktree(&ws, &id) {
-                    tracing::warn!("worktree cleanup for {id} failed: {e:#}");
+    let conv = state.store.get(id).map_err(err)?;
+    purge(state, conv.into_iter().collect()).await
+}
+
+/// Live runtimes, rows (transcript and search index included), then what's on
+/// disk: worktrees, attachments and artifacts. A worktree's branch survives so
+/// finished work isn't lost.
+async fn purge(state: &AppState, convs: Vec<Conversation>) -> CmdResult<()> {
+    if convs.is_empty() {
+        return Ok(());
+    }
+    for c in &convs {
+        state.abort_cli_turn(&c.id);
+        state.kill_claude_session(&c.id);
+        state.kill_codex_session(&c.id);
+        state.kill_acp_session(&c.id);
+    }
+    let store = state.store.clone();
+    let data_dir = state.app_data_dir.clone();
+    host::async_runtime::spawn_blocking(move || {
+        let ids: Vec<String> = convs.iter().map(|c| c.id.clone()).collect();
+        store.delete_all(&ids).map_err(err)?;
+        for c in &convs {
+            let ws = std::path::Path::new(&c.workspace_dir);
+            // Most chats never had a worktree; don't start git to find out.
+            if cetus_bridge::worktree::worktree_path(ws, &c.id).exists() {
+                if let Err(e) = cetus_bridge::worktree::remove_worktree(ws, &c.id) {
+                    tracing::warn!("worktree cleanup for {} failed: {e:#}", c.id);
                 }
             }
+            let _ = std::fs::remove_dir_all(crate::cli_backend::attachments_dir(&data_dir, &c.id));
+            let _ = std::fs::remove_dir_all(crate::cli_backend::artifacts_dir(&data_dir, &c.id));
         }
-    }
-    state.store.delete_cli_messages(&id).ok();
-    state.store.delete_conversation_index(&id).ok();
-    let _ = std::fs::remove_dir_all(crate::cli_backend::attachments_dir(
-        &state.app_data_dir,
-        &id,
-    ));
-    let _ = std::fs::remove_dir_all(crate::cli_backend::artifacts_dir(&state.app_data_dir, &id));
-    state.store.delete(&id).map_err(err)
+        Ok(())
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Where a CLI-backend conversation's isolated changes live: the worktree path

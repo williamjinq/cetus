@@ -170,16 +170,6 @@ impl Store {
         Ok(())
     }
 
-    /// Drop a conversation's whole CLI transcript (conversation deletion).
-    pub fn delete_cli_messages(&self, conv_id: &str) -> Result<()> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "DELETE FROM cli_messages WHERE conversation_id = ?1",
-            params![conv_id],
-        )?;
-        Ok(())
-    }
-
     /// Copy the first `limit` transcript rows (or all, when None) from one CLI
     /// conversation to another — the fork clone. Timestamps carry over so the
     /// fork reads as the same history.

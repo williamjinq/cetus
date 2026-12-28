@@ -156,5 +156,8 @@ export const fr = {
   "archived.archivedOn": "Archivée le {date}",
   "archived.restore": "Restaurer",
   "archived.deleteAria": "Supprimer la conversation",
+  "archived.range": "{from}–{to} sur {count}",
+  "archived.previousPage": "Page précédente",
+  "archived.nextPage": "Page suivante",
 
 };

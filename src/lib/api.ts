@@ -297,6 +297,14 @@ export const api = {
     isRemote(id)
       ? remoteApi.call(id, "conversations.delete").then(() => {})
       : invoke<void>("delete_conversation", { id }),
+  /** Delete archived chats in one go; local ones restored meanwhile are kept. */
+  deleteArchivedConversations: async (ids: string[]) => {
+    const local = ids.filter((id) => !isRemote(id));
+    await Promise.all([
+      invoke<void>("delete_archived_conversations", { ids: local }),
+      ...ids.filter(isRemote).map((id) => remoteApi.call(id, "conversations.delete")),
+    ]);
+  },
   renameConversation: (id: string, title: string) =>
     isRemote(id)
       ? remoteApi.update(id, { title })

@@ -34,13 +34,6 @@ impl Store {
         Ok(())
     }
 
-    pub fn delete_conversation_index(&self, id: &str) -> Result<()> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute("DELETE FROM conversation_fts WHERE id = ?1", params![id])?;
-        conn.execute("DELETE FROM conversation_index WHERE id = ?1", params![id])?;
-        Ok(())
-    }
-
     /// Conversations whose index row is missing or older than the conversation
     /// itself, newest activity first. Archived rows included — that's the point.
     pub fn stale_index_conversations(&self, limit: u32) -> Result<Vec<Conversation>> {

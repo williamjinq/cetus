@@ -238,6 +238,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         commands::claim_auto_resume,
         commands::set_review_state,
         commands::delete_conversation,
+        commands::delete_archived_conversations,
         commands::rename_conversation,
         commands::send_prompt,
         commands::compact_conversation,

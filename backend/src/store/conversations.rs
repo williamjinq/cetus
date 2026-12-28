@@ -319,9 +319,27 @@ impl Store {
         Ok(())
     }
 
-    pub fn delete(&self, id: &str) -> Result<()> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute("DELETE FROM conversations WHERE id = ?1", params![id])?;
+    /// Delete conversations with their transcripts and search rows, all or
+    /// none. One pass over each table however many ids: `conversation_fts` has
+    /// no index on `id`, so deleting row by row rescans every transcript.
+    pub fn delete_all(&self, ids: &[String]) -> Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute_batch("CREATE TEMP TABLE doomed (id TEXT PRIMARY KEY)")?;
+        {
+            let mut add = tx.prepare("INSERT OR IGNORE INTO doomed (id) VALUES (?1)")?;
+            for id in ids {
+                add.execute(params![id])?;
+            }
+        }
+        tx.execute_batch(
+            "DELETE FROM cli_messages WHERE conversation_id IN (SELECT id FROM doomed);
+             DELETE FROM conversation_fts WHERE id IN (SELECT id FROM doomed);
+             DELETE FROM conversation_index WHERE id IN (SELECT id FROM doomed);
+             DELETE FROM conversations WHERE id IN (SELECT id FROM doomed);
+             DROP TABLE doomed;",
+        )?;
+        tx.commit()?;
         Ok(())
     }
 }
