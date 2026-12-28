@@ -47,7 +47,7 @@ export function FindBar({
 
   return (
     <div
-      className={`absolute right-[max(1rem,calc((100%-56rem)/2))] top-3 z-30 flex items-center gap-1 popover-glass rounded-lg border border-border/70 px-1.5 py-1 shadow-popover panel-motion transition-[translate] ${
+      className={`absolute chat-column-right top-3 z-30 flex items-center gap-1 popover-glass rounded-lg border border-border/70 px-1.5 py-1 shadow-popover panel-motion transition-[translate] ${
         opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""
       }`}
       // The list below owns ⌘F/Esc globally; keep ordinary typing (and the

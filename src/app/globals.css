@@ -767,6 +767,36 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   scrollbar-gutter: stable;
 }
 
+/* Chat reading column. Messages and the docked composer share these gutters so
+   a centered max-w-4xl (56rem) child lands on the same edges in both. The left
+   one keeps text clear of the turn navigator (3rem wide, from `sm` up); the
+   right one grows to match as space allows, so the column eases to center
+   instead of jumping. Sized from the pane, not the viewport. */
+@utility chat-column-gutter {
+  padding-inline: 1rem;
+  @media (width >= 40rem) {
+    padding-left: 3.5rem;
+    padding-right: clamp(1rem, 100% - 59.5rem, 3.5rem);
+  }
+}
+
+/* The same gutters for rows inside the message scroller. Its scrollbar takes
+   layout width (100cqw - 100%, the list wrapper being the container), which
+   comes out of the right gutter so it can't push the column sideways. */
+@utility chat-column-gutter-scrolled {
+  padding-left: 1rem;
+  padding-right: calc(1rem - (100cqw - 100%));
+  @media (width >= 40rem) {
+    padding-left: 3.5rem;
+    padding-right: calc(clamp(1rem, 100cqw - 59.5rem, 3.5rem) - (100cqw - 100%));
+  }
+}
+
+/* Pins a floating control to the reading column's right edge. */
+@utility chat-column-right {
+  right: max(1rem, min(100% - 59.5rem, (100% - 56rem) / 2));
+}
+
 /* ── Surfaces (see the cheat sheet at the top) ─────────────────────────── */
 @utility glass-backdrop {
   -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)) saturate(var(--glass-saturate)));

@@ -49,7 +49,7 @@ export function ChatLoadingPane({ opticalCenter }: { opticalCenter: boolean }) {
       aria-busy="true"
       aria-label="Loading conversation"
     >
-      <div className="min-h-0 flex-1 overflow-hidden px-4 pt-4">
+      <div className="min-h-0 flex-1 overflow-hidden chat-column-gutter pt-4">
         <div
           className={`mx-auto flex w-full max-w-4xl flex-col gap-6 panel-motion transition-[translate] ${columnShift}`}
         >
@@ -72,7 +72,7 @@ export function ChatLoadingPane({ opticalCenter }: { opticalCenter: boolean }) {
           </div>
         </div>
       </div>
-      <div className="shrink-0 bg-background px-4 pb-3 pt-2">
+      <div className="shrink-0 bg-background chat-column-gutter pb-3 pt-2">
         <div
           className={`mx-auto w-full max-w-4xl panel-motion transition-[translate] ${columnShift}`}
         >

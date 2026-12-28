@@ -61,13 +61,11 @@ const SCROLL_TO_BOTTOM_BUTTON_MIN_PX = 360;
 
 const SCROLL_TO_BOTTOM_BUTTON_VIEWPORT_RATIO = 0.5;
 
-// The turn navigator occupies the left 48px from `sm` upward. Before the
-// max-w-4xl reading column has enough viewport space to center itself clear of
-// that rail (1152px), reserve the rail explicitly so its ticks never overlap
-// message text. At wider sizes the column's normal centering provides the gap.
+// Gutters shared with the docked composer (see globals.css), so both columns
+// keep the same edges and stay clear of the turn navigator.
 // `selection-shell` keeps these layout wrappers from painting selection gaps
 // (see globals.css).
-const MESSAGE_ROW_GUTTER_CLASS = "selection-shell px-4 sm:pl-14 min-[1152px]:px-4";
+const MESSAGE_ROW_GUTTER_CLASS = "selection-shell chat-column-gutter-scrolled";
 
 /** Reading position per conversation, so a half-read history resumes where it
  *  was left instead of snapping to the newest turn. Only conversations the
@@ -786,8 +784,7 @@ export function MessageList({
           />
         );
       // Center each turn on the reading column. The virtual list measures the outer
-      // wrapper. Once the viewport can center max-w-4xl clear of the navigator,
-      // this returns to the composer's px-4 geometry so both columns line up.
+      // wrapper.
       return (
         // data-find-row is how the ⌘F painter locates a mounted row's text
         // nodes without knowing anything about the bubbles inside it.
@@ -818,7 +815,8 @@ export function MessageList({
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    // The inline-size container is what row gutters measure the scrollbar against.
+    <div className="@container relative flex min-h-0 flex-1 flex-col">
       <QuoteSelectionToolbar scroller={scroller} onQuote={onQuote} />
       <ChatVirtualList
         // Each conversation mounts with its own saved position or newest turn.
@@ -1157,7 +1155,7 @@ function ScrollToBottomButton({
       onClick={scrollToBottom}
       // Floats just above the overlaid composer dock (z-30 > the dock's z-20),
       // in the same glass as the composer.
-      className={`popover-glass fade-layer absolute bottom-[calc(var(--chat-dock-h,0px)+0.75rem)] right-[max(1rem,calc((100%-56rem)/2))] z-30 flex size-9 items-center justify-center rounded-full border border-border/70 text-foreground shadow-popover transition-all panel-motion hover:bg-muted/85 ${
+      className={`popover-glass fade-layer absolute bottom-[calc(var(--chat-dock-h,0px)+0.75rem)] chat-column-right z-30 flex size-9 items-center justify-center rounded-full border border-border/70 text-foreground shadow-popover transition-all panel-motion hover:bg-muted/85 ${
         opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""
       } ${
         show

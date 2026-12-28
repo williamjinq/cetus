@@ -341,7 +341,7 @@ export function ChatPane({
       <div
         ref={dockRef}
         data-chat-composer-dock
-        className="chat-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-3 pt-3"
+        className="chat-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 chat-column-gutter pb-3 pt-3"
       >
         <div
           className={`pointer-events-auto relative mx-auto max-w-4xl space-y-2 panel-motion transition-[translate] ${
