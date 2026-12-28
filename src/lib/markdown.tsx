@@ -219,9 +219,12 @@ export const markdownComponents: Components = {
     // The webview cannot load file:// URLs (or absolute filesystem paths
     // treated as web-root URLs) directly. Route local images through the
     // asset:// protocol, just like artifact previews do.
+    // Relative paths resolve against the chat's workspace, as links do.
     const workspaceDir = useContext(MarkdownWorkspaceContext);
     const localPath =
-      typeof src === "string" ? onChatsMac(localPathFromHref(src), workspaceDir) : null;
+      typeof src === "string"
+        ? onChatsMac(localPathFromHref(src), workspaceDir) ?? relativePathFromHref(src, workspaceDir)
+        : null;
     return (
       <img
         {...props}

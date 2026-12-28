@@ -488,7 +488,7 @@ export const ConversationRow = memo(function ConversationRow({
           side="right"
           align="start"
           sideOffset={6}
-          className="flex w-60 flex-col items-stretch gap-2 px-3 py-2.5"
+          className="flex w-60 flex-col items-stretch gap-2 px-3 py-2.5 font-normal"
         >
           {/* The row truncates long titles, so the card carries the full one. */}
           {conversation.title && (
