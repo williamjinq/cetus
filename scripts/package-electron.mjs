@@ -71,6 +71,15 @@ fs.copyFileSync(
   path.join(backendDir, "target", windows ? target : "", "release", windows ? "cetus_lib.dll" : "libcetus_lib.dylib"),
   path.join(native, "cetus.node"),
 );
+// Some toolchains write a dylib that signs and notarizes fine but that dyld
+// refuses to load (Rust 1.93 on macOS 27: "mis-aligned LINKEDIT string pool").
+if (!windows) {
+  run("node", [
+    "-e",
+    "process.dlopen({ exports: {} }, process.argv[1]); process.exit(0)",
+    path.join(native, "cetus.node"),
+  ]);
+}
 const bin = path.join(resDir, "bin");
 fs.mkdirSync(bin);
 const cliName = windows ? "cetus.exe" : "cetus";
