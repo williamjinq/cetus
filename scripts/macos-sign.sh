@@ -16,7 +16,8 @@
 #                before notarization. Use with a "Developer ID Application" id.
 #   --notarize   implies --harden; submits to Apple's notary service and staples
 #                the ticket. Needs APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID
-#                (app-specific password) in the environment.
+#                (app-specific password) in the environment, or an App Store
+#                Connect API key: ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH.
 #   --staple-only  no signing: just staple a ticket Apple has already issued for
 #                this bundle. The notary service notarizes everything inside a
 #                submitted container, so once the .dmg carrying this .app is
@@ -87,13 +88,17 @@ sign_one() { # <file> [entitlements]
 
 notarize() { # <file: .zip or .dmg> <staple-target>
   local submit="$1" staple_target="$2"
-  : "${APPLE_ID:?--notarize needs APPLE_ID}"
-  : "${APPLE_PASSWORD:?--notarize needs APPLE_PASSWORD (app-specific password)}"
-  : "${APPLE_TEAM_ID:?--notarize needs APPLE_TEAM_ID}"
+  local auth
+  if [ -n "${ASC_KEY_PATH:-}" ]; then
+    auth=(--key "$ASC_KEY_PATH" --key-id "${ASC_KEY_ID:?}" --issuer "${ASC_ISSUER_ID:?}")
+  else
+    : "${APPLE_ID:?--notarize needs APPLE_ID}"
+    : "${APPLE_PASSWORD:?--notarize needs APPLE_PASSWORD (app-specific password)}"
+    : "${APPLE_TEAM_ID:?--notarize needs APPLE_TEAM_ID}"
+    auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
+  fi
   echo "→ Submitting to Apple notary service (this can take a few minutes)…"
-  xcrun notarytool submit "$submit" \
-    --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" \
-    --wait
+  xcrun notarytool submit "$submit" "${auth[@]}" --wait
   echo "→ Stapling ticket to $staple_target"
   xcrun stapler staple "$staple_target"
 }

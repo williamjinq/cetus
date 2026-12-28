@@ -35,6 +35,13 @@ on:
         required: true
         type: boolean
         default: true
+      prebuilt:
+        description: >-
+          Skip the macOS runner and publish a build made on a Mac: the tag of a
+          draft release holding the notarized Cetus_<version>_aarch64.dmg and
+          Cetus.app.tar.gz (only the updater signature is added here)
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -106,6 +113,7 @@ jobs:
   macos:
     name: Build macOS arm64
     needs: version-check
+    if: "!inputs.prebuilt"
     # macOS 26 host: Xcode 26's actool (needed for the layered .icon) crashes
     # on the macos-15 image.
     runs-on: macos-26
@@ -236,10 +244,49 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  prebuilt:
+    name: Sign a prebuilt macOS app
+    needs: version-check
+    if: inputs.prebuilt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the build and sign the updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREBUILT: ${{ inputs.prebuilt }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          mkdir release-assets
+          gh release download "$PREBUILT" --dir release-assets \
+            --pattern "Cetus_${VERSION}_aarch64.dmg" --pattern Cetus.app.tar.gz
+          BUILT="$(tar -xzOf release-assets/Cetus.app.tar.gz Cetus.app/Contents/Info.plist \
+            | python3 -c 'import plistlib,sys; print(plistlib.load(sys.stdin.buffer)["CFBundleShortVersionString"])')"
+          [ "$BUILT" = "$VERSION" ] || { echo "The build is $BUILT, not $VERSION" >&2; exit 1; }
+          cp "release-assets/Cetus_${VERSION}_aarch64.dmg" release-assets/Cetus.dmg
+          npx --yes @tauri-apps/cli@2 signer sign \
+            -k "$TAURI_SIGNING_PRIVATE_KEY" \
+            -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" \
+            release-assets/Cetus.app.tar.gz
+          test -s release-assets/Cetus.app.tar.gz.sig
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cetus-release-macos
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 3
+
   publish:
     name: Publish updater release
-    needs: macos
-    if: github.event_name == 'push' || inputs.publish
+    needs: [macos, prebuilt]
+    if: >-
+      !cancelled() && (needs.macos.result == 'success' || needs.prebuilt.result == 'success')
+      && (github.event_name == 'push' || inputs.publish)
     runs-on: ubuntu-24.04
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
