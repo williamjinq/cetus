@@ -155,7 +155,7 @@ export function ChatPane({
   const compaction = useCompaction(convId);
   const [quoteRequest, setQuoteRequest] = useState<QuoteRequest | null>(null);
   const [queuedDrafts, setQueuedDrafts] = useState<
-    Record<string, { request: ComposerDraftRequest; beforeIds: string[] }>
+    Record<string, { request: ComposerDraftRequest | null; beforeIds: string[] }>
   >({});
   const queuedDraftKey = convId ?? "new";
   const queuedDraft = queuedDrafts[queuedDraftKey] ?? null;
@@ -173,6 +173,23 @@ export function ChatPane({
     quoteIdRef.current += 1;
     setQuoteRequest({ id: quoteIdRef.current, text });
   }, []);
+  // Requests are one-shot. The composer remounts on every chat switch, so one
+  // left here would be applied again: a dismissed quote would come back (in any
+  // chat), and a queued message being edited would lose its edits.
+  const clearQuoteRequest = useCallback((id: number) => {
+    setQuoteRequest((request) => (request?.id === id ? null : request));
+  }, []);
+  const clearDraftRequest = useCallback(
+    (id: number) => {
+      setQueuedDrafts((drafts) => {
+        const draft = drafts[queuedDraftKey];
+        if (draft?.request?.id !== id) return drafts;
+        // Keep the entry: beforeIds still places the edited message on submit.
+        return { ...drafts, [queuedDraftKey]: { ...draft, request: null } };
+      });
+    },
+    [queuedDraftKey],
+  );
   const editQueued = useCallback(
     (id: string) => {
       const index = (queued ?? []).findIndex((item) => item.id === id);
@@ -287,6 +304,7 @@ export function ChatPane({
             onBash={onBash}
             onAbort={onAbort}
             quoteRequest={quoteRequest}
+            onQuoteRequestApplied={clearQuoteRequest}
             pendingBackend={pendingBackend}
             onPendingBackendChange={onPendingBackendChange}
             pendingCliModel={pendingCliModel}
@@ -373,7 +391,9 @@ export function ChatPane({
               onBash={onBash}
               onAbort={onAbort}
               draftRequest={queuedDraft?.request}
+              onDraftRequestApplied={clearDraftRequest}
               quoteRequest={quoteRequest}
+              onQuoteRequestApplied={clearQuoteRequest}
               backendSwitch={backendSwitch}
               onRequestBackendSwitch={onRequestBackendSwitch}
             />

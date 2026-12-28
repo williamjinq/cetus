@@ -189,8 +189,13 @@ interface Props {
   draftKey?: string;
   /** Replace the current draft and focus the textarea when this token changes. */
   draftRequest?: ComposerDraftRequest | null;
+  /** The draft request was applied. The parent must drop it: this composer
+   *  remounts on a chat switch and would otherwise apply it again. */
+  onDraftRequestApplied?: (id: number) => void;
   /** Selected text from the current conversation to append as a Markdown quote. */
   quoteRequest?: QuoteRequest | null;
+  /** Same contract as onDraftRequestApplied, for the quote. */
+  onQuoteRequestApplied?: (id: number) => void;
   /** Backend choice held before a conversation exists (the hero composer):
    *  the parent applies it to the conversation minted on first send. Omit to
    *  hide the backend picker on conversation-less composers (dialogs). */
@@ -229,7 +234,9 @@ export function Composer({
   focusToken,
   draftKey,
   draftRequest,
+  onDraftRequestApplied,
   quoteRequest,
+  onQuoteRequestApplied,
   pendingBackend,
   onPendingBackendChange,
   pendingCliModel,
@@ -1178,6 +1185,7 @@ export function Composer({
   useEffect(() => {
     if (!quoteRequest || quoteRequest.id === lastQuoteIdRef.current) return;
     lastQuoteIdRef.current = quoteRequest.id;
+    onQuoteRequestApplied?.(quoteRequest.id);
     const cleaned = cleanQuoteText(quoteRequest.text);
     if (!cleaned) return;
     // A new selection replaces the pending one — one quote bar at a time.
@@ -1189,12 +1197,13 @@ export function Composer({
       const pos = node.value.length;
       node.setSelectionRange(pos, pos);
     });
-  }, [disabled, quoteRequest, updateQuote]);
+  }, [disabled, quoteRequest, onQuoteRequestApplied, updateQuote]);
 
   useEffect(() => {
     if (!draftRequest || draftRequest.id === lastDraftRequestIdRef.current)
       return;
     lastDraftRequestIdRef.current = draftRequest.id;
+    onDraftRequestApplied?.(draftRequest.id);
     // A queued message comes back with its mention block already appended;
     // peel it off and re-arm the pills from this session's ref cache.
     const { text: prose, labels } = extractMentionRefs(draftRequest.text);
@@ -1233,6 +1242,7 @@ export function Composer({
   }, [
     disabled,
     draftRequest,
+    onDraftRequestApplied,
     updateAttachments,
     updateText,
     updateMentionRefs,
