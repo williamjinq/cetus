@@ -4,7 +4,7 @@
 
 <p align="center">RSI is recursive self-improvement. Hand <strong>Cetus</strong> a goal. For weeks, your agent does the work, checks what worked, and rewrites the rules it works by. You approve what matters, from your Mac or your iPhone.</p>
 
-<p align="center">Free, open-source Mac app. Runs on Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, Kimi CLI, Antigravity, or the built-in runtime.</p>
+<p align="center">Free, open-source Mac app. Runs on Claude Code, Codex, DeepSeek Harness, OpenCode, Grok Build, Kimi CLI, and Antigravity.</p>
 
 <p align="center"><a href="https://cetus.run">Official website · cetus.run</a></p>
 
@@ -103,7 +103,6 @@ Cetus captures frames, dedupes them, and OCRs them on-device with Apple Vision, 
 ### And more
 
 - **Parallel solutions**: fan one prompt into N candidate runs, keep one, archive the rest
-- **30+ model providers** for the built-in runtime, including Anthropic, OpenAI, Google, Bedrock, Ollama, LM Studio, and OpenRouter
 
 Screen, mic, and app access are all opt-in, and what they capture is stored on your Mac.
 
@@ -112,7 +111,7 @@ Screen, mic, and app access are all opt-in, and what they capture is stored on y
 Cetus runs on **Apple Silicon** Macs with macOS 13 or later, and updates itself.
 
 1. [Download Cetus.dmg](https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg), open it, and move Cetus to Applications.
-2. Use the built-in runtime, or pick an installed and signed-in CLI, including `claude`, `codex`, `dsh` (DeepSeek Harness), or `agy` ([Antigravity setup](docs/antigravity.md)).
+2. Install and sign in to at least one agent CLI, such as `claude`, `codex`, `dsh` (DeepSeek Harness), or `agy` ([Antigravity setup](docs/antigravity.md)).
 3. Open **RSI** in the sidebar and give it a goal, or start a normal chat in any workspace.
 
 > **Early release:** Cetus is under active development. Please [open an issue](https://github.com/williamjinq/cetus/issues) if something breaks or a workflow is missing.

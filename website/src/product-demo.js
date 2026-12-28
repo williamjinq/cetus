@@ -87,8 +87,8 @@ picker.addEventListener('click', () => {
   positionPicker(); menu.hidden = !menu.hidden;
   picker.setAttribute('aria-expanded', String(!menu.hidden));
 });
-const models = { cetus: 'Built-in · Balanced', 'claude-code': 'Opus · Medium', codex: 'GPT-6-Astra · Medium', dsh: 'DeepSeek · High', opencode: 'Default model', grok: 'Grok · Default', kimi: 'Kimi · Default', antigravity: 'Gemini · Default' };
-const colors = { cetus: 'var(--app-brand)', 'claude-code': '#d97757', codex: '#10a37f', dsh: 'var(--app-ink)', opencode: '#7f7f7f', grok: '#71717a', kimi: '#1783ff', antigravity: '#4285f4' };
+const models = { 'claude-code': 'Opus · Medium', codex: 'GPT-6-Astra · Medium', dsh: 'DeepSeek · High', opencode: 'Default model', grok: 'Grok · Default', kimi: 'Kimi · Default', antigravity: 'Gemini · Default' };
+const colors = { 'claude-code': '#d97757', codex: '#10a37f', dsh: 'var(--app-ink)', opencode: '#7f7f7f', grok: '#71717a', kimi: '#1783ff', antigravity: '#4285f4' };
 menu.querySelectorAll('[data-demo-runtime]').forEach(button => button.addEventListener('click', () => {
   const key = button.dataset.demoRuntime;
   app.style.setProperty('--demo-runtime', colors[key]);

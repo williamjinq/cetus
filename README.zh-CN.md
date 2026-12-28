@@ -4,7 +4,7 @@
 
 <p align="center">RSI 是递归自我改进。给 <strong>Cetus</strong> 一个目标，你的 agent 会连续几周持续推进、看结果，再改写自己的工作规则。关键决定由你批准，Mac 和 iPhone 都行。</p>
 
-<p align="center">免费开源。支持 Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI、Antigravity 和内置 runtime。</p>
+<p align="center">免费开源。支持 Claude Code、Codex、DeepSeek Harness、OpenCode、Grok Build、Kimi CLI 和 Antigravity。</p>
 
 <p align="center"><a href="https://cetus.run">官方网站 · cetus.run</a></p>
 
@@ -103,7 +103,6 @@ Cetus 采集画面、去重，并用 Apple Vision 在本地做 OCR，agent 能�
 ### 还有更多
 
 - **并行方案**：一个 prompt 分出 N 个候选运行，留一个、归档其余
-- 内置 runtime 支持 **30+ 模型供应商**，包括 Anthropic、OpenAI、Google、Bedrock、Ollama、LM Studio 和 OpenRouter
 
 所有涉及屏幕、麦克风或其它 app 的能力都需要你手动开启，采集到的内容都存在你的 Mac 上。
 
@@ -112,7 +111,7 @@ Cetus 采集画面、去重，并用 Apple Vision 在本地做 OCR，agent 能�
 Cetus 支持 **Apple Silicon** Mac，需要 macOS 13 或更高版本，会自动更新。
 
 1. [下载 Cetus.dmg](https://github.com/williamjinq/cetus/releases/latest/download/Cetus.dmg)，打开后把 Cetus 拖进「应用程序」。
-2. 使用内置 runtime，或选择一个已安装并登录的 CLI，包括 `claude`、`codex`、`dsh`（DeepSeek Harness）或 `agy`（[Antigravity 配置](docs/antigravity.md)）。
+2. 安装并登录至少一个 agent CLI，例如 `claude`、`codex`、`dsh`（DeepSeek Harness）或 `agy`（[Antigravity 配置](docs/antigravity.md)）。
 3. 打开侧边栏的 **RSI**，给它一个目标；也可以在任意工作区里正常开始聊天。
 
 > **早期版本：** Cetus 仍在快速迭代中。遇到问题或缺少某个工作流，欢迎[提 issue](https://github.com/williamjinq/cetus/issues)。

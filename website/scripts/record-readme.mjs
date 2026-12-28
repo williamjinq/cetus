@@ -250,7 +250,7 @@ const scenes = {
   automation: ['automation.gif', async ({ run, hold, moveTo, click, type, hide, stream }) => {
     await run(() => {
       document.querySelector('[data-demo-view="home"]').click();
-      document.querySelector('[data-demo-runtime="cetus"]').click();
+      document.querySelector('[data-demo-runtime="claude-code"]').click();
       document.activeElement?.blur();
       document.querySelector('.demo-conversation[data-demo-chat="briefing"]').hidden = true;
       const card = document.querySelector('.demo-automation');
