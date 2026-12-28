@@ -213,6 +213,8 @@ async fn sweep(state: &AppState, handle: &AppHandle, settings: &AutoArchiveSetti
     // A folder's Cetus conversation is the long-lived home its threads report
     // into; archiving it would orphan them and mint a fresh one next visit.
     let coordinators = crate::coordinator::load(&state.store);
+    // Looked up once, and only if some chat is old enough to need it.
+    let mut busy = None;
 
     for c in active {
         // Already-old-enough rows only.
@@ -248,6 +250,14 @@ async fn sweep(state: &AppState, handle: &AppHandle, settings: &AutoArchiveSetti
         if state.cli_turn_active(&c.id) {
             continue;
         }
+        // Archiving stops background jobs. Nobody asked for that here, so a
+        // chat whose dev server is still up stays where it is.
+        if busy
+            .get_or_insert_with(|| state.background.busy())
+            .contains(&c.id)
+        {
+            continue;
+        }
 
         if let Err(e) = state.store.set_archived(&c.id, true, now) {
             tracing::warn!("auto-archive: failed to archive {}: {e}", c.id);
@@ -255,10 +265,7 @@ async fn sweep(state: &AppState, handle: &AppHandle, settings: &AutoArchiveSetti
         }
         // Free any idle runtime we may still hold for it, matching the manual
         // archive lifecycle rather than leaving third-party sessions warm.
-        state.abort_cli_turn(&c.id);
-        state.kill_claude_session(&c.id);
-        state.kill_codex_session(&c.id);
-        state.kill_acp_session(&c.id);
+        state.stop_conversation(&c.id).await;
         if let Err(e) = crate::cli_backend::sync_codex_archive_state(&c, true).await {
             tracing::warn!(
                 "auto-archive: failed to sync Codex archive state for {}: {e}",

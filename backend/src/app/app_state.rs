@@ -90,6 +90,27 @@ impl AppState {
         self.cli_commands.lock().unwrap().remove(conv_id);
     }
 
+    /// End everything a conversation has running: its turn, its agent, and
+    /// every background job the agent started, dev servers included. Returns
+    /// how many background jobs were stopped. For archiving and deleting; a
+    /// session that is only being recreated leaves its jobs alone.
+    pub async fn stop_conversation(&self, conv_id: &str) -> usize {
+        let leftovers = self.background.take(conv_id);
+        self.abort_cli_turn(conv_id);
+        self.kill_claude_session(conv_id);
+        self.kill_codex_session(conv_id);
+        self.kill_acp_session(conv_id);
+        leftovers.stop().await
+    }
+
+    /// Whether any agent process may be alive.
+    pub fn has_cli_sessions(&self) -> bool {
+        !self.claude_sessions.lock().unwrap().is_empty()
+            || !self.codex_sessions.lock().unwrap().is_empty()
+            || !self.acp_sessions.lock().unwrap().is_empty()
+            || self.any_turn_active()
+    }
+
     pub fn kill_all_cli_sessions(&self) {
         for (_, session) in self.claude_sessions.lock().unwrap().drain() {
             session.shutdown();

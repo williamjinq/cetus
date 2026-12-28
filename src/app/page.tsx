@@ -16,6 +16,7 @@ import {
 import { useInputIds } from "@/lib/session-activity";
 import { api, onUpdateAvailable, onUpdateReady } from "@/lib/api";
 import { restartToUpdate } from "@/lib/restart-to-update";
+import { confirmArchive, reportStoppedJobs } from "@/lib/archive-chat";
 import {
   isRemote,
   machineFolders,
@@ -506,11 +507,12 @@ export default function Home() {
   >([]);
 
   const archiveConversation = useCallback(
-    async (c: Conversation) => {
+    async (c: Conversation, confirmed = false) => {
       if (archivingIdsRef.current.has(c.id)) return;
+      const archiving = !c.archivedAt;
+      if (archiving && !confirmed && !confirmArchive([c.id])) return;
       archivingIdsRef.current.add(c.id);
 
-      const archiving = !c.archivedAt;
       const isActive = c.id === activeIdRef.current;
       const ids = orderedChatIdsRef.current;
       const stateIndex = conversationsRef.current.findIndex(
@@ -554,6 +556,7 @@ export default function Home() {
         const updated = await request;
         if (archiving) {
           chatStore.getState().drop(c.id);
+          reportStoppedJobs(updated.stoppedJobs ?? 0);
         } else {
           setConversations((cs) => mergeConversation(cs, updated));
         }
@@ -783,11 +786,13 @@ export default function Home() {
     const { filter, detailId: id } = threadNavRef.current;
     const c = id ? conversationsRef.current.find((x) => x.id === id) : null;
     if (!c) return false;
+    // Asked before moving on, so declining leaves the thread open.
+    if (!confirmArchive([c.id])) return true;
     const order = sessionOrder(filter);
     const i = order.findIndex((x) => x.id === c.id);
     // Land on a neighbour so a run of ⌘D files a backlog away in one go.
     setDetailId((order[i + 1] ?? order[i - 1])?.id ?? null);
-    archiveConversation(c).catch((err) => {
+    archiveConversation(c, true).catch((err) => {
       console.error("archiveConversation failed", err);
       toast.error("Couldn't archive that conversation.");
     });

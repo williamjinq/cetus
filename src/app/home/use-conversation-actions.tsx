@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import type { ConversationMode, SidebarView } from "@/components/sidebar/view-toggle";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { confirmArchive, reportStoppedJobs } from "@/lib/archive-chat";
 import {
   useChatStore,
   copyCachedMessages,
@@ -151,6 +152,7 @@ export function useConversationActions({
           !archivingIdsRef.current.has(c.id),
       );
       if (targets.length === 0) return;
+      if (!confirmArchive(targets.map((c) => c.id))) return;
       archivingWorkspacesRef.current.add(dir);
       const targetIds = new Set(targets.map((c) => c.id));
       for (const id of targetIds) archivingIdsRef.current.add(id);
@@ -175,6 +177,13 @@ export function useConversationActions({
         results.forEach((result, index) => {
           if (result.status === "fulfilled") store.drop(targets[index].id);
         });
+        reportStoppedJobs(
+          results.reduce(
+            (sum, r) =>
+              sum + (r.status === "fulfilled" ? (r.value.stoppedJobs ?? 0) : 0),
+            0,
+          ),
+        );
         const failed = results.find(
           (result): result is PromiseRejectedResult =>
             result.status === "rejected",

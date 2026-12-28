@@ -338,12 +338,21 @@ pub async fn claim_auto_resume(state: State<'_, AppState>, id: String) -> CmdRes
     state.store.claim_auto_resume(&id).map_err(err)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchivedConversation {
+    #[serde(flatten)]
+    pub conversation: Conversation,
+    /// Background jobs (dev servers, watchers…) that archiving stopped.
+    pub stopped_jobs: usize,
+}
+
 #[host::command]
 pub async fn archive_conversation(
     state: State<'_, AppState>,
     id: String,
     archive: bool,
-) -> CmdResult<Conversation> {
+) -> CmdResult<ArchivedConversation> {
     let conversation = state
         .store
         .get(&id)
@@ -353,25 +362,29 @@ pub async fn archive_conversation(
         .store
         .set_archived(&id, archive, now_ms())
         .map_err(err)?;
-    // Archived conversations don't keep an idle pi around — reclaim the
-    // process. Un-archiving just leaves it cold; next interaction lazy-spawns.
-    if archive {
-        state.abort_cli_turn(&id);
-        state.kill_claude_session(&id);
-        state.kill_codex_session(&id);
-        state.kill_acp_session(&id);
-    }
+    // Archived conversations keep nothing running: not the agent, nor what it
+    // left in the background. Un-archiving just leaves it cold; the next
+    // interaction lazy-spawns.
+    let stopped_jobs = if archive {
+        state.stop_conversation(&id).await
+    } else {
+        0
+    };
     // Codex persists app-server threads in its own session inventory. Mirror
     // Cetus's state after stopping the live session so Codex App/CLI sees the
     // same archive bucket. Keep this best-effort for older/missing Codex CLIs.
     if let Err(error) = crate::cli_backend::sync_codex_archive_state(&conversation, archive).await {
         tracing::warn!("failed to sync Codex archive state for {id}: {error}");
     }
-    state
+    let conversation = state
         .store
         .get(&id)
         .map_err(err)?
-        .ok_or_else(|| "conversation not found".into())
+        .ok_or_else(|| "conversation not found".to_string())?;
+    Ok(ArchivedConversation {
+        conversation,
+        stopped_jobs,
+    })
 }
 
 /// Set a conversation's human-in-the-loop review state. Called by the frontend
@@ -428,12 +441,7 @@ async fn purge(state: &AppState, convs: Vec<Conversation>) -> CmdResult<()> {
     if convs.is_empty() {
         return Ok(());
     }
-    for c in &convs {
-        state.abort_cli_turn(&c.id);
-        state.kill_claude_session(&c.id);
-        state.kill_codex_session(&c.id);
-        state.kill_acp_session(&c.id);
-    }
+    futures_util::future::join_all(convs.iter().map(|c| state.stop_conversation(&c.id))).await;
     let store = state.store.clone();
     let data_dir = state.app_data_dir.clone();
     host::async_runtime::spawn_blocking(move || {

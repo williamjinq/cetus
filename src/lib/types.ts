@@ -445,6 +445,10 @@ export interface Conversation {
   hostId?: string;
 }
 
+/** What archiving returns: the row, and how many background tasks (dev
+ *  servers, watchers…) it stopped. Absent from another Mac's reply. */
+export type ArchivedConversation = Conversation & { stoppedJobs?: number };
+
 // pi message types we actually render. AgentMessage in pi can carry many roles;
 // we keep this loose and rely on `role` + `content` shape.
 export type AssistantTextPhase = "commentary" | "final_answer";

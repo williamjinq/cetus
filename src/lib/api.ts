@@ -23,6 +23,7 @@ import type {
   OwnerWorkspace,
   BackendId,
   BashResult,
+  ArchivedConversation,
   Conversation,
   ConversationPlacement,
   ThreadManager,
@@ -203,10 +204,13 @@ export const api = {
     isRemote(id)
       ? invoke<void>("set_active_conversation", { id: null })
       : invoke<void>("set_active_conversation", { id }),
-  archiveConversation: (id: string, archive: boolean) =>
+  archiveConversation: (
+    id: string,
+    archive: boolean,
+  ): Promise<ArchivedConversation> =>
     isRemote(id)
       ? remoteApi.update(id, { archived: archive })
-      : invoke<Conversation>("archive_conversation", { id, archive }),
+      : invoke<ArchivedConversation>("archive_conversation", { id, archive }),
   /** Persist the sidebar's unread dot so it survives a restart and auto-archive
    *  can skip chats whose finished run hasn't been read. */
   setConversationUnread: (id: string, unread: boolean) =>

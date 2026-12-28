@@ -14,6 +14,7 @@ mod automation;
 mod automation_api;
 mod awake;
 mod ax;
+mod background;
 mod bash;
 pub use cetus_bridge::bridge;
 mod capture;
@@ -108,6 +109,8 @@ pub struct AppState {
     codex_sessions: std::sync::Mutex<HashMap<String, cetus_bridge::cli_agent::CodexSessionHandle>>,
     /// Conversation-scoped native ACP sessions (OpenCode / Grok Build / Kimi).
     acp_sessions: std::sync::Mutex<HashMap<String, cetus_bridge::cli_agent::AcpSessionHandle>>,
+    /// What each conversation's agent is running, so archiving can stop it.
+    background: background::Background,
     /// Last slash-command/skill catalog reported by each live CLI session.
     /// Unlike the matching UI event, this survives a renderer reload, so the
     /// composer can hydrate the menu without restarting the vendor process.
@@ -534,6 +537,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         quick: quick_runtime.clone(),
         cli_turns: std::sync::Mutex::new(HashMap::new()),
         claude_sessions: std::sync::Mutex::new(HashMap::new()),
+        background: background::Background::default(),
         codex_sessions: std::sync::Mutex::new(HashMap::new()),
         acp_sessions: std::sync::Mutex::new(HashMap::new()),
         cli_commands: std::sync::Mutex::new(HashMap::new()),
@@ -568,6 +572,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     // Auto-archive: opt-in background sweep that archives conversations
     // left untouched past the user's idle threshold. No-op while off.
     auto_archive::spawn_auto_archiver(app.handle().clone());
+    background::spawn_observer(app.handle().clone());
 
     // ⌘K content search index: backfills every conversation (archived
     // included) after a startup grace, then keeps stale rows current.
