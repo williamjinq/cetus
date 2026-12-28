@@ -1,20 +1,15 @@
-//! Coordinator registry: which conversation coordinates each folder's threads,
-//! and which threads it started.
+//! Thread managers ("coordinators"): which conversation manages each folder's
+//! threads, which threads it started, and which runtime does the managing.
 //!
-//! A coordinator is an ordinary pi conversation with the coordinator-tools
-//! extension switched on. The extension only registers its thread tools (and
-//! the coordinator brief) when the pi was spawned with `CETUS_COORDINATOR=1`,
-//! so the registry has to live where `pi_for` can read it before the spawn.
-//! Sessions themselves are owned by the frontend, which answers the tools'
-//! tunnel requests ([`crate::app_event::AppEvent::CoordinatorToolRequest`]).
+//! A manager is an ordinary conversation on the runtime the user picked in the
+//! Threads view, plus a brief (`coordinator_brief.md`) in its system prompt.
+//! It works threads through `cetus thread …` like any other session can.
+//! Sessions are owned by the frontend, which answers those calls
+//! ([`crate::app_event::AppEvent::CoordinatorToolRequest`]) with
+//! [`coordinator_cli_respond`].
 //!
-//! Stored as one JSON blob in `app_settings` — a handful of ids per folder,
-//! not worth a table.
-//!
-//! The same thread tools are open to every runtime through `cetus thread …`
-//! (control socket op `thread`): [`cli_request`] raises the same
-//! `CoordinatorToolRequest` the pi extension does, and the frontend answers
-//! it with [`coordinator_cli_respond`] instead of `extension_ui_respond`.
+//! Stored as JSON blobs in `app_settings`: a handful of ids per folder, not
+//! worth a table.
 
 use crate::store::Store;
 use crate::AppState;
@@ -113,15 +108,171 @@ pub fn place_fork(store: &Store, source_id: &str, fork_id: &str) -> Result<(), S
     save(store, &reg)
 }
 
-/// Whether `conv_id` is some folder's coordinator (its pi gets the thread tools).
+/// Whether `conv_id` is some folder's thread manager.
 pub fn is_coordinator(store: &Store, conv_id: &str) -> bool {
     load(store).coordinators.values().any(|id| id == conv_id)
 }
 
-/// The user's standing instructions for every coordinator (e.g. which runtime
-/// and model to give which kind of thread). A plain file so the
-/// coordinator-tools extension can re-read it on every turn: edits apply to
-/// running coordinators without a respawn.
+/// The agent every folder's threads are managed by.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadManager {
+    pub backend: String,
+    /// Empty = the runtime's own default.
+    #[serde(default)]
+    pub cli_model: String,
+    #[serde(default)]
+    pub cli_effort: String,
+}
+
+const MANAGER_KEY: &str = "thread_manager";
+
+/// The user's pick, or their default runtime until they make one. Routing is
+/// light work, so Claude Code manages on Sonnet unless told otherwise.
+pub fn load_manager(store: &Store) -> ThreadManager {
+    let picked = store
+        .get_setting(MANAGER_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str(&raw).ok());
+    picked.unwrap_or_else(|| {
+        let backend = crate::cli_backend::default_runtime(store);
+        let cli_model = match backend.as_str() {
+            "claude-code" => "sonnet".to_string(),
+            _ => String::new(),
+        };
+        ThreadManager {
+            backend,
+            cli_model,
+            cli_effort: String::new(),
+        }
+    })
+}
+
+#[host::command]
+pub async fn get_thread_manager(state: State<'_, AppState>) -> Result<ThreadManager, String> {
+    Ok(load_manager(&state.store))
+}
+
+/// Change who manages threads, in every folder. Idle managers move over now
+/// and keep their conversation; a busy one moves before its next message.
+#[host::command]
+pub async fn set_thread_manager(
+    state: State<'_, AppState>,
+    mut manager: ThreadManager,
+) -> Result<ThreadManager, String> {
+    manager.backend = crate::cli_backend::resolve_runtime(&state.store, &manager.backend)?;
+    let raw = serde_json::to_string(&manager).map_err(|e| e.to_string())?;
+    state
+        .store
+        .set_setting(MANAGER_KEY, &raw)
+        .map_err(|e| e.to_string())?;
+    for id in load(&state.store).coordinators.values() {
+        sync_manager(&state, id)?;
+    }
+    Ok(manager)
+}
+
+/// The hint each live manager session was started with, to notice edits.
+fn briefed() -> &'static Mutex<HashMap<String, String>> {
+    static BRIEFED: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    BRIEFED.get_or_init(Default::default)
+}
+
+/// Bring a manager conversation in line with the setting and the current
+/// brief. A no-op for other conversations and while a turn is running. Its
+/// session restarts on change; the next turn resumes with the history.
+pub fn sync_manager(state: &AppState, conv_id: &str) -> Result<(), String> {
+    if !is_coordinator(&state.store, conv_id) || state.cli_turn_active(conv_id) {
+        return Ok(());
+    }
+    let Some(conv) = state.store.get(conv_id).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    let want = load_manager(&state.store);
+    let moved = conv.backend != want.backend;
+    let retuned = conv.cli_model != want.cli_model || conv.cli_effort != want.cli_effort;
+    let rebriefed = briefed()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(conv_id)
+        .is_some_and(|sent| *sent != agent_hint(state, conv_id));
+    if !(moved || retuned || rebriefed) {
+        return Ok(());
+    }
+    let store = &state.store;
+    if moved {
+        store
+            .switch_backend(conv_id, &want.backend, conv.updated_at)
+            .map_err(|e| e.to_string())?;
+    }
+    if moved || retuned {
+        store
+            .set_cli_model(conv_id, &want.cli_model, &want.cli_effort, conv.updated_at)
+            .map_err(|e| e.to_string())?;
+    }
+    state.kill_claude_session(conv_id);
+    state.kill_codex_session(conv_id);
+    state.kill_acp_session(conv_id);
+    if let Ok(Some(conversation)) = store.get(conv_id) {
+        let _ = state.handle().emit(
+            "app-event",
+            crate::app_event::AppEvent::ConversationUpdated { conversation },
+        );
+    }
+    Ok(())
+}
+
+/// What a session is told about running inside Cetus: the CLI, plus the brief
+/// and the user's standing instructions when it manages threads.
+pub fn agent_hint(state: &AppState, conv_id: &str) -> String {
+    let remote = matches!(state.store.get(conv_id), Ok(Some(c))
+        if cetus_bridge::remote::parse_remote_workspace(&c.workspace_dir).is_some());
+    if !is_coordinator(&state.store, conv_id) {
+        // The CLI and its socket are on this Mac, not on the SSH host.
+        return if remote {
+            "You are running over SSH inside Cetus, a desktop agent app.".to_string()
+        } else {
+            crate::control::AGENT_HINT.to_string()
+        };
+    }
+    let mut hint = format!(
+        "{}\n\n{}",
+        crate::control::AGENT_HINT,
+        include_str!("coordinator_brief.md")
+    );
+    if remote {
+        hint.push_str(
+            "\nThis folder is on a remote host that only threads can reach. You run on the \
+             user's Mac, so hand every task that needs its files to a thread.\n",
+        );
+    }
+    let instructions =
+        std::fs::read_to_string(instructions_path(&state.app_data_dir)).unwrap_or_default();
+    if !instructions.trim().is_empty() {
+        hint.push_str(&format!(
+            "\n## The user's standing instructions\n\nThey override this brief. Apply them to \
+             every `cetus thread start`: if they say which runtime or model a kind of work should \
+             use, pass `--runtime` and `--model` accordingly.\n\n\
+             <standing-instructions>\n{}\n</standing-instructions>\n",
+            instructions.trim()
+        ));
+    }
+    hint
+}
+
+/// Remember what a manager session is being started with.
+pub fn note_briefed(state: &AppState, conv_id: &str, hint: &str) {
+    if is_coordinator(&state.store, conv_id) {
+        briefed()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(conv_id.to_string(), hint.to_string());
+    }
+}
+
+/// The user's standing instructions for the thread manager (e.g. which runtime
+/// and model to give which kind of thread).
 pub fn instructions_path(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("coordinator-instructions.md")
 }
@@ -196,6 +347,7 @@ pub async fn coordinator_register(
         }
     }
     save(&state.store, &reg)?;
+    sync_manager(&state, &conversation_id)?;
     Ok(reg)
 }
 
@@ -226,10 +378,6 @@ pub async fn coordinator_link_thread(
     Ok(reg)
 }
 
-/// Request ids of CLI thread calls start with this, so the frontend knows to
-/// answer through [`coordinator_cli_respond`].
-pub const CLI_REQUEST_PREFIX: &str = "cli-";
-
 /// Starting a thread can wait on a cold runtime spawn.
 const CLI_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -247,7 +395,7 @@ pub async fn cli_request(
     conv_id: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    let request_id = format!("{CLI_REQUEST_PREFIX}{}", uuid::Uuid::new_v4());
+    let request_id = uuid::Uuid::new_v4().to_string();
     let (tx, rx) = oneshot::channel();
     pending()
         .lock()
@@ -335,5 +483,31 @@ mod tests {
         reg.placement.insert("chat".into(), Placement::Threads);
         assert!(!reg.is_thread("t2"));
         assert!(reg.is_thread("s1"));
+    }
+
+    #[test]
+    fn the_manager_defaults_to_the_users_first_runtime_and_keeps_a_pick() {
+        let path = std::env::temp_dir().join(format!("cetus-mgr-{}.db", uuid::Uuid::new_v4()));
+        let store = Store::open(&path).unwrap();
+        let default = load_manager(&store);
+        assert_eq!(default.backend, crate::cli_backend::default_runtime(&store));
+
+        store
+            .set_setting(MANAGER_KEY, r#"{"backend":"opencode","cliModel":"x/y"}"#)
+            .unwrap();
+        assert_eq!(
+            load_manager(&store),
+            ThreadManager {
+                backend: "opencode".into(),
+                cli_model: "x/y".into(),
+                cli_effort: String::new(),
+            }
+        );
+        assert!(crate::cli_backend::resolve_runtime(&store, "pi").is_err());
+        assert_eq!(
+            crate::cli_backend::resolve_runtime(&store, "").unwrap(),
+            default.backend
+        );
+        let _ = std::fs::remove_file(path);
     }
 }

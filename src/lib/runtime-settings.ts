@@ -13,7 +13,6 @@ export const DEFAULT_CLI_AGENT_SETTINGS: CliAgentSettings = {
   bypassApprovals: true,
   isolateInWorktree: false,
   promptSuggestions: true,
-  piEnabled: true,
   claudeCodeEnabled: true,
   codexEnabled: true,
   opencodeEnabled: true,
@@ -21,9 +20,12 @@ export const DEFAULT_CLI_AGENT_SETTINGS: CliAgentSettings = {
   kimiEnabled: true,
   antigravityEnabled: true,
   dshEnabled: true,
-  runtimeOrder: ["pi", "claude-code", "codex", "opencode", "grok", "kimi", "antigravity", "dsh"],
+  runtimeOrder: ["claude-code", "codex", "opencode", "grok", "kimi", "antigravity", "dsh"],
   runtimePresets: [],
 };
+
+/** Shown until the user's own choice or default has loaded. */
+export const DEFAULT_BACKEND: BackendId = "claude-code";
 
 export const OPEN_RUNTIME_SETTINGS_EVENT = "cetus-open-runtime-settings";
 
@@ -32,8 +34,6 @@ export function isBackendEnabled(
   settings: CliAgentSettings,
 ): boolean {
   switch (backend) {
-    case "pi":
-      return settings.piEnabled;
     case "claude-code":
       return settings.claudeCodeEnabled;
     case "codex":
@@ -59,8 +59,6 @@ export function runtimeEnabledPatch(
   enabled: boolean,
 ): Partial<CliAgentSettings> {
   switch (backend) {
-    case "pi":
-      return { piEnabled: enabled };
     case "claude-code":
       return { claudeCodeEnabled: enabled };
     case "codex":
@@ -79,14 +77,13 @@ export function runtimeEnabledPatch(
 }
 
 /** The runtime a new chat lands on when its remembered pick is unavailable:
- *  the first enabled one in the user's order. Every runtime — the built-in
- *  Cetus included — can be switched off, but saves keep at least one on, so
- *  the "pi" tail is only a guard for a hand-edited settings blob. */
+ *  the first enabled one in the user's order. Saves keep at least one on, so
+ *  the tail is only a guard for a hand-edited settings blob. */
 export function firstEnabledBackend(settings: CliAgentSettings): BackendId {
   return (
     normalizeRuntimeOrder(settings.runtimeOrder).find((id) =>
       isBackendEnabled(id, settings),
-    ) ?? "pi"
+    ) ?? DEFAULT_BACKEND
   );
 }
 

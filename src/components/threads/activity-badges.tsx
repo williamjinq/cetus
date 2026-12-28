@@ -10,6 +10,7 @@ const ITEMS = [
     key: "threads.status.input",
   },
   { k: "working", dot: "bg-warning motion-safe:animate-pulse", key: "threads.status.working" },
+  { k: "review", dot: "bg-info", key: "threads.status.review" },
   { k: "done", dot: "bg-success", key: "threads.status.unread" },
 ] as const;
 

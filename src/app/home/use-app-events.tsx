@@ -4,7 +4,6 @@ import type { Dispatch, SetStateAction, RefObject } from "react";
 import { useEffect } from "react";
 import { type QueuedMessage } from "@/components/chat/composer";
 import type { SidebarView } from "@/components/sidebar/view-toggle";
-import { REVIEW_TOOL_NAME } from "@/lib/review";
 import { api, onAppEvent } from "@/lib/api";
 import { useChatStore } from "@/lib/chat-store";
 import { useCoordinatorStore } from "@/lib/coordinator";
@@ -19,11 +18,9 @@ import {
   type CliRateLimitInfo,
   type CliSlashCommand,
   type Conversation,
-  type ExtensionUIRequest,
   type PiEvent,
 } from "@/lib/types";
 import { mergeAutomation, mergeConversation } from "./home-utils";
-import { isPiDialog, piDialogRequest } from "@/lib/pi-dialog";
 
 export function useAppEvents({
   setPiReady,
@@ -102,7 +99,7 @@ export function useAppEvents({
 
       const notifyForPiEvent = (
         cid: string,
-        pe: PiEvent | ExtensionUIRequest,
+        pe: PiEvent,
       ) => {
         switch (pe.type) {
           case "agent_start":
@@ -150,9 +147,6 @@ export function useAppEvents({
       const u = await onAppEvent((evt: AppEvent) => {
         const store = chatStore.getState();
         switch (evt.type) {
-          case "pi_ready":
-            setPiReady(true);
-            break;
           case "pi_error": {
             if (evt.conversationId) {
               store.setError(evt.conversationId, evt.message);
@@ -166,45 +160,13 @@ export function useAppEvents({
             }
             break;
           }
-          case "pi_exited": {
-            if (evt.conversationId) {
-              const r = runStatusRef.current[evt.conversationId];
-              const liveInStore = store.streamingIds.has(evt.conversationId);
-              // macOS sleep/resume can leave us with a late sidecar-exit event
-              // for a conversation whose run had already settled. Do not poison
-              // that transcript with a Retry state unless the frontend still
-              // believes this conversation has a live run.
-              if (!r?.running && !liveInStore) break;
-              store.setError(
-                evt.conversationId,
-                `pi exited (code ${evt.code ?? "n/a"})`,
-              );
-              // The child is gone; any control request it was waiting on can
-              // never be answered, so drop the card — and it owned every live
-              // background task (monitors, async agents), so clear the strip.
-              store.clearControlRequest(evt.conversationId);
-              store.setBackgroundTasks(evt.conversationId, []);
-              // Close out any live run so a trailing agent_end can't double-fire.
-              if (r) r.running = false;
-              turnNotifier.drop(evt.conversationId);
-              const exitBody = `Agent process exited (code ${evt.code ?? "n/a"}).`;
-              dispatchNotification("task_finished", {
-                title: convTitle(evt.conversationId),
-                body: exitBody,
-                conversationId: evt.conversationId,
-              });
-              api.pushFinished(evt.conversationId, exitBody).catch(console.error);
-            }
-            break;
-          }
           case "pi_event": {
             const cid = evt.conversationId;
-            // extension_ui_request dialogs and cli_control_request → the
+            // cli_control_request → the
             // control queue (chat pane card, Threads cards); cli_background_tasks → the
             // task strip. None of these belong in the reducer.
             const eventType = evt.event.type as string;
             if (
-              evt.event.type !== "extension_ui_request" &&
               eventType !== "cli_control_request" &&
               eventType !== "cli_control_resolved" &&
               eventType !== "cli_background_tasks" &&
@@ -286,18 +248,6 @@ export function useAppEvents({
             // can't be dropped by a per-card listener's async registration. The
             // card reads it back; agent_end clears any that went unanswered
             // (the child is gone, so there's nothing left to answer).
-            if (cid && evt.event.type === "extension_ui_request") {
-              const e = evt.event as ExtensionUIRequest;
-              if (isPiDialog(e)) {
-                store.pushControlRequest(cid, piDialogRequest(e));
-                dispatchNotification("awaiting_input", {
-                  title: t("cliControl.notifyTitle"),
-                  body: typeof e.title === "string" ? e.title : "",
-                  suppressWhenFocused: true,
-                  conversationId: cid,
-                });
-              }
-            }
             if (cid && eventType === "cli_control_request") {
               const req = evt.event as unknown as CliControlRequest;
               store.pushControlRequest(cid, req);
@@ -324,21 +274,6 @@ export function useAppEvents({
             }
             if (cid && eventType === "agent_end") {
               store.clearControlRequest(cid);
-            }
-            // The agent called request_review → park this conversation in the
-            // board's "Needs review" column. pi tools can't write our DB, so the
-            // frontend persists the state on observing the tool's completion
-            // (mirrors how parallel-task status is driven from here).
-            if (
-              cid &&
-              evt.event.type === "tool_execution_end" &&
-              evt.event.toolName === REVIEW_TOOL_NAME &&
-              !evt.event.isError
-            ) {
-              api
-                .setReviewState(cid, "pending")
-                .then(applyReviewedRow)
-                .catch(() => {});
             }
             if (cid) notifyForPiEvent(cid, evt.event);
             break;

@@ -245,11 +245,6 @@ async fn sweep(state: &AppState, handle: &AppHandle, settings: &AutoArchiveSetti
         // "has a warm pi" as "running" meant idle chats never got archived
         // while the app stayed open. A chat past the idle threshold with no
         // streaming turn is genuinely idle, warm pi or not.
-        if let Some(pi) = state.pi_existing(&c.id).await {
-            if pi.is_alive() && pi.is_busy() {
-                continue;
-            }
-        }
         if state.cli_turn_active(&c.id) {
             continue;
         }
@@ -260,7 +255,6 @@ async fn sweep(state: &AppState, handle: &AppHandle, settings: &AutoArchiveSetti
         }
         // Free any idle runtime we may still hold for it, matching the manual
         // archive lifecycle rather than leaving third-party sessions warm.
-        state.kill_pi(&c.id).await;
         state.abort_cli_turn(&c.id);
         state.kill_claude_session(&c.id);
         state.kill_codex_session(&c.id);

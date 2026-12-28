@@ -3,33 +3,6 @@ export const fr = {
   "search.clear": "Effacer la recherche",
   "search.empty": "Aucun réglage trouvé",
 
-  "models.model.reasoningHint":
-    "Activez Raisonnement pour les modèles dotés d'un réglage d'effort, puis activez les niveaux pris en charge par votre endpoint. Chaque niveau envoie son propre nom par défaut ; saisissez un token pour le remplacer. « Format » définit la forme du champ d'effort attendue par votre fournisseur ; les niveaux désactivés sont ramenés au niveau activé le plus proche.",
-  "models.model.format": "Format",
-  "models.model.reasoning": "Raisonnement",
-  "nav.models": "Modèles",
-  "models.title": "Modèles",
-  "models.description":
-    "Ajoutez vos propres fournisseurs de modèles compatibles OpenAI : une URL de base, une clé API et des ids de modèles. Ils apparaissent ensuite dans le sélecteur de modèle du chat, aux côtés des modèles intégrés.",
-  "models.empty": "Aucun fournisseur personnalisé pour l'instant.",
-  "models.add": "Ajouter un fournisseur",
-  "models.noKey": "Pas de clé",
-  "models.footnote":
-    "Les tâches d'arrière-plan (titres automatiques, notes de réunion) utilisent DeepSeek si sa clé est configurée, sinon votre premier fournisseur personnalisé.",
-  "models.name.label": "Nom",
-  "models.name.placeholder": "OpenRouter, mon serveur vLLM…",
-  "models.baseUrl.label": "URL de base",
-  "models.baseUrl.hint": "Endpoint compatible OpenAI, sans /chat/completions.",
-  "models.key.label": "Clé API",
-  "models.key.placeholder": "sk-… (vide pour un endpoint local)",
-  "models.key.keepStored": "•••••••• (enregistrée — saisissez pour remplacer)",
-  "models.models.label": "Modèles",
-  "models.model.idPlaceholder": "id du modèle",
-  "models.model.namePlaceholder": "nom affiché (facultatif)",
-  "models.model.vision": "Vision",
-  "models.model.visionHint":
-    "Activez Vision pour les modèles qui acceptent les images : les pièces jointes sont envoyées directement au modèle au lieu d'être transcrites.",
-  "models.model.add": "Ajouter un modèle",
   "page.title": "Réglages",
 
   "group.general": "Général",
@@ -60,10 +33,6 @@ export const fr = {
   "nav.permissions": "Autorisations",
   "nav.archived": "Conversations archivées",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● enregistrée",
-  "apiKeys.unsaved": "● non enregistrée",
-  "apiKeys.replace": "Remplacer",
 
   "notifications.title": "Notifications",
   "notifications.description":

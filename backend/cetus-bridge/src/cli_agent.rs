@@ -35,14 +35,14 @@ pub use runner::run_cli_turn;
 #[cfg(test)]
 mod tests;
 
-use crate::pi_rpc::EventSink;
+use crate::bridge::EventSink;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 /// Which coding-agent CLI backs a conversation. `pi` stays the default and is
-/// handled by [`crate::pi_rpc::PiRpc`]; these are the CLI-subprocess backends.
+/// handled elsewhere; these are the CLI-subprocess backends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CliBackend {
     ClaudeCode,

@@ -36,7 +36,6 @@ const icons = {
   play: svg('<polygon points="6 3 20 12 6 21 6 3"/>'),
 };
 const BACKENDS = [
-  { id: "pi", label: "Cetus", cls: "" },
   { id: "codex", label: "Codex", cls: "codex" },
   { id: "claude-code", label: "Claude Code", cls: "claude-code" },
   { id: "opencode", label: "OpenCode", cls: "opencode" },
@@ -104,7 +103,7 @@ function locked(
     `<div class="locked"><span class="mark">C</span><h1>Cetus Remote</h1><p>${esc(detail)}</p></div>`;
 }
 function shell(title = "Remote") {
-  return `<div class="shell"><header class="topbar"><button class="icon back hidden" aria-label="返回">${icons.back}</button><img class="brand-mark" src="/remote-icon.svg" alt=""><h1>${esc(title)}</h1><span class="spacer"></span><span class="status live" aria-label="已连接"></span><button class="icon more hidden" aria-label="对话操作">${icons.more}</button></header><main class="body"></main></div>`;
+  return `<div class="shell"><header class="topbar"><button class="icon back hidden" aria-label="返回">${icons.back}</button><img class="brand-mark" src="/remote-icon.png" alt=""><h1>${esc(title)}</h1><span class="spacer"></span><span class="status live" aria-label="已连接"></span><button class="icon more hidden" aria-label="对话操作">${icons.more}</button></header><main class="body"></main></div>`;
 }
 async function loadList() {
   const [rows, wsData, autos] = await Promise.all([
@@ -258,10 +257,10 @@ function folderGroupHtml(g) {
 }
 function row(c) {
   const running = S.running.has(c.id);
-  const m = backendMeta(c.backend || "pi");
+  const m = backendMeta(c.backend);
   const badge = running
     ? '<span class="badge running"><span class="dot"></span>运行中</span>'
-    : `<span class="badge ${m.cls || "pi"}"><span class="dot"></span>${esc(m.label)}</span>`;
+    : `<span class="badge ${m.cls}"><span class="dot"></span>${esc(m.label)}</span>`;
   const autoTag = c.sourceAutomationId
     ? '<span class="badge auto"><span class="dot"></span>定时任务</span>'
     : "";
@@ -426,7 +425,7 @@ function renderChat() {
     renderMenu();
   };
   const body = $(".body");
-  const m = backendMeta(c.backend || "pi");
+  const m = backendMeta(c.backend);
   const thumbs = S.images
     .map(
       (img, i) =>
@@ -450,8 +449,8 @@ function renderChat() {
   $(".attach").onclick = () => $(".file").click();
   $(".file").onchange = pickImages;
   $(".runtime-chip").onclick = () =>
-    runtimeSheet("切换 Runtime", S.current.backend || "pi", (backend) => {
-      if (backend !== (S.current.backend || "pi")) changeRuntime(backend);
+    runtimeSheet("切换 Runtime", S.current.backend, (backend) => {
+      if (backend !== S.current.backend) changeRuntime(backend);
     });
   document
     .querySelectorAll(".attachments .rm")
@@ -493,8 +492,8 @@ function renderMenu() {
   menu.querySelector("[data-action=rename]").onclick = rename;
   menu.querySelector("[data-action=runtime]").onclick = () => {
     closeMenu();
-    runtimeSheet("切换 Runtime", c.backend || "pi", (b) => {
-      if (b !== (c.backend || "pi")) changeRuntime(b);
+    runtimeSheet("切换 Runtime", c.backend, (b) => {
+      if (b !== c.backend) changeRuntime(b);
     });
   };
   menu.querySelector("[data-action=archive]").onclick = archive;

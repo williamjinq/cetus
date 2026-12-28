@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 # Code-sign (and optionally notarize) a cetus macOS bundle.
 #
-# WHY THIS EXISTS, NOT a packager's built-in signer: the app bundles a
-# bun-compiled `pi` executable plus several native `.node` modules under
-# Contents/Resources/pi-install/, and the `pi` sidecar needs entitlements
-# that differ from the app's. Apple's notary service rejects any bundle containing an unsigned or
+# WHY THIS EXISTS, NOT a packager's built-in signer: the app bundles native
+# code in Contents/Resources (the Rust addon and the `cetus` CLI). Apple's
+# notary service rejects any bundle containing an unsigned or
 # non-hardened-runtime executable, so we sign every nested Mach-O ourselves,
-# then the nested bundles inside-out, giving the JIT'ing `pi` sidecar its own
-# looser entitlements. Then we seal the .app last.
+# then the nested bundles inside-out, and seal the .app last.
 #
 # Usage:
 #   APPLE_SIGNING_IDENTITY="..." scripts/macos-sign.sh <Cetus.app | Cetus.dmg> [--harden] [--notarize]
@@ -28,7 +26,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_ENTITLEMENTS="$SCRIPT_DIR/../backend/entitlements.plist"
-PI_ENTITLEMENTS="$SCRIPT_DIR/../backend/entitlements-pi.plist"
 
 TARGET="${1:-}"
 HARDEN=0
@@ -118,7 +115,7 @@ case "$TARGET" in
     # ~10k files), and signed in parallel: what's left are plain files, so order
     # doesn't matter — only the seals below come after their contents. Each
     # --timestamp signature waits on Apple's timestamp server.
-    export APPLE_SIGNING_IDENTITY HARDEN PI_ENTITLEMENTS APP
+    export APPLE_SIGNING_IDENTITY HARDEN APP
     find "$APP" -type f ! -path "$MAIN_BIN_DIR/*" -print0 |
       perl -0ne 'chomp;
         next if m{/Contents/Frameworks/(?:.*/)?([^/]+)\.framework/(?:Versions/[^/]+/)?\1$}
@@ -131,12 +128,7 @@ case "$TARGET" in
         f="$1"
         args=(--force --sign "$APPLE_SIGNING_IDENTITY")
         [ "$HARDEN" = 1 ] && args+=(--options runtime --timestamp)
-        case "$f" in
-          */pi-install/pi)
-            echo "  sign (pi sidecar): ${f#$APP/}"
-            [ "$HARDEN" = 1 ] && args+=(--entitlements "$PI_ENTITLEMENTS") ;;
-          *) echo "  sign: ${f#$APP/}" ;;
-        esac
+        echo "  sign: ${f#$APP/}"
         codesign "${args[@]}" "$f"' _
     # Then the nested bundles Electron ships (frameworks, helper apps), deepest
     # first, so each one's seal covers the binaries signed above. Helper apps

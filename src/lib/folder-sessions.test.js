@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { useCoordinatorStore } from "./coordinator.ts";
-import { folderSessions, groupSessions, stepThreadId, threadWalkOrder } from "./folder-sessions.ts";
+import { activityOf, folderSessions, groupSessions, stepThreadId, threadWalkOrder } from "./folder-sessions.ts";
 
 const conv = (id, dir, updatedAt, extra = {}) => ({ id, workspaceDir: dir, updatedAt, archivedAt: null, ...extra });
 
@@ -35,6 +35,20 @@ describe("folder sessions", () => {
       "recent:r1",
       "recent:r2",
     ]);
+  });
+
+  test("a thread parked for review waits on the user until it runs again", () => {
+    const parked = conv("parked", "/w", 1, { reviewState: "pending" });
+    const list = [conv("r1", "/w", 9), parked];
+    const none = new Set();
+    const groups = (streaming) =>
+      groupSessions(list, none, streaming).map((s) => `${s.group}:${s.conv.id}`);
+    expect(groups(none)).toEqual(["input:parked", "recent:r1"]);
+    expect(groups(new Set(["parked"]))).toEqual(["working:parked", "recent:r1"]);
+    // Opening it (no longer unread) doesn't settle it.
+    expect(activityOf(parked, none, none, none)).toBe("review");
+    expect(activityOf(parked, none, new Set(["parked"]), none)).toBe("review");
+    expect(activityOf(parked, new Set(["parked"]), none, none)).toBe("working");
   });
 
   test("the docked thread walks the cards oldest-first and wraps", () => {

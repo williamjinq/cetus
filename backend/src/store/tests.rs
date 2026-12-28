@@ -12,7 +12,6 @@ fn search_conv(id: &str, title: &str, archived: bool) -> Conversation {
         title: title.into(),
         session_file: String::new(),
         workspace_dir: "/tmp".into(),
-        model: Default::default(),
         created_at: 1,
         updated_at: 1,
         archived_at: if archived { Some(5) } else { None },
@@ -23,6 +22,7 @@ fn search_conv(id: &str, title: &str, archived: bool) -> Conversation {
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".into(),
+        review_note: None,
         backend: "claude-code".into(),
         cli_model: String::new(),
         cli_effort: String::new(),
@@ -204,7 +204,6 @@ fn run_state_sweep_and_dismiss() {
         title: String::new(),
         session_file: String::new(),
         workspace_dir: "/tmp".into(),
-        model: Default::default(),
         created_at: 1,
         updated_at: 1,
         archived_at: None,
@@ -215,6 +214,7 @@ fn run_state_sweep_and_dismiss() {
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".into(),
+        review_note: None,
         backend: "claude-code".into(),
         cli_model: String::new(),
         cli_effort: String::new(),
@@ -247,7 +247,6 @@ fn auto_resume_claim_is_one_shot_per_interruption() {
         title: String::new(),
         session_file: String::new(),
         workspace_dir: "/tmp".into(),
-        model: Default::default(),
         created_at: 1,
         updated_at: 1,
         archived_at: None,
@@ -258,6 +257,7 @@ fn auto_resume_claim_is_one_shot_per_interruption() {
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".into(),
+        review_note: None,
         backend: "claude-code".into(),
         cli_model: String::new(),
         cli_effort: String::new(),
@@ -307,7 +307,6 @@ fn switch_backend_stashes_and_restores_resume_tokens() {
         title: String::new(),
         session_file: String::new(),
         workspace_dir: "/tmp".into(),
-        model: Default::default(),
         created_at: 1,
         updated_at: 1,
         archived_at: None,
@@ -318,6 +317,7 @@ fn switch_backend_stashes_and_restores_resume_tokens() {
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".into(),
+        review_note: None,
         backend: "codex".into(),
         cli_model: String::new(),
         cli_effort: String::new(),
@@ -379,7 +379,6 @@ fn unread_marker_persists_and_clears_on_archive() {
         title: String::new(),
         session_file: String::new(),
         workspace_dir: "/tmp".into(),
-        model: Default::default(),
         created_at: 1,
         updated_at: 1,
         archived_at: None,
@@ -390,7 +389,8 @@ fn unread_marker_persists_and_clears_on_archive() {
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".into(),
-        backend: "pi".into(),
+        review_note: None,
+        backend: "claude-code".into(),
         cli_model: String::new(),
         cli_effort: String::new(),
         run_state: "idle".to_string(),
@@ -487,8 +487,7 @@ fn sample_owner(id: &str, home: &str) -> crate::owner::Owner {
         status: "onboarding".into(),
         autonomy: "ask".into(),
         max_runs_per_day: 6,
-        model: Default::default(),
-        backend: "pi".into(),
+        backend: "claude-code".into(),
         cli_model: String::new(),
         cli_effort: String::new(),
         created_at: 1,
@@ -639,7 +638,6 @@ fn owners_round_trip_runs_inbox_and_scoping() {
         name: "Daily work".into(),
         prompt: "note".into(),
         workspace_dir: "/tmp/owner-a".into(),
-        model: Default::default(),
         schedule: crate::automation::AutomationSchedule::Daily {
             time: "09:00".into(),
             weekdays: vec![],
@@ -653,7 +651,7 @@ fn owners_round_trip_runs_inbox_and_scoping() {
         last_status: None,
         last_error: None,
         run_count: 0,
-        backend: "pi".into(),
+        backend: "claude-code".into(),
         cli_model: String::new(),
         cli_effort: String::new(),
         owner_id: Some("own_a".into()),
@@ -691,4 +689,55 @@ fn owners_round_trip_runs_inbox_and_scoping() {
     assert!(store.list_owner_workspaces("own_a").unwrap().is_empty());
     assert!(store.list_owner_runs("own_a", 10).unwrap().is_empty());
     std::fs::remove_file(path).ok();
+}
+
+#[test]
+fn retiring_the_builtin_agent_moves_its_chats_with_their_history() {
+    let (store, path) = temp_store();
+    let sessions = std::env::temp_dir().join(format!("cetus-sessions-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("a.jsonl"),
+        concat!(
+            r#"{"type":"session","id":"s"}"#,
+            "\n",
+            r#"{"type":"message","message":{"role":"user","content":"hi","timestamp":7}}"#,
+            "\n",
+            r#"{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"hello"}]}}"#,
+            "\nnot json\n",
+        ),
+    )
+    .unwrap();
+    for (id, file) in [("a", "a.jsonl"), ("lost", "gone.jsonl"), ("empty", "")] {
+        let mut conv = search_conv(id, id, false);
+        conv.backend = "pi".into();
+        store.insert(&conv).unwrap();
+        store
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE conversations SET session_file = ?2 WHERE id = ?1",
+                params![id, file],
+            )
+            .unwrap();
+    }
+    store.insert(&search_conv("other", "other", false)).unwrap();
+
+    // Runs at every launch, so a second pass must change nothing.
+    for runtime in ["codex", "opencode"] {
+        store.retire_builtin_agent(&sessions, runtime).unwrap();
+    }
+
+    for id in ["a", "lost", "empty"] {
+        assert_eq!(store.get(id).unwrap().unwrap().backend, "codex", "{id}");
+    }
+    assert_eq!(store.get("other").unwrap().unwrap().backend, "claude-code");
+    let messages = store.list_cli_messages("a").unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["content"], "hi");
+    assert_eq!(messages[1]["role"], "assistant");
+    assert!(sessions.join("a.jsonl").exists());
+    let _ = std::fs::remove_dir_all(sessions);
+    let _ = std::fs::remove_file(path);
 }

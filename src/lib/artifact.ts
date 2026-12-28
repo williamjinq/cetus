@@ -1,8 +1,7 @@
 import { convertFileSrc } from "@/lib/host/core";
 
 /**
- * Payload the cetus send_artifact pi extension returns in tool result `details`.
- * Mirror of the structure built in pi-install/cetus-extensions/send-artifact.ts.
+ * Payload of a delivered file (`cetus artifact`), in a tool result's `details`.
  */
 export interface ArtifactDetails {
   kind: "artifact";

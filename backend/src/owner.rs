@@ -15,7 +15,6 @@
 //! operating manual, and the per-run prompt. CRUD and side effects live in
 //! `owner_api`; firing lives in `scheduler`.
 
-use crate::model::ModelChoice;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -56,7 +55,6 @@ pub struct Owner {
     /// "draft" | "ask" | "auto"
     pub autonomy: String,
     pub max_runs_per_day: i64,
-    pub model: ModelChoice,
     pub backend: String,
     pub cli_model: String,
     pub cli_effort: String,
@@ -174,9 +172,8 @@ pub struct OwnerInput {
     pub autonomy: String,
     #[serde(default = "default_max_runs")]
     pub max_runs_per_day: i64,
+    /// Runtime id; empty = the user's default runtime.
     #[serde(default)]
-    pub model: ModelChoice,
-    #[serde(default = "crate::store::default_backend")]
     pub backend: String,
     #[serde(default)]
     pub cli_model: String,
@@ -196,7 +193,6 @@ pub struct OwnerPatch {
     pub goal: Option<String>,
     pub autonomy: Option<String>,
     pub max_runs_per_day: Option<i64>,
-    pub model: Option<ModelChoice>,
     pub backend: Option<String>,
     pub cli_model: Option<String>,
     pub cli_effort: Option<String>,
@@ -549,8 +545,7 @@ mod tests {
             status: "active".into(),
             autonomy: "ask".into(),
             max_runs_per_day: 6,
-            model: Default::default(),
-            backend: "pi".into(),
+            backend: "claude-code".into(),
             cli_model: String::new(),
             cli_effort: String::new(),
             created_at: 0,

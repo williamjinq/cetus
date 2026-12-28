@@ -22,8 +22,7 @@ electron/native
 # cetus additions
 *.log
 
-# pi install tree (~260 MB, platform-specific). Rebuild via
-# scripts/build-pi-sidecar.sh on each developer machine.
+# Leftover runtime tree of the retired built-in agent.
 backend/pi-install/
 # Legacy location from the old Tauri sidecar approach.
 backend/binaries/

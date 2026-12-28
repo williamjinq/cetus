@@ -80,7 +80,7 @@ agent 再会自我改进，关键时候还是要等你拍板。项目需要决�
 
 ### Threads：一眼看到你所有的会话
 
-按工作区组织的信息流：发一条消息就开一个独立会话，`@` 哪个 runtime 就调哪个。任意 thread 都能直接展开在侧边，跟着角标就能跳到下一个等你的会话。
+每个文件夹由一个 agent 接收你的消息：简单问题它直接回答，大一点的活就另开一个 thread，用你装好的任意 runtime 去做。由哪个 agent、哪个模型来管，你说了算。任意 thread 都能直接展开在侧边，跟着角标就能跳到下一个等你的 thread。
 
 ![Cetus Threads 视图](docs/screenshot-threads.png)
 

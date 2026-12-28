@@ -371,16 +371,11 @@ pub struct QuickSubmit {
     pub session_mode: String,
     /// Repo the launched task should run in; None → main window's default.
     pub workspace_dir: Option<String>,
-    /// Model + reasoning preset chosen in the launcher's model picker.
-    pub model: String,
-    pub reasoning: String,
     /// Ambient context (frontmost app / browser URL / selection) the user kept
     /// on the panel. None when no screenshot rode along or all chips were removed.
     #[serde(default)]
     pub context: Option<crate::ocr::AmbientContext>,
-    /// Coding-agent runtime chosen in the launcher ("pi" | "claude-code" |
-    /// "codex"). Missing (older panel builds) → "pi".
-    #[serde(default = "crate::store::default_backend")]
+    /// Coding-agent runtime chosen in the launcher.
     pub backend: String,
     /// CLI backends' model override; empty → the CLI's own default.
     #[serde(default)]
@@ -412,8 +407,6 @@ pub async fn quick_submit(app: AppHandle, payload: QuickSubmit) -> Result<(), St
             "attachments": payload.attachments,
             "sessionMode": payload.session_mode,
             "workspaceDir": payload.workspace_dir,
-            "model": payload.model,
-            "reasoning": payload.reasoning,
             "context": payload.context,
             "backend": payload.backend,
             "cliModel": payload.cli_model,

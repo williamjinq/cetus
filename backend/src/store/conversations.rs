@@ -1,21 +1,18 @@
 use super::{
-    params, row_to_conversation, Conversation, ModelChoice, OptionalExtension, Result, Store,
-    CONVERSATION_COLS,
+    params, row_to_conversation, Conversation, OptionalExtension, Result, Store, CONVERSATION_COLS,
 };
 
 impl Store {
     pub fn insert(&self, c: &Conversation) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO conversations (id, title, session_file, workspace_dir, ds_model, reasoning, created_at, updated_at, archived_at, unread_at, source_automation_id, parallel_group_id, solution_index, review_state, backend, cli_model, cli_effort, run_state, pinned_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+            "INSERT INTO conversations (id, title, session_file, workspace_dir, created_at, updated_at, archived_at, unread_at, source_automation_id, parallel_group_id, solution_index, review_state, backend, cli_model, cli_effort, run_state, pinned_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 c.id,
                 c.title,
                 c.session_file,
                 c.workspace_dir,
-                c.model.model.to_persist(),
-                c.model.reasoning.as_str(),
                 c.created_at,
                 c.updated_at,
                 c.archived_at,
@@ -202,9 +199,7 @@ impl Store {
         Ok(())
     }
 
-    /// Record the pi session file once it's been created. `new_conversation`
-    /// inserts the row with an empty session_file (no eager pi spawn); `pi_for`
-    /// mints the session lazily on first use and persists it here.
+    /// Record the runtime's resume token once its first turn has one.
     pub fn set_session_file(&self, id: &str, session_file: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
@@ -214,22 +209,20 @@ impl Store {
         Ok(())
     }
 
-    pub fn set_model(&self, id: &str, choice: &ModelChoice, ts: i64) -> Result<()> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "UPDATE conversations SET ds_model = ?1, reasoning = ?2, updated_at = ?3 WHERE id = ?4",
-            params![choice.model.to_persist(), choice.reasoning.as_str(), ts, id],
-        )?;
-        Ok(())
-    }
-
     /// Set the human-in-the-loop review state ("none" | "pending" | "approved"
     /// | "changes_requested"). Bumps updated_at so the board re-sorts the card.
-    pub fn set_review_state(&self, id: &str, state: &str, ts: i64) -> Result<()> {
+    /// `note` says what to look at; it goes away with the next state.
+    pub fn set_review_state(
+        &self,
+        id: &str,
+        state: &str,
+        note: Option<&str>,
+        ts: i64,
+    ) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "UPDATE conversations SET review_state = ?1, updated_at = ?2 WHERE id = ?3",
-            params![state, ts, id],
+            "UPDATE conversations SET review_state = ?1, review_note = ?2, updated_at = ?3 WHERE id = ?4",
+            params![state, note, ts, id],
         )?;
         Ok(())
     }

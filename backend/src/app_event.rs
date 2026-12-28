@@ -4,15 +4,6 @@ use serde_json::Value;
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AppEvent {
-    PiReady {
-        #[serde(rename = "conversationId", skip_serializing_if = "Option::is_none")]
-        conversation_id: Option<String>,
-    },
-    PiExited {
-        #[serde(rename = "conversationId", skip_serializing_if = "Option::is_none")]
-        conversation_id: Option<String>,
-        code: Option<i32>,
-    },
     PiError {
         #[serde(rename = "conversationId", skip_serializing_if = "Option::is_none")]
         conversation_id: Option<String>,
@@ -84,18 +75,9 @@ pub enum AppEvent {
     /// Desktop sidebar workspaces changed. Remote surfaces refresh their
     /// folder list when they see this.
     WorkspacesUpdated,
-    /// Internal: the automation-tools extension is asking the host to create,
-    /// list, or update a scheduled automation on the agent's behalf.
-    AutomationToolRequest {
-        #[serde(rename = "conversationId")]
-        conversation_id: String,
-        #[serde(rename = "requestId")]
-        request_id: String,
-        params: Value,
-    },
-    /// The coordinator-tools extension is asking the frontend (which owns
-    /// sessions) to start, message, list, read, or stop one of its threads.
-    /// Answered with `extension_ui_respond`.
+    /// `cetus thread …` is asking the frontend (which owns sessions) to start,
+    /// message, list, read, or stop a thread. Answered with
+    /// `coordinator_cli_respond`.
     CoordinatorToolRequest {
         #[serde(rename = "conversationId")]
         conversation_id: String,
@@ -107,17 +89,9 @@ pub enum AppEvent {
 
 impl From<crate::bridge::RuntimeEvent> for AppEvent {
     fn from(event: crate::bridge::RuntimeEvent) -> Self {
-        use crate::bridge::{HostTunnelKind, RuntimeEvent};
+        use crate::bridge::RuntimeEvent;
 
         match event {
-            RuntimeEvent::Ready { conversation_id } => Self::PiReady { conversation_id },
-            RuntimeEvent::Exited {
-                conversation_id,
-                code,
-            } => Self::PiExited {
-                conversation_id,
-                code,
-            },
             RuntimeEvent::Error {
                 conversation_id,
                 message,
@@ -132,23 +106,6 @@ impl From<crate::bridge::RuntimeEvent> for AppEvent {
                 conversation_id,
                 event,
             },
-            RuntimeEvent::HostTunnelRequest {
-                conversation_id,
-                request_id,
-                kind,
-                params,
-            } => match kind {
-                HostTunnelKind::Automation => Self::AutomationToolRequest {
-                    conversation_id,
-                    request_id,
-                    params,
-                },
-                HostTunnelKind::Coordinator => Self::CoordinatorToolRequest {
-                    conversation_id,
-                    request_id,
-                    params,
-                },
-            },
         }
     }
 }
@@ -156,7 +113,7 @@ impl From<crate::bridge::RuntimeEvent> for AppEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bridge::{HostTunnelKind, RuntimeEvent};
+    use crate::bridge::RuntimeEvent;
     use serde_json::json;
 
     #[test]
@@ -173,29 +130,6 @@ mod tests {
             } => {
                 assert_eq!(conversation_id.as_deref(), Some("conv-1"));
                 assert_eq!(event["type"], "message_delta");
-            }
-            other => panic!("unexpected event: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn maps_runtime_tunnel_event_to_product_request() {
-        let event = AppEvent::from(RuntimeEvent::HostTunnelRequest {
-            conversation_id: "conv-1".to_string(),
-            request_id: "req-1".to_string(),
-            kind: HostTunnelKind::Automation,
-            params: json!({ "op": "list" }),
-        });
-
-        match event {
-            AppEvent::AutomationToolRequest {
-                conversation_id,
-                request_id,
-                params,
-            } => {
-                assert_eq!(conversation_id, "conv-1");
-                assert_eq!(request_id, "req-1");
-                assert_eq!(params["op"], "list");
             }
             other => panic!("unexpected event: {other:?}"),
         }

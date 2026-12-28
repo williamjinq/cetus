@@ -250,7 +250,7 @@ function AutomationCard({
         <Badge className="max-w-full min-w-0 text-foreground/80">
           <span className="truncate">{describeSchedule(a.schedule)}</span>
         </Badge>
-        {a.backend && a.backend !== "pi" && (
+        {a.backend && (
           <Badge className="max-w-full min-w-0 text-foreground/80">
             {backend && <backend.icon className="size-3 rounded-[2px]" />}
             <span className="truncate">{backend?.label ?? a.backend}</span>

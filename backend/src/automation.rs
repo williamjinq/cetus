@@ -11,7 +11,6 @@
 //! self-contained parser (standard 5-field, local wall-clock) so we don't pull
 //! in a cron crate — `chrono` (already in the tree) covers timezone handling.
 
-use crate::model::ModelChoice;
 use chrono::{Datelike, Duration, Local, LocalResult, TimeZone};
 use serde::{Deserialize, Serialize};
 
@@ -25,7 +24,6 @@ pub struct Automation {
     pub prompt: String,
     /// Absolute path used as pi's cwd when this automation fires.
     pub workspace_dir: String,
-    pub model: ModelChoice,
     pub schedule: AutomationSchedule,
     pub enabled: bool,
     pub created_at: i64,
@@ -40,9 +38,7 @@ pub struct Automation {
     pub last_status: Option<String>,
     pub last_error: Option<String>,
     pub run_count: i64,
-    /// Which agent runtime fired conversations run on: "pi" (default) |
-    /// "claude-code" | "codex". Additive; pre-existing rows default to "pi".
-    #[serde(default = "crate::store::default_backend")]
+    /// Which agent runtime fired conversations run on (a `CliBackend` id).
     pub backend: String,
     /// Model override for CLI backends (`claude --model` / `codex -m`);
     /// empty → the CLI's configured default. Unused for pi.
@@ -174,15 +170,11 @@ pub struct AutomationInput {
     pub name: String,
     pub prompt: String,
     pub workspace_dir: Option<String>,
-    /// Missing (e.g. a control-socket caller) → the app's standard default.
-    #[serde(default)]
-    pub model: ModelChoice,
     pub schedule: AutomationSchedule,
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// "pi" | "claude-code" | "codex"; missing (older clients / the agent's
-    /// automation tool) → "pi".
-    #[serde(default = "crate::store::default_backend")]
+    /// Runtime id; empty = the user's default runtime.
+    #[serde(default)]
     pub backend: String,
     #[serde(default)]
     pub cli_model: String,

@@ -57,12 +57,12 @@ import {
   stepPromptHistory,
   type PromptHistoryNavState,
 } from "@/lib/prompt-history";
+import { DEFAULT_BACKEND } from "@/lib/runtime-settings";
 import type {
   Automation,
   BackendId,
   CliSlashCommand,
   Conversation,
-  ModelChoice,
   WorkspaceFileEntry,
 } from "@/lib/types";
 import { toast } from "sonner";
@@ -145,9 +145,7 @@ export interface FileAttachment {
 interface Props {
   disabled?: boolean;
   streaming?: boolean;
-  modelChoice: ModelChoice;
-  onModelChange: (next: ModelChoice) => void;
-  /** Active conversation id — drives the backend picker (pi/claude-code/codex).
+  /** Active conversation id — drives the backend picker .
    *  Null on the hero composer before a conversation exists (picker hides). */
   conversationId?: string | null;
   workspaceDir: string | null;
@@ -216,8 +214,6 @@ const FIELD_SIZING =
 export function Composer({
   disabled,
   streaming,
-  modelChoice,
-  onModelChange,
   conversationId,
   workspaceDir,
   defaultWorkspace,
@@ -390,10 +386,8 @@ export function Composer({
   );
   const [isDragging, setIsDragging] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
-  // Mirrors the BackendPicker's value so pi-only affordances (the DeepSeek
-  // model picker) hide when a CLI backend serves this conversation — the CLIs
-  // run their own default models, so the picker would be a no-op there.
-  const [backend, setBackend] = useState<BackendId>("pi");
+  // Mirrors the BackendPicker's value.
+  const [backend, setBackend] = useState<BackendId>(DEFAULT_BACKEND);
   const {
     entries: runtimeEntries,
     enabledBackendIds,
@@ -401,7 +395,7 @@ export function Composer({
   } = useRuntimeCatalog();
   // Existing-conversation runtime is loaded asynchronously. Until it arrives,
   // omit runtime intent from a very fast send so the persisted backend remains
-  // authoritative instead of accidentally treating the initial `pi` state as
+  // authoritative instead of accidentally treating the initial state as
   // a requested switch.
   const [runtimeReady, setRuntimeReady] = useState(!conversationId);
   const [cliTuning, setCliTuning] = useState({ model: "", effort: "" });
@@ -463,7 +457,7 @@ export function Composer({
     backend: BackendId;
     commands: CliSlashCommand[];
   }>({
-    backend: "pi",
+    backend: DEFAULT_BACKEND,
     commands: [],
   });
   const catalogProbeRef = useRef<{
@@ -730,10 +724,7 @@ export function Composer({
         ...slashCommands.filter(match),
       ]);
     }
-    if (backend !== "pi") {
-      return byKind([...native.filter(match), ...slashCommands.filter(match)]);
-    }
-    return byKind([...slashCommands.filter(match)]);
+    return byKind([...native.filter(match), ...slashCommands.filter(match)]);
   }, [slashCommands, slashQuery, backend, nativeCommands, probed]);
 
   const slashVisible = slashOpen && slashItems.length > 0;
@@ -900,7 +891,7 @@ export function Composer({
           title: c.title,
           subtitle: c.workspaceDir.split("/").pop() || c.workspaceDir,
           archived: !!c.archivedAt,
-          meta: `runtime ${c.backend || "pi"}, last updated ${new Date(c.updatedAt).toISOString()}`,
+          meta: `runtime ${c.backend}, last updated ${new Date(c.updatedAt).toISOString()}`,
         }));
       out.push(...cap(rows, 4));
     }
@@ -1637,8 +1628,6 @@ export function Composer({
     setBackend,
     setRuntimeReady,
     onPendingBackendChange,
-    modelChoice,
-    onModelChange,
     ambientAvailable,
     toggleAmbient,
     ambientOn,
@@ -1649,7 +1638,6 @@ export function Composer({
 
 /** The `@` slug each runtime answers to in the mention menu. */
 const RUNTIME_MENTION_SLUGS: Partial<Record<BackendId, string>> = {
-  pi: "cetus",
   "claude-code": "claude",
   codex: "codex",
   opencode: "opencode",

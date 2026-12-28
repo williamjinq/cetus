@@ -1,6 +1,6 @@
 use super::{
-    err, now_ms, secrets, AppHandle, AppState, Automation, AutomationInput, CmdResult,
-    Conversation, ModelChoice, Serialize, State, Value,
+    err, now_ms, AppHandle, AppState, Automation, AutomationInput, CmdResult, Conversation,
+    Serialize, State, Value,
 };
 
 #[host::command]
@@ -22,124 +22,11 @@ pub async fn set_workspace(
         .get(&id)
         .map_err(err)?
         .ok_or_else(|| "conversation not found".to_string())?;
-    // The pi process pinned to this conv was spawned with the *old* cwd.
-    // Drop it; next interaction lazy-spawns with the new cwd.
-    state.kill_pi(&id).await;
+    // Live sessions were spawned in the old folder; the next turn respawns.
     state.kill_claude_session(&id);
     state.kill_codex_session(&id);
     state.kill_acp_session(&id);
     Ok(conv)
-}
-
-#[host::command]
-pub async fn set_model_choice(
-    state: State<'_, AppState>,
-    id: String,
-    choice: ModelChoice,
-) -> CmdResult<Conversation> {
-    state.store.set_model(&id, &choice, now_ms()).map_err(err)?;
-    // If pi is already running for this conv, push the new choice through
-    // immediately. If it's cold, the next pi_for() will pick it up from the
-    // freshly persisted row.
-    if let Some(pi) = state.pi_existing(&id).await {
-        crate::model_bridge::apply_choice(&pi, &state.store, &choice)
-            .await
-            .map_err(err)?;
-    }
-    state
-        .store
-        .get(&id)
-        .map_err(err)?
-        .ok_or_else(|| "conversation not found".to_string())
-}
-
-#[host::command]
-pub async fn get_model_choice(state: State<'_, AppState>, id: String) -> CmdResult<ModelChoice> {
-    let conv = state
-        .store
-        .get(&id)
-        .map_err(err)?
-        .ok_or_else(|| "conversation not found".to_string())?;
-    Ok(conv.model)
-}
-
-#[host::command]
-pub async fn extension_ui_respond(
-    state: State<'_, AppState>,
-    conversation_id: String,
-    id: String,
-    payload: Value,
-) -> CmdResult<()> {
-    let mut obj = match payload {
-        Value::Object(m) => m,
-        _ => return Err("payload must be a JSON object".into()),
-    };
-    obj.insert(
-        "type".to_string(),
-        Value::String("extension_ui_response".to_string()),
-    );
-    obj.insert("id".to_string(), Value::String(id));
-    let pi = state
-        .pi_existing(&conversation_id)
-        .await
-        .ok_or_else(|| format!("no pi running for conversation {conversation_id}"))?;
-    pi.notify(Value::Object(obj)).await.map_err(err)
-}
-
-#[host::command]
-pub async fn list_api_keys() -> CmdResult<Vec<String>> {
-    Ok(secrets::KNOWN_PROVIDERS
-        .iter()
-        .filter(|(prov, _)| secrets::has(prov))
-        .map(|(prov, _)| (*prov).to_string())
-        .collect())
-}
-
-#[host::command]
-pub async fn list_api_keys_masked() -> CmdResult<std::collections::HashMap<String, String>> {
-    let mut out = std::collections::HashMap::new();
-    for (prov, _) in secrets::KNOWN_PROVIDERS {
-        if let Ok(Some(raw)) = secrets::get(prov) {
-            out.insert((*prov).to_string(), secrets::mask(&raw));
-        }
-    }
-    Ok(out)
-}
-
-/// Return the full, unmasked key for a provider so the user can copy it back
-/// out. These are the user's own keys on their own machine; the masked preview
-/// (list_api_keys_masked) is still the default the UI shows.
-#[host::command]
-pub async fn reveal_api_key(provider: String) -> CmdResult<Option<String>> {
-    secrets::get(&provider).map_err(err)
-}
-
-#[host::command]
-pub async fn set_api_key(
-    state: State<'_, AppState>,
-    provider: String,
-    key: String,
-) -> CmdResult<()> {
-    if !secrets::KNOWN_PROVIDERS.iter().any(|(p, _)| *p == provider) {
-        return Err(format!("unknown provider: {provider}"));
-    }
-    if key.is_empty() {
-        secrets::delete(&provider).map_err(err)?;
-    } else {
-        secrets::set(&provider, &key).map_err(err)?;
-    }
-    // Kill every pi so the next interaction respawns with the new env.
-    state.kill_all().await;
-    state.kill_all_cli_sessions();
-    Ok(())
-}
-
-#[host::command]
-pub async fn delete_api_key(state: State<'_, AppState>, provider: String) -> CmdResult<()> {
-    secrets::delete(&provider).map_err(err)?;
-    state.kill_all().await;
-    state.kill_all_cli_sessions();
-    Ok(())
 }
 
 #[host::command]

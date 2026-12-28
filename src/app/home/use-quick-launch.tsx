@@ -8,7 +8,6 @@ import { api } from "@/lib/api";
 import { useChatStore } from "@/lib/chat-store";
 import {
   type Conversation,
-  type ModelChoice,
   type QuickLaunchPayload,
 } from "@/lib/types";
 import {
@@ -19,7 +18,6 @@ import { utf8ToBase64, mergeConversation, prepareOutgoing } from "./home-utils";
 
 export function useQuickLaunch({
   setView,
-  setModelChoice,
   activeId,
   conversations,
   onSelect,
@@ -32,7 +30,6 @@ export function useQuickLaunch({
   refreshList,
 }: {
   setView: Dispatch<SetStateAction<SidebarView>>;
-  setModelChoice: Dispatch<SetStateAction<ModelChoice>>;
   activeId: string | null;
   conversations: Conversation[];
   onSelect: (id: string) => Promise<void>;
@@ -86,15 +83,6 @@ export function useQuickLaunch({
       ),
     ];
 
-    // Adopt the model choice the launcher made so the composer and launched
-    // conversation agree.
-    const launchedModel: ModelChoice = {
-      model: p.model,
-      reasoning: p.reasoning,
-    };
-    // The launcher already persisted its own pick to localStorage.
-    setModelChoice(launchedModel);
-
     let target: string | null = null;
     if (p.sessionMode === "last") {
       // The open conversation, else the most-recently-updated chat (owner
@@ -113,11 +101,10 @@ export function useQuickLaunch({
       // the main window's current repo.
       const c = await api.newConversation(p.workspaceDir ?? undefined);
       target = c.id;
-      // Coding-agent runtime chosen in the launcher (Cetus / Claude Code /
-      // Codex). Applied to fresh conversations only — reusing "last" keeps
+      // The runtime chosen in the launcher. Applied to fresh conversations only — reusing "last" keeps
       // that conversation's own backend. Awaited so the first send_prompt
       // already routes through the chosen backend.
-      if (p.backend && p.backend !== "pi") {
+      if (p.backend) {
         try {
           await api.setConversationBackend(c.id, p.backend);
           if (p.cliModel || p.cliEffort) {
@@ -139,8 +126,6 @@ export function useQuickLaunch({
       setActiveId(target);
     }
     const convId = target;
-    // Apply the launcher's model to the target (new or reused) before sending.
-    api.setModelChoice(convId, launchedModel).catch(console.error);
     // Continuing an existing task from the launcher (sessionMode "last") is the
     // same "moving on" signal as the other send paths — drop it out of review.
     maybeClearReview(convId);

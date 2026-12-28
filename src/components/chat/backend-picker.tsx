@@ -57,6 +57,7 @@ import {
 import { useCoordinatorStore } from "@/lib/coordinator";
 import {
   openRuntimeSettings,
+  DEFAULT_BACKEND,
   runtimeSlotDisplay,
   runtimeSlots,
   useRuntimePreferences,
@@ -71,7 +72,6 @@ import {
 import { runtimeThemeStyle } from "@/lib/runtime-theme";
 
 export const BACKENDS: { id: BackendId; label: string; icon: AppIcon }[] = [
-  { id: "pi", label: "Cetus", icon: CetusIcon },
   { id: "claude-code", label: "Claude Code", icon: ClaudeCodeIcon },
   { id: "codex", label: "Codex", icon: CodexIcon },
   { id: "opencode", label: "OpenCode", icon: OpenCodeIcon },
@@ -669,7 +669,7 @@ function quotaLabel(
  *  pending selection for the composer's next delivered message. Rendered next
  *  to the model picker in the composer.
  *  `onBackendChange` reports both the loaded value and user switches so the
- *  composer can gate pi-only affordances (model picker) per backend.
+ *  composer can follow it.
  *
  *  With no conversation yet (the hero composer), the picker runs in "pending"
  *  mode when `pendingValue` is provided: the choice is held by the parent and
@@ -710,43 +710,54 @@ export function BackendPicker({
   onTuningMenuOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation("chat");
-  const [backend, setBackendState] = useState<BackendId>("pi");
+  const [backend, setBackendState] = useState<BackendId>(DEFAULT_BACKEND);
   const [cliModel, setCliModel] = useState("");
   const [cliEffort, setCliEffort] = useState("");
   // Account-level quota snapshots (backend id → rate_limit_info), fed by the
   // CLI's rate_limit_event heartbeat. Shown only inside the dropdown.
   const cliRateLimits = useChatStore((s) => s.cliRateLimits);
   const { entries, enabledBackendIds, defaultBackend } = useRuntimeCatalog();
-  const availableEntries = entries.filter((entry) =>
-    entry.kind === "backend"
-      ? enabledBackendIds.has(entry.id) ||
-        (conversationId !== null && entry.id === backend)
-      : enabledBackendIds.has(entry.preset.backend),
-  );
 
   function setBackend(b: BackendId) {
     setBackendState(b);
     onBackendChange?.(b);
   }
 
-  // A folder's Cetus conversation always runs on pi, so its stored backend
-  // can't carry the pick: remember it per folder instead.
-  const cetusDir = useCoordinatorStore((s) =>
+  // In a folder's thread manager the pick says who gets the message: the
+  // manager itself, or a new thread on another runtime. The manager's own
+  // runtime is a setting, so a pick that isn't it is remembered per folder.
+  const managerDir = useCoordinatorStore((s) =>
     conversationId
       ? (Object.entries(s.registry.coordinators).find(
           ([, id]) => id === conversationId,
         )?.[0] ?? null)
       : null,
   );
-  function rememberForCetus(b: BackendId, model: string, effort: string) {
-    if (cetusDir)
-      saveCetusRuntimeChoice(cetusDir, { backend: b, cliModel: model, cliEffort: effort });
+  const managerBackend = useCoordinatorStore((s) =>
+    managerDir ? (s.manager?.backend ?? null) : null,
+  );
+  const availableEntries = entries.filter((entry) =>
+    entry.kind === "backend"
+      ? enabledBackendIds.has(entry.id) ||
+        (conversationId !== null && entry.id === backend)
+      : // The manager's model isn't picked here, so its presets would do nothing.
+        enabledBackendIds.has(entry.preset.backend) &&
+        entry.preset.backend !== managerBackend,
+  );
+  function rememberForManager(b: BackendId, model: string, effort: string) {
+    if (!managerDir) return;
+    saveCetusRuntimeChoice(
+      managerDir,
+      b === managerBackend
+        ? null
+        : { backend: b, cliModel: model, cliEffort: effort },
+    );
   }
 
   useEffect(() => {
     // A new chat whose remembered runtime was switched off moves to the first
-    // enabled one — Cetus itself may be the one that's off.
-    if (conversationId || enabledBackendIds.has(pendingValue ?? "pi")) return;
+    // enabled one.
+    if (conversationId || enabledBackendIds.has(pendingValue ?? DEFAULT_BACKEND)) return;
     setBackend(defaultBackend);
     onPendingTuningChange?.("", "");
   }, [
@@ -760,7 +771,7 @@ export function BackendPicker({
   useEffect(() => {
     let cancelled = false;
     if (!conversationId) {
-      setBackend(pendingValue ?? "pi");
+      setBackend(pendingValue ?? DEFAULT_BACKEND);
       setCliModel("");
       setCliEffort("");
       return;
@@ -769,12 +780,14 @@ export function BackendPicker({
       .getConversation(conversationId)
       .then((c) => {
         if (!cancelled && c) {
-          const kept = cetusDir ? loadCetusRuntimeChoice(cetusDir) : null;
+          const kept = managerDir ? loadCetusRuntimeChoice(managerDir) : null;
           const pick =
-            kept && enabledBackendIds.has(kept.backend)
+            kept &&
+            kept.backend !== managerBackend &&
+            enabledBackendIds.has(kept.backend)
               ? { backend: kept.backend, model: kept.cliModel, effort: kept.cliEffort }
               : {
-                  backend: (c.backend as BackendId | undefined) ?? "pi",
+                  backend: managerBackend ?? c.backend,
                   model: c.cliModel ?? "",
                   effort: c.cliEffort ?? "",
                 };
@@ -789,7 +802,7 @@ export function BackendPicker({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, cetusDir, pendingValue, onTuningChange]);
+  }, [conversationId, managerDir, managerBackend, pendingValue, onTuningChange]);
 
   // Apply a keyboard runtime-switch (⌃1…⌃9) exactly once per token. The
   // ref starts at the mount-time token so a request fired before this picker
@@ -804,7 +817,7 @@ export function BackendPicker({
       applySwitchTarget(backendSwitch);
       return;
     }
-    const shownNow = conversationId ? backend : (pendingValue ?? "pi");
+    const shownNow = conversationId ? backend : (pendingValue ?? DEFAULT_BACKEND);
     // Same runtime again is a no-op — don't reset the model/effort overrides.
     // Unless the current selection sits on a preset row: switching from a
     // preset to its plain runtime row must land there (sticky tuning) instead
@@ -826,7 +839,7 @@ export function BackendPicker({
 
   if (!conversationId && pendingValue === undefined) return null;
 
-  const shown = conversationId ? backend : (pendingValue ?? "pi");
+  const shown = conversationId ? backend : (pendingValue ?? DEFAULT_BACKEND);
   const current = BACKENDS.find((b) => b.id === shown) ?? BACKENDS[0];
   const TriggerIcon = current.icon;
 
@@ -855,7 +868,7 @@ export function BackendPicker({
     setCliModel(model);
     setCliEffort(effort);
     onTuningChange?.(model, effort);
-    rememberForCetus(target.backend, model, effort);
+    rememberForManager(target.backend, model, effort);
     if (!conversationId) onPendingTuningChange?.(model, effort);
   }
 
@@ -883,7 +896,7 @@ export function BackendPicker({
     setCliModel(tuning.model);
     setCliEffort(tuning.effort);
     onTuningChange?.(tuning.model, tuning.effort);
-    rememberForCetus(b.id, tuning.model, tuning.effort);
+    rememberForManager(b.id, tuning.model, tuning.effort);
     if (backendSupportsTuning(b.id)) saveCliTuningChoice(b.id, tuning);
     if (!conversationId) {
       onPendingTuningChange?.(tuning.model, tuning.effort);
@@ -895,7 +908,7 @@ export function BackendPicker({
     setCliEffort(effort);
     saveCliTuningChoice(shown as TunableBackendId, { model, effort });
     onTuningChange?.(model, effort);
-    rememberForCetus(shown, model, effort);
+    rememberForManager(shown, model, effort);
   }
 
   /** The tuning menu's automatic rewrite of an existing conversation's stored
@@ -992,6 +1005,7 @@ export function BackendPicker({
         </SelectContent>
       </Select>
       {backendSupportsTuning(shown) &&
+        shown !== managerBackend &&
         (conversationId ? (
           <CliTuningMenu
             backend={shown}

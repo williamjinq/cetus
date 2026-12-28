@@ -3,34 +3,6 @@ export const pt = {
   "search.clear": "Limpar busca",
   "search.empty": "Nenhuma configuração encontrada",
 
-  "models.model.reasoningHint":
-    "Ative Raciocínio nos modelos com parâmetro de esforço e habilite os níveis que seu endpoint aceita. Cada nível envia o próprio nome por padrão; digite um token para sobrescrever. Em “Formato”, escolha a forma do campo de esforço que seu fornecedor espera; níveis desabilitados são ajustados ao habilitado mais próximo.",
-  "models.model.format": "Formato",
-  "models.model.reasoning": "Raciocínio",
-  "nav.models": "Modelos",
-  "models.title": "Modelos",
-  "models.description":
-    "Adicione seus próprios provedores de modelos compatíveis com OpenAI — uma URL base, uma chave de API e ids de modelo. Os modelos aparecem no seletor do chat junto com os integrados.",
-  "models.empty": "Ainda não há provedores personalizados.",
-  "models.add": "Adicionar provedor",
-  "models.noKey": "Sem chave",
-  "models.footnote":
-    "Tarefas em segundo plano (títulos automáticos, notas de reunião) usam o DeepSeek quando sua chave está configurada; caso contrário, o primeiro provedor personalizado.",
-  "models.name.label": "Nome",
-  "models.name.placeholder": "OpenRouter, meu servidor vLLM…",
-  "models.baseUrl.label": "URL base",
-  "models.baseUrl.hint":
-    "Endpoint compatível com OpenAI, sem /chat/completions.",
-  "models.key.label": "Chave de API",
-  "models.key.placeholder": "sk-… (vazio para endpoints locais)",
-  "models.key.keepStored": "•••••••• (salva — digite para substituir)",
-  "models.models.label": "Modelos",
-  "models.model.idPlaceholder": "id do modelo",
-  "models.model.namePlaceholder": "nome de exibição (opcional)",
-  "models.model.vision": "Visão",
-  "models.model.visionHint":
-    "Ative Visão nos modelos que aceitam imagens — os anexos são enviados diretamente ao modelo em vez de transcritos antes.",
-  "models.model.add": "Adicionar modelo",
   "page.title": "Configurações",
 
   "group.general": "Geral",
@@ -61,10 +33,6 @@ export const pt = {
   "nav.permissions": "Permissões",
   "nav.archived": "Conversas arquivadas",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● armazenada",
-  "apiKeys.unsaved": "● não salva",
-  "apiKeys.replace": "Substituir",
 
   "notifications.title": "Notificações",
   "notifications.description":

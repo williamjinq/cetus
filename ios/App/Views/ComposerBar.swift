@@ -288,7 +288,7 @@ extension Runtime {
     /// in original colors for UIMenu rows.
     static func icon(for id: String, menu: Bool = false) -> UIImage? {
         let known = Runtime(rawValue: id) != nil ? id : nil
-        guard let known, let img = UIImage(named: "runtime-\(known == "pi" ? "cetus" : known)") else { return nil }
+        guard let known, let img = UIImage(named: "runtime-\(known)") else { return nil }
         guard menu else { return img }
         let size = CGSize(width: 20, height: 20)
         let r = UIGraphicsImageRenderer(size: size).image { _ in

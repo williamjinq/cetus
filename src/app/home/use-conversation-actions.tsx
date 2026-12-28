@@ -10,7 +10,7 @@ import {
   copyCachedMessages,
   saveLastActive,
 } from "@/lib/chat-store";
-import { type Conversation, type ModelChoice } from "@/lib/types";
+import { type Conversation } from "@/lib/types";
 import {
   hideWorkspace,
   reorderRecentWorkspaces,
@@ -44,7 +44,6 @@ export function useConversationActions({
   setWorkspaceDir,
   defaultWorkspace,
   setView,
-  setModelChoice,
   setFocusToken,
   applyReviewedRow,
   openInThreads,
@@ -68,7 +67,6 @@ export function useConversationActions({
   setWorkspaceDir: Dispatch<SetStateAction<string | null>>;
   defaultWorkspace: string;
   setView: Dispatch<SetStateAction<SidebarView>>;
-  setModelChoice: Dispatch<SetStateAction<ModelChoice>>;
   setFocusToken: Dispatch<SetStateAction<number>>;
   applyReviewedRow: (u: Conversation) => void;
   /** Dock a thread in the Threads view, on its folder. */
@@ -277,7 +275,6 @@ export function useConversationActions({
         pendingSelectRef.current = conversation.id;
         setView("chat");
         setActiveId(conversation.id);
-        setModelChoice(conversation.model);
         setWorkspaceDir(conversation.workspaceDir);
         setFocusToken((t) => t + 1);
       } catch (e) {
@@ -307,7 +304,7 @@ export function useConversationActions({
     [openInThreads],
   );
 
-  // --- Human-in-the-loop review (request_review tool → "Needs review") ------
+  // --- Human-in-the-loop review (`cetus review` → "Needs review") ------
 
   /** Approve a pending-review task → it leaves "Needs review" for "Done". */
   const onApproveReview = useCallback(

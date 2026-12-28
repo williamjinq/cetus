@@ -1,6 +1,3 @@
-#[path = "app/pi_install.rs"]
-mod pi_install;
-use pi_install::*;
 #[path = "app/window_lifecycle.rs"]
 mod window_lifecycle;
 pub(crate) use window_lifecycle::*;
@@ -15,11 +12,10 @@ mod artifact_thumbnail;
 mod auto_archive;
 mod automation;
 mod automation_api;
-mod automation_tool;
 mod awake;
 mod ax;
 mod bash;
-pub use cetus_bridge::{bridge, pi_rpc};
+pub use cetus_bridge::bridge;
 mod capture;
 pub mod cli;
 mod cli_backend;
@@ -28,7 +24,6 @@ mod context_budget;
 mod context_now;
 mod control;
 mod coordinator;
-mod custom_models;
 #[cfg(feature = "devtest")]
 mod devtest;
 mod diagnostics;
@@ -36,14 +31,10 @@ mod diagnostics;
 mod electron;
 mod folders;
 mod host_bridge;
-mod host_tunnel;
 #[cfg(target_os = "macos")]
 mod hotkey;
 mod input_signals;
-mod locale;
 mod mac_presence;
-mod model;
-mod model_bridge;
 mod monitor;
 mod notify;
 mod ocr;
@@ -51,8 +42,6 @@ mod owner;
 mod owner_api;
 #[cfg(target_os = "macos")]
 mod panel;
-mod prompts;
-mod provider;
 mod quick;
 mod remote;
 mod remote_hosts;
@@ -62,7 +51,6 @@ mod remote_secure;
 mod resources;
 mod scheduler;
 mod search_index;
-mod secrets;
 mod slash_commands;
 mod snip;
 mod store;
@@ -78,36 +66,23 @@ mod usage;
 mod webview_health;
 mod window_geom;
 
-use host::{AppHandle, Listener, Manager};
+use host::{AppHandle, Manager};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-const PI_BINARY_NAME: &str = if cfg!(windows) { "pi.exe" } else { "pi" };
-
-/// Pool of `pi --mode rpc` child processes — one per active conversation.
-///
-/// Processes are lazy: a conversation only gets a pi spawned the first time
-/// we need to interact with it (sendPrompt, switch + load messages, …). They
-/// stay alive for the rest of the session until the conversation is archived,
-/// deleted, or an API key changes (which forces a full pool reset to pick up
-/// new env vars).
+/// State shared by every command: the store, live runtime sessions, and turns.
 pub struct AppState {
     pub store: Arc<store::Store>,
     /// Conversation currently visible in the chat pane. Auto-archive skips this
     /// row even if its persisted `updated_at` is old, so a chat can't disappear
     /// while the user is reading it.
     active_conversation: Arc<Mutex<Option<String>>>,
-    /// Shared with the scheduler task so an automation-fired conversation's pi
-    /// lands in the same pool the rest of the app reuses via `pi_for`.
-    pis: Arc<Mutex<HashMap<String, Arc<pi_rpc::PiRpc>>>>,
     /// Automation ids with a fire in flight — shared with the scheduler so a
     /// manual run-now and the tick can't double-fire. Std mutex (set ops only).
     inflight: scheduler::InFlight,
     handle: AppHandle,
-    sessions_dir: PathBuf,
-    pi_bin: PathBuf,
     /// Root of the app's data dir (where the lazily-compiled native helpers and
     /// other on-disk state live).
     pub app_data_dir: PathBuf,
@@ -292,6 +267,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         cli_backend::set_cli_agent_settings,
         cli_backend::get_cli_defaults,
         cli_backend::get_cli_runtime_status,
+        cli_backend::get_default_runtime,
         diagnostics::export_diagnostics,
         cli_backend::get_cli_commands,
         cli_backend::probe_cli_commands,
@@ -314,9 +290,6 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         commands::rename_workspace_entry,
         commands::trash_workspace_entry,
         commands::set_workspace,
-        commands::set_model_choice,
-        commands::get_model_choice,
-        commands::extension_ui_respond,
         coordinator::coordinator_registry,
         coordinator::coordinator_register,
         coordinator::coordinator_link_thread,
@@ -324,11 +297,8 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         coordinator::coordinator_instructions,
         coordinator::set_coordinator_instructions,
         coordinator::coordinator_cli_respond,
-        commands::list_api_keys,
-        commands::list_api_keys_masked,
-        commands::reveal_api_key,
-        commands::set_api_key,
-        commands::delete_api_key,
+        coordinator::get_thread_manager,
+        coordinator::set_thread_manager,
         commands::log_fe,
         commands::read_text_file,
         commands::read_dropped_file,
@@ -384,13 +354,6 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         commands::clear_ambient_history,
         commands::ambient_recent_summary,
         commands::set_theme_appearance,
-        provider::get_deepseek_base_url,
-        provider::set_deepseek_base_url_cmd,
-        locale::get_ui_locale,
-        locale::set_ui_locale,
-        custom_models::list_custom_providers,
-        custom_models::upsert_custom_provider,
-        custom_models::delete_custom_provider,
         auto_archive::get_auto_archive_settings,
         auto_archive::set_auto_archive_settings,
         slash_commands::list_slash_commands,
@@ -504,18 +467,19 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     std::fs::create_dir_all(&app_data_dir).ok();
-    let sessions_dir = app_data_dir.join("sessions");
-    std::fs::create_dir_all(&sessions_dir).ok();
     let db_path = app_data_dir.join("pi-desktop.db");
 
-    // Resolve bundled pi-install. The resource dir is read-only in
-    // production (.app/Contents/Resources), so on first launch we copy
-    // the whole tree to <app_data>/pi-install and run pi from there.
-    // PI_INSTALL env var overrides for local dev iteration.
-    let pi_dir = resolve_pi_install(app.handle(), &app_data_dir).expect("locate/install pi tree");
-    let pi_bin = pi_dir.join(PI_BINARY_NAME);
-
     let store = Arc::new(store::Store::open(&db_path).expect("open sqlite store"));
+    // Chats, automations and RSI projects made on the built-in agent move to an
+    // installed runtime, with their history.
+    if let Err(e) = store.retire_builtin_agent(
+        &app_data_dir.join("sessions"),
+        &cli_backend::default_runtime(&store),
+    ) {
+        tracing::error!("moving built-in agent data failed: {e:#}");
+    }
+    // Its runtime was a ~200 MB copy of files the app no longer ships.
+    std::fs::remove_dir_all(app_data_dir.join("pi-install")).ok();
     // A fresh process can't have live CLI turns, so any row still
     // "running" was cut down mid-run — by a crash or kill that never
     // reached the exit hook below. Demote them so the UI can offer to
@@ -554,33 +518,14 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let quick_settings = quick::load_settings(&store);
     let quick_runtime = quick::QuickRuntime::from_settings(&quick_settings);
 
-    // The pool + dedup set are shared by AppState and the scheduler.
-    let pis: Arc<Mutex<HashMap<String, Arc<pi_rpc::PiRpc>>>> = Arc::new(Mutex::new(HashMap::new()));
+    // The dedup set is shared by AppState and the scheduler.
     let inflight: scheduler::InFlight =
         Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
-    {
-        let automation_ctx = automation_tool::AutomationToolCtx {
-            store: store.clone(),
-            pool: pis.clone(),
-            handle: handle.clone(),
-            default_workspace: default_workspace.clone(),
-        };
-        app.handle().listen("app-event", move |event| {
-            let payload = event.payload();
-            automation_tool::maybe_handle_automation_request(&automation_ctx, payload);
-        });
-    }
-
-    // pi processes are lazy-spawned per-conversation in pi_for(); no
-    // global pi at boot.
     app.manage(AppState {
         store,
         active_conversation: Arc::new(Mutex::new(None)),
-        pis,
         inflight,
         handle,
-        sessions_dir,
-        pi_bin,
         app_data_dir: app_data_dir.clone(),
         default_workspace,
         quick: quick_runtime.clone(),
@@ -752,11 +697,8 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     // The app menu lives in the Electron main process;
     // their clicks come back through `electron_app_event`.
 
-    // Screen-context collection (Rewind-like). Export the recall-log path
-    // so the `screen-recall` pi extension (which inherits this env) can
-    // read it, then start the background capture loop. Off by default;
-    // gated on the user toggle, so this is a cheap poll until enabled.
-    std::env::set_var("CETUS_SCREEN_LOG", capture::recall_log_path(&app_data_dir));
+    // Screen-context collection (Rewind-like). Off by default; gated on the
+    // user toggle, so this is a cheap poll until enabled.
     capture::spawn(app.state::<AppState>().store.clone(), app_data_dir.clone());
 
     // Ambient text context (Littlebird-like AX collector) — the text-mode
@@ -767,22 +709,6 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         app.state::<AppState>().store.clone(),
         app.config().identifier.clone(),
     );
-
-    // Keep pi's agent dir isolated from the user's personal ~/.pi.
-    let pi_agent_dir = app_data_dir.join("pi-agent");
-    std::fs::create_dir_all(&pi_agent_dir).ok();
-    std::env::set_var("PI_CODING_AGENT_DIR", &pi_agent_dir);
-
-    // Custom model providers (Settings → Models): publish
-    // `<app_data>/custom-models.json` + its path so the custom-models
-    // pi extension registers each configured provider at spawn.
-    // Registration happens at startup, so changes recycle idle pis
-    // (see custom_models.rs) rather than hot-reloading.
-    std::env::set_var(
-        "CETUS_MODELS_CONFIG",
-        custom_models::config_path(&app_data_dir),
-    );
-    custom_models::export_config(&app_data_dir, &app.state::<AppState>().store);
 
     // Frost the frameless quick panel and let it ride along to whatever
     // Space is active when the launcher fires. macOS-only; elsewhere the

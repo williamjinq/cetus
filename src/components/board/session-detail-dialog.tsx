@@ -45,7 +45,7 @@ import { useTranslation } from "@/lib/i18n";
 import { workspaceName } from "@/lib/paths";
 import { shortcutDisplay, useKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { useShallow } from "zustand/react/shallow";
-import type { BackendId, Conversation, ModelChoice } from "@/lib/types";
+import type { BackendId, Conversation } from "@/lib/types";
 
 interface DetailProps {
   /** Conversation row used to seed the header (title / workspace / timestamps). */
@@ -59,8 +59,6 @@ interface DetailProps {
   onMoveToChat?: (id: string) => void;
   /** Whether the parent has finished its lazy history fetch. */
   loading?: boolean;
-  modelChoice: ModelChoice;
-  onModelChange: (next: ModelChoice) => void;
   workspaceDir: string | null;
   defaultWorkspace: string;
   onWorkspaceChange: (dir: string) => void;
@@ -134,8 +132,6 @@ export function SessionDetailPanel({
   onOpenInThreads,
   onMoveToChat,
   loading,
-  modelChoice,
-  onModelChange,
   workspaceDir,
   defaultWorkspace,
   onWorkspaceChange,
@@ -534,12 +530,10 @@ export function SessionDetailPanel({
           <div className="flex min-w-0 flex-1 flex-col">
             <ChatPane
               convId={convId}
-              backend={(conversation?.backend as BackendId | undefined) ?? "pi"}
+              backend={conversation?.backend}
               // Same key as the main chat, so a thread keeps its own unsent
               // text across thread switches and both views share it.
               draftKey={convId ? `chat:${convId}` : undefined}
-              modelChoice={modelChoice}
-              onModelChange={onModelChange}
               workspaceDir={workspaceDir}
               defaultWorkspace={defaultWorkspace}
               onWorkspaceChange={onWorkspaceChange}

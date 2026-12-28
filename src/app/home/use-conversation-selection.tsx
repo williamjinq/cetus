@@ -7,7 +7,6 @@ import { useChatStore, loadCachedMessages } from "@/lib/chat-store";
 import { renderStartsMidConversation } from "@/lib/continuation-prompts";
 import {
   type Conversation,
-  type ModelChoice,
   type PiMessage,
 } from "@/lib/types";
 
@@ -18,7 +17,6 @@ export function useConversationSelection({
   chatStore,
   setActiveId,
   conversationsRef,
-  setModelChoice,
   setWorkspaceDir,
 }: {
   activeIdRef: RefObject<string | null>;
@@ -27,7 +25,6 @@ export function useConversationSelection({
   chatStore: typeof useChatStore;
   setActiveId: Dispatch<SetStateAction<string | null>>;
   conversationsRef: RefObject<Conversation[]>;
-  setModelChoice: Dispatch<SetStateAction<ModelChoice>>;
   setWorkspaceDir: Dispatch<SetStateAction<string | null>>;
 }) {
   const onSelect = useCallback(
@@ -75,7 +72,6 @@ export function useConversationSelection({
       if (hasLiveState && !liveNeedsRepair) {
         const row = conversationsRef.current.find((c) => c.id === id);
         if (row) {
-          setModelChoice(row.model);
           setWorkspaceDir(row.workspaceDir);
         }
         return;
@@ -106,7 +102,6 @@ export function useConversationSelection({
       if (cacheHit && !cachedUnfaithful) {
         const row = conversationsRef.current.find((c) => c.id === id);
         if (row) {
-          setModelChoice(row.model);
           setWorkspaceDir(row.workspaceDir);
         }
         return;
@@ -124,7 +119,6 @@ export function useConversationSelection({
         return;
       }
       if (isStale()) return;
-      setModelChoice(conversation.model);
       setWorkspaceDir(conversation.workspaceDir);
       // Seed from pi only when we have neither live state nor a cache hit. The
       // cache is the faithful render (pi history is lossy for image turns), so

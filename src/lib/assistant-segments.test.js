@@ -169,7 +169,7 @@ describe("runtime event and historical parity", () => {
       message([tool("earlier", { streaming: true, result: null })], "earlier"),
       message([text("Partial reply")], "current"),
     ] };
-    const cancelled = chatReducer(state, { type: "end_stream", keepPartial: true });
+    const cancelled = chatReducer(state, { type: "end_stream" });
     expect(cancelled.aborted).toBe(true);
     expect(cancelled.messages[0]).toBe(prior);
     expect(toolActivityStatus(cancelled.messages[2].blocks[0])).toBe("incomplete");

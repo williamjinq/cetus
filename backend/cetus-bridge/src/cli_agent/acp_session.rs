@@ -3,8 +3,8 @@ use super::dsh::{
 };
 use super::opencode_permissions::{approval_card, OpenCodePermissions};
 use super::{acp_commands_event, CliBackend, CliRunOpts, CliTurnOutcome, EventTranslator};
+use crate::bridge::EventSink;
 use crate::bridge::RuntimeEvent;
-use crate::pi_rpc::EventSink;
 use anyhow::{Context, Result};
 use futures_util::stream::{BoxStream, StreamExt};
 use serde_json::{json, Value};
@@ -15,6 +15,17 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command as TokioCommand;
+
+/// A usable title from a `session/list` entry or `session_info_update`.
+/// OpenCode calls a session "New session - <date>" until it has named it.
+fn acp_title(info: &Value) -> Option<String> {
+    let title = info.get("title")?.as_str()?.trim();
+    (!title.is_empty() && !title.starts_with("New session")).then(|| title.to_string())
+}
+
+fn title_event(title: &str) -> Value {
+    json!({ "type": "session_title", "title": title })
+}
 
 /// Optional local credentials are scoped to Antigravity child processes only.
 /// This file is deliberately outside the checkout and never logged.
@@ -703,28 +714,33 @@ pub fn spawn_acp_session(
         "{} is not an ACP backend",
         backend.as_str()
     );
-    let mut command = TokioCommand::new(bin);
+    // Everything below that prepares local files or a loopback port only means
+    // something when the CLI runs on this machine.
+    let is_remote = crate::remote::parse_remote_workspace(&cwd.to_string_lossy()).is_some();
+    let mut args: Vec<String> = backend.acp_args().iter().map(|a| a.to_string()).collect();
+    let mut env = Vec::new();
+    if backend == CliBackend::Dsh && !is_remote {
+        let runtime = dsh_prepare_runtime(&dsh_home())?;
+        args.push("--patch".into());
+        args.push(
+            runtime
+                .join("flash.patch.yml")
+                .to_string_lossy()
+                .into_owned(),
+        );
+        env.extend(dsh_dotenv());
+    }
+    env.extend(extra_env);
+    let (mut command, translator_cwd) = crate::remote::agent_command(bin, &args, cwd, env);
     command
-        .args(backend.acp_args())
-        .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    if backend == CliBackend::Dsh {
-        let runtime = dsh_prepare_runtime(&dsh_home())?;
-        command.arg("--patch").arg(runtime.join("flash.patch.yml"));
-        for (key, value) in dsh_dotenv() {
-            command.env(key, value);
-        }
-    }
-    for (key, value) in extra_env {
-        command.env(key, value);
-    }
-    let opencode = (backend == CliBackend::OpenCode)
+    let opencode = (backend == CliBackend::OpenCode && !is_remote)
         .then(|| OpenCodePermissions::configure(&mut command, cwd))
         .transpose()?;
-    let antigravity_auth = if backend == CliBackend::Antigravity {
+    let antigravity_auth = if backend == CliBackend::Antigravity && !is_remote {
         configure_antigravity(&mut command)
     } else {
         None
@@ -735,8 +751,7 @@ pub fn spawn_acp_session(
     let mut stdin = child.stdin.take().context("ACP child stdin missing")?;
     let stdout = child.stdout.take().context("ACP child stdout missing")?;
     let stderr = child.stderr.take();
-    let translator_cwd = cwd.to_path_buf();
-    let cwd_string = cwd.to_string_lossy().into_owned();
+    let cwd_string = translator_cwd.to_string_lossy().into_owned();
     let bin_name = bin.to_string();
     let client_version = opts
         .client_version
@@ -784,7 +799,7 @@ pub fn spawn_acp_session(
             }
         };
         let mut reader = BufReader::new(stdout).lines();
-        if backend == CliBackend::Dsh {
+        if backend == CliBackend::Dsh && !is_remote {
             if let Err(error) = dsh_require_supported_version(&bin_name).await {
                 tracing::warn!("dsh version gate: {error:#}");
                 fail_queued_acp_turns(
@@ -881,6 +896,9 @@ pub fn spawn_acp_session(
                 session_params["modelId"] = json!(model);
             }
         }
+        let can_list = init
+            .pointer("/agentCapabilities/sessionCapabilities/list")
+            .is_some_and(|list| !list.is_null());
         let resume_requested = opts.resume.is_some();
         let can_fork = init
             .pointer("/agentCapabilities/sessionCapabilities/fork")
@@ -1067,6 +1085,10 @@ pub fn spawn_acp_session(
 
         let mut next_id = 10u64;
         let mut active: Option<ActiveAcpTurn> = None;
+        // The agent's own title for the session: pushed as `session_info_update`
+        // by some, only readable through `session/list` on others (OpenCode).
+        let mut title: Option<String> = None;
+        let mut title_request: Option<(u64, Arc<dyn EventSink>)> = None;
         let mut permission_params: HashMap<String, Value> = HashMap::new();
         // Announced right after session/new, i.e. before any turn owns a sink.
         // Cached here and replayed on every turn so the composer's slash menu
@@ -1261,6 +1283,15 @@ pub fn spawn_acp_session(
                             commands_event = Some(acp_commands_event(update));
                         }
                         if let Some(turn) = active.as_mut() {
+                            if update.get("sessionUpdate").and_then(Value::as_str)
+                                == Some("session_info_update")
+                            {
+                                if let Some(new) = acp_title(update) {
+                                    emit_protocol(&turn.sink, &conversation_id, vec![title_event(&new)]);
+                                    title = Some(new);
+                                }
+                                continue;
+                            }
                             let events = turn.translator.on_acp_update(update);
                             emit_protocol(&turn.sink, &conversation_id, events);
                         }
@@ -1311,35 +1342,68 @@ pub fn spawn_acp_session(
                         if value.get("id").is_some() { acp_decline_request(&mut stdin, &value).await; }
                         continue;
                     }
+                    if let Some((_, sink)) = title_request.take_if(|(id, _)| {
+                        value.get("id").and_then(Value::as_u64) == Some(*id)
+                    }) {
+                        let listed = value
+                            .pointer("/result/sessions")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .find(|s| s.get("sessionId").and_then(Value::as_str) == Some(&session_id));
+                        if let Some(new) = listed.and_then(acp_title) {
+                            emit_protocol(&sink, &conversation_id, vec![title_event(&new)]);
+                            title = Some(new);
+                        }
+                        continue;
+                    }
                     let Some(turn) = active.as_mut() else { continue };
                     let Some(id) = value.get("id").and_then(Value::as_u64) else { continue };
                     if !turn.prompt_ids.remove(&id) { continue; }
                     let error = value.get("error").map(Value::to_string).or_else(|| acp_stop_reason_error(&value));
                     turn.prompt_error = turn.prompt_error.take().or(error);
-                    // Keep admission locked until agent_end marks the host turn
-                    // closing, so a racing steer can be dispatched after settlement.
-                    let mut pending = opencode_pending_prompts.as_ref().map(|count| count.lock().unwrap());
-                    if let Some(count) = pending.as_mut() {
-                        **count -= 1;
-                        if **count > 0 { continue; }
+                    let sink = {
+                        // Keep admission locked until agent_end marks the host turn
+                        // closing, so a racing steer can be dispatched after settlement.
+                        let mut pending = opencode_pending_prompts.as_ref().map(|count| count.lock().unwrap());
+                        if let Some(count) = pending.as_mut() {
+                            **count -= 1;
+                            if **count > 0 { continue; }
+                        }
+                        let mut turn = active.take().expect("active turn exists");
+                        permission_params.clear();
+                        let error = turn.prompt_error.take();
+                        emit_protocol(
+                            &turn.sink,
+                            &conversation_id,
+                            turn.translator.finish(error.as_deref()),
+                        );
+                        let streamed = turn.translator.opened;
+                        let sink = turn.sink.clone();
+                        let _ = turn.outcome.send(CliTurnOutcome {
+                            resume_id: Some(session_id.clone()),
+                            messages: turn.translator.take_messages(),
+                            aborted: false,
+                            streamed,
+                            resume_rejected: false,
+                            error,
+                        });
+                        sink
+                    };
+                    if title.is_none() && can_list {
+                        let id = next_id;
+                        next_id += 1;
+                        let _ = acp_write(
+                            &mut stdin,
+                            &json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "method": "session/list",
+                                "params": { "cwd": cwd_string }
+                            }),
+                        ).await;
+                        title_request = Some((id, sink));
                     }
-                    let mut turn = active.take().expect("active turn exists");
-                    permission_params.clear();
-                    let error = turn.prompt_error.take();
-                    emit_protocol(
-                        &turn.sink,
-                        &conversation_id,
-                        turn.translator.finish(error.as_deref()),
-                    );
-                    let streamed = turn.translator.opened;
-                    let _ = turn.outcome.send(CliTurnOutcome {
-                        resume_id: Some(session_id.clone()),
-                        messages: turn.translator.take_messages(),
-                        aborted: false,
-                        streamed,
-                        resume_rejected: false,
-                        error,
-                    });
                 }
             }
         }

@@ -32,7 +32,6 @@ import {
   loadContextUsage,
   persistContextUsage,
 } from "./context-usage-store";
-import { isReviewRequestDetails, type ReviewRequestDetails } from "./review";
 import { computeDigest, type ActivityDigest } from "./thread-activity";
 import type {
   BashResult,
@@ -56,7 +55,7 @@ interface ChatsStore {
   streamingIds: Set<string>;
   /** True once we've finished loading the IDB snapshot for the active conv. */
   hydrated: Record<string, boolean>;
-  /** Lightweight card previews (last reply / artifact count / review payload)
+  /** Lightweight card previews (last reply / artifact count)
    *  for conversations that are NOT resident in `chats`. Loaded from the small
    *  `cetus:preview:*` IDB records so the board can light up its badges without
    *  hydrating full message lists (which froze startup once the cache grew).
@@ -120,11 +119,9 @@ interface ChatsStore {
    *  "claude-code"). Mirrors the marker the backend persists to the transcript. */
   runtimeSwitch: (id: string, from: string, to: string) => void;
   setError: (id: string, message: string | null) => void;
-  /** Locally end an interrupted run (abort emits no agent_end). Flips
-   *  isStreaming false so the write-through cache flushes the rendered turn.
-   *  keepPartial keeps the in-flight assistant turn (settled) instead of
-   *  dropping it — for CLI backends, which persist the partial on abort. */
-  endStream: (id: string, keepPartial?: boolean) => void;
+  /** Locally end an interrupted run, keeping its partial turn. Flips
+   *  isStreaming false so the write-through cache flushes what was rendered. */
+  endStream: (id: string) => void;
   /** Hydrate from IDB cache without going through the reducer (already-rendered). */
   hydrate: (id: string, messages: RenderedMessage[]) => void;
   /** Copy the settled rendered view from one conversation id to another. */
@@ -475,9 +472,9 @@ export const useChatStore = create<ChatsStore>()((set, get) => ({
     flushPiEvents();
     set((s) => step(s, id, { type: "set_error", message }));
   },
-  endStream: (id, keepPartial) => {
+  endStream: (id) => {
     flushPiEvents();
-    set((s) => step(s, id, { type: "end_stream", keepPartial }));
+    set((s) => step(s, id, { type: "end_stream" }));
   },
   hydrate: (id, messages) => {
     flushPiEvents();
@@ -988,7 +985,6 @@ export interface ConvPreview {
   v: 1;
   lastReply: string | null;
   artifactCount: number;
-  review: ReviewRequestDetails | null;
   /** Opening user prompt and reply count, for the Threads feed. Optional:
    *  records written before the feed existed lack them. */
   firstPrompt?: string | null;
@@ -1050,31 +1046,11 @@ export function computeArtifactCount(messages: RenderedMessage[]): number {
   return n;
 }
 
-export function computeLatestReviewRequest(
-  messages: RenderedMessage[],
-): ReviewRequestDetails | null {
-  let latest: ReviewRequestDetails | null = null;
-  for (const m of messages) {
-    for (const b of m.blocks) {
-      if (
-        b.kind === "tool_use" &&
-        b.name === "request_review" &&
-        b.result &&
-        isReviewRequestDetails(b.result.details)
-      ) {
-        latest = b.result.details as ReviewRequestDetails; // last one wins
-      }
-    }
-  }
-  return latest;
-}
-
 function computePreview(messages: RenderedMessage[]): ConvPreview {
   return {
     v: 1,
     lastReply: computeLastReplyPreview(messages),
     artifactCount: computeArtifactCount(messages),
-    review: computeLatestReviewRequest(messages),
     firstPrompt: computeFirstPromptPreview(messages),
     replyCount: computeReplyCount(messages),
     digest: computeDigest(messages),

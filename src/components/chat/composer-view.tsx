@@ -17,7 +17,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatBytes } from "@/lib/artifact";
 import { Button } from "@/components/ui/button";
 import { ImageLightbox } from "@/components/chat/image-lightbox";
-import { ModelPicker } from "@/components/chat/model-picker";
 import {
   BackendPicker,
   nextRuntimeTarget,
@@ -42,7 +41,7 @@ import {
 } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
-import type { BackendId, ModelChoice } from "@/lib/types";
+import type { BackendId } from "@/lib/types";
 import { LONG_PASTE_CHARS, composerControlClass } from "./composer-utils";
 import { GitBranchIndicator } from "./git-branch-indicator";
 import {
@@ -141,8 +140,6 @@ export function renderComposer({
   setBackend,
   setRuntimeReady,
   onPendingBackendChange,
-  modelChoice,
-  onModelChange,
   ambientAvailable,
   toggleAmbient,
   ambientOn,
@@ -241,8 +238,6 @@ export function renderComposer({
   setBackend: Dispatch<SetStateAction<BackendId>>;
   setRuntimeReady: Dispatch<SetStateAction<boolean>>;
   onPendingBackendChange: ((backend: BackendId) => void) | undefined;
-  modelChoice: ModelChoice;
-  onModelChange: (next: ModelChoice) => void;
   ambientAvailable: boolean;
   toggleAmbient: () => void;
   ambientOn: boolean;
@@ -819,9 +814,7 @@ export function renderComposer({
               />
             }
           />
-          {/* Runtime on the left, its model/effort tuning on the right — the
-              BackendPicker renders the CLI tuning menu itself; the pi model
-              picker follows for the built-in runtime. */}
+          {/* Runtime on the left, its model/effort tuning on the right. */}
           <BackendPicker
             conversationId={conversationId ?? null}
             disabled={disabled}
@@ -839,13 +832,6 @@ export function renderComposer({
               if (!conversationId) onPendingBackendChange?.(b);
             }}
           />
-          {backend === "pi" && (
-            <ModelPicker
-              value={modelChoice}
-              onChange={onModelChange}
-              disabled={disabled}
-            />
-          )}
           {ambientAvailable && (
             <button
               type="button"

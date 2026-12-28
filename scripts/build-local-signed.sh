@@ -23,9 +23,8 @@ cd "$REPO_ROOT"
 : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY in scripts/signing.env (see scripts/signing.env.example)}"
 
 echo "→ Building app bundle (unsigned)…"
-# package-electron.mjs assembles the pi sidecar tree itself if it's missing,
-# and prints the .app path on its last stdout line. Signing happens below so
-# the nested pi/.node binaries get signed too.
+# package-electron.mjs prints the .app path on its last stdout line. Signing
+# happens below so the nested binaries get signed too.
 APP="$(node scripts/package-electron.mjs | tail -1)"
 [ -d "$APP" ] || { echo "no .app produced by scripts/package-electron.mjs" >&2; exit 1; }
 

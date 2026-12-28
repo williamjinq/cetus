@@ -11,7 +11,6 @@ import { api } from "@/lib/api";
 import { useChatStore } from "@/lib/chat-store";
 import {
   type Conversation,
-  type ModelChoice,
   type BackendId,
 } from "@/lib/types";
 import { Outgoing, prepareOutgoing } from "./home-utils";
@@ -25,11 +24,9 @@ export function useDetailActions({
   detailId,
   setDetailFocusToken,
   setQueued,
-  isCliConv,
   retryConversation,
   queuedRef,
   removeQueued,
-  setDetailModelChoice,
   setDetailWorkspaceDir,
   setConversations,
 }: {
@@ -49,14 +46,12 @@ export function useDetailActions({
   detailId: string | null;
   setDetailFocusToken: Dispatch<SetStateAction<number>>;
   setQueued: Dispatch<SetStateAction<Record<string, QueuedMessage[]>>>;
-  isCliConv: (id: string | null) => boolean;
   retryConversation: (
     id: string | null,
     send: (text: string, attachments?: ComposerAttachment[]) => Promise<void>,
   ) => Promise<void>;
   queuedRef: RefObject<Record<string, QueuedMessage[]>>;
   removeQueued: (convId: string, id: string) => void;
-  setDetailModelChoice: Dispatch<SetStateAction<ModelChoice>>;
   setDetailWorkspaceDir: Dispatch<SetStateAction<string | null>>;
   setConversations: Dispatch<SetStateAction<Conversation[]>>;
 }) {
@@ -145,7 +140,7 @@ export function useDetailActions({
     // Bailing out: drop anything parked for this conversation rather than
     // auto-delivering the queue after the abort lands (mirrors onAbort).
     setQueued((q) => ({ ...q, [detailId]: [] }));
-    chatStore.getState().endStream(detailId, isCliConv(detailId));
+    chatStore.getState().endStream(detailId);
     await api.abort(detailId);
   }
 
@@ -165,13 +160,6 @@ export function useDetailActions({
     void onDetailSend(item.text, item.attachments, item.runtime);
   }
 
-  async function onDetailModelChange(next: ModelChoice) {
-    setDetailModelChoice(next);
-    if (detailId) {
-      api.setModelChoice(detailId, next).catch(console.error);
-    }
-  }
-
   async function onDetailWorkspaceChange(dir: string) {
     setDetailWorkspaceDir(dir);
     if (detailId) {
@@ -183,7 +171,6 @@ export function useDetailActions({
   }
   return {
     deliverQueued,
-    onDetailModelChange,
     onDetailWorkspaceChange,
     onDetailSend,
     onDetailAbort,

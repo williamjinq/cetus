@@ -1,7 +1,4 @@
-use super::{
-    err, now_ms, AppState, CmdResult, Conversation, ModelChoice, Path, Serialize, State, Uuid,
-    Value,
-};
+use super::{err, now_ms, AppState, CmdResult, Conversation, Path, Serialize, State, Uuid, Value};
 
 #[host::command]
 pub async fn list_conversations(
@@ -27,7 +24,6 @@ pub async fn conversation_summaries(
     ids: Vec<String>,
 ) -> CmdResult<std::collections::HashMap<String, ConversationSummary>> {
     let store = state.store.clone();
-    let app_data_dir = state.app_data_dir.clone();
     host::async_runtime::spawn_blocking(move || {
         let mut out = std::collections::HashMap::new();
         for id in ids {
@@ -35,7 +31,7 @@ pub async fn conversation_summaries(
                 continue;
             };
             let (first_prompt, last_reply) =
-                crate::search_index::prompt_and_reply(&store, &app_data_dir, &conv, 600);
+                crate::search_index::prompt_and_reply(&store, &conv, 600);
             out.insert(
                 id,
                 ConversationSummary {
@@ -55,7 +51,6 @@ pub async fn new_conversation(
     app: host::AppHandle,
     state: State<'_, AppState>,
     workspace_dir: Option<String>,
-    model: Option<ModelChoice>,
 ) -> CmdResult<Conversation> {
     let workspace = match workspace_dir {
         Some(dir) => crate::folders::ensure_workspace(&app, &dir)?,
@@ -65,13 +60,6 @@ pub async fn new_conversation(
         }
     };
 
-    // Mint the id up front; the pi is spawned lazily by `pi_for` on first use
-    // (send_prompt / switch) rather than here. Spawning a pi eagerly costs a
-    // subprocess launch + two RPC round-trips before this command can return,
-    // which made the UI stall between Enter and the conversation appearing.
-    // Deferring it lets the row land instantly so the optimistic bubble renders
-    // right away; `pi_for` mints the session (empty `session_file` below) and
-    // applies the model the moment the prompt actually goes out.
     let id = Uuid::new_v4().to_string();
     let now = now_ms();
     let c = Conversation {
@@ -79,7 +67,6 @@ pub async fn new_conversation(
         title: String::new(),
         session_file: String::new(),
         workspace_dir: workspace.to_string_lossy().to_string(),
-        model: model.unwrap_or_default(),
         created_at: now,
         updated_at: now,
         archived_at: None,
@@ -88,7 +75,8 @@ pub async fn new_conversation(
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".to_string(),
-        backend: crate::store::default_backend(),
+        review_note: None,
+        backend: crate::cli_backend::default_runtime(&state.store),
         cli_model: String::new(),
         cli_effort: String::new(),
         run_state: "idle".to_string(),
@@ -112,91 +100,7 @@ pub async fn fork_conversation(
         .map_err(err)?
         .ok_or_else(|| "conversation not found".to_string())?;
 
-    // CLI-backend conversations fork by cloning the persisted transcript.
-    if cetus_bridge::cli_agent::CliBackend::from_id(&source.backend).is_some() {
-        return fork_cli_conversation(&state, &source, message_id, message_index).await;
-    }
-
-    // Ensure a lazily-created conversation has a concrete session file before
-    // cloning it. For normal chats this is already populated.
-    let source_session = if source.session_file.is_empty() {
-        let _ = state.pi_for(&id).await.map_err(err)?;
-        state
-            .store
-            .get(&id)
-            .map_err(err)?
-            .ok_or_else(|| "conversation not found".to_string())?
-            .session_file
-    } else {
-        source.session_file.clone()
-    };
-    if source_session.is_empty() {
-        return Err("conversation has no session to fork".to_string());
-    }
-
-    let new_id = Uuid::new_v4().to_string();
-    let ext = Path::new(&source_session)
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("jsonl");
-    let fork_session = state
-        .sessions_dir()
-        .join(format!("{new_id}.{ext}"))
-        .to_string_lossy()
-        .to_string();
-    // The source may be mid-run and appending: keep only complete JSONL lines,
-    // or the fork's next entry would be glued onto a torn one.
-    let mut session_bytes = std::fs::read(&source_session).map_err(err)?;
-    let complete = session_bytes
-        .iter()
-        .rposition(|b| *b == b'\n')
-        .map_or(session_bytes.len(), |i| i + 1);
-    session_bytes.truncate(complete);
-    std::fs::write(&fork_session, session_bytes).map_err(err)?;
-
-    let now = now_ms();
-    let c = Conversation {
-        id: new_id.clone(),
-        title: if source.title.trim().is_empty() {
-            String::new()
-        } else {
-            format!("{} (fork)", source.title)
-        },
-        session_file: fork_session,
-        workspace_dir: source.workspace_dir.clone(),
-        model: source.model.clone(),
-        created_at: now,
-        updated_at: now,
-        archived_at: None,
-        unread_at: None,
-        source_automation_id: None,
-        parallel_group_id: None,
-        solution_index: None,
-        review_state: "none".to_string(),
-        backend: crate::store::default_backend(),
-        cli_model: String::new(),
-        cli_effort: String::new(),
-        run_state: "idle".to_string(),
-        pinned_at: None,
-        owner_id: None,
-    };
-    state.store.insert(&c).map_err(err)?;
-
-    let pi = state.pi_for(&new_id).await.map_err(err)?;
-    let mut messages = pi.get_messages().await.map_err(err)?;
-    if message_id.as_deref().is_some() || message_index.is_some() {
-        let target_idx = find_fork_target_index(&messages, message_id.as_deref(), message_index)
-            .ok_or_else(|| "fork target message not found".to_string())?;
-        let forkable = pi.get_fork_messages().await.map_err(err)?;
-        if let Some(entry_id) = next_user_entry_after(&messages, &forkable, target_idx)? {
-            let _ = pi.fork(entry_id).await.map_err(err)?;
-            messages = pi.get_messages().await.map_err(err)?;
-        }
-    }
-    Ok(SwitchResponse {
-        conversation: c,
-        messages,
-    })
+    fork_cli_conversation(&state, &source, message_id, message_index).await
 }
 
 /// Matched by the frontend (use-conversation-actions.tsx) to explain the refusal.
@@ -263,7 +167,6 @@ async fn fork_cli_conversation(
         },
         session_file: String::new(),
         workspace_dir: source.workspace_dir.clone(),
-        model: source.model.clone(),
         created_at: now,
         updated_at: now,
         archived_at: None,
@@ -272,6 +175,7 @@ async fn fork_cli_conversation(
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".to_string(),
+        review_note: None,
         backend: source.backend.clone(),
         cli_model: source.cli_model.clone(),
         cli_effort: source.cli_effort.clone(),
@@ -352,29 +256,6 @@ fn find_fork_target_index(
     None
 }
 
-fn next_user_entry_after<'a>(
-    messages: &[Value],
-    forkable: &'a [Value],
-    target_idx: usize,
-) -> CmdResult<Option<&'a str>> {
-    let mut user_ordinal = 0usize;
-    for (idx, msg) in messages.iter().enumerate() {
-        if msg.get("role").and_then(|v| v.as_str()) != Some("user") {
-            continue;
-        }
-        if idx > target_idx {
-            return forkable
-                .get(user_ordinal)
-                .and_then(|v| v.get("entryId"))
-                .and_then(|v| v.as_str())
-                .map(Some)
-                .ok_or_else(|| "fork entry missing id".to_string());
-        }
-        user_ordinal += 1;
-    }
-    Ok(None)
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SwitchResponse {
@@ -392,21 +273,7 @@ pub async fn switch_conversation(
         .get(&id)
         .map_err(err)?
         .ok_or_else(|| "conversation not found".to_string())?;
-    // CLI-backend conversations replay from the persisted transcript — their
-    // session_file is a resume token, not a pi session, so a pi must never be
-    // spawned against it.
-    if cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend).is_some() {
-        let messages = state.store.list_cli_messages(&id).map_err(err)?;
-        return Ok(SwitchResponse {
-            conversation: conv,
-            messages,
-        });
-    }
-    // pi_for lazy-spawns if this is the first time the conversation is opened
-    // since the app launched. The fresh pi's switch_session + apply_choice
-    // happen inside pi_for.
-    let pi = state.pi_for(&id).await.map_err(err)?;
-    let messages = pi.get_messages().await.map_err(err)?;
+    let messages = state.store.list_cli_messages(&id).map_err(err)?;
     Ok(SwitchResponse {
         conversation: conv,
         messages,
@@ -489,7 +356,6 @@ pub async fn archive_conversation(
     // Archived conversations don't keep an idle pi around — reclaim the
     // process. Un-archiving just leaves it cold; next interaction lazy-spawns.
     if archive {
-        state.kill_pi(&id).await;
         state.abort_cli_turn(&id);
         state.kill_claude_session(&id);
         state.kill_codex_session(&id);
@@ -509,7 +375,7 @@ pub async fn archive_conversation(
 }
 
 /// Set a conversation's human-in-the-loop review state. Called by the frontend
-/// when the `request_review` tool fires (→ "pending"), and by the board's
+/// when the agent runs `cetus review` (→ "pending"), and by the board's
 /// approve ("approved") / send-back ("none") actions. Returns the updated row so
 /// the UI can re-bucket the card.
 #[host::command]
@@ -520,7 +386,7 @@ pub async fn set_review_state(
 ) -> CmdResult<Conversation> {
     state
         .store
-        .set_review_state(&id, &state_value, now_ms())
+        .set_review_state(&id, &state_value, None, now_ms())
         .map_err(err)?;
     state
         .store
@@ -540,7 +406,6 @@ pub async fn delete_conversation(state: State<'_, AppState>, id: String) -> CmdR
 /// auto-delete sweep in `auto_archive.rs` so both paths clean up identically.
 pub async fn purge_conversation(state: &AppState, id: &str) -> CmdResult<()> {
     let id = id.to_string();
-    state.kill_pi(&id).await;
     state.abort_cli_turn(&id);
     state.kill_claude_session(&id);
     state.kill_codex_session(&id);

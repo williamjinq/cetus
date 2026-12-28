@@ -14,8 +14,7 @@
 #   scripts/build-release.sh --install       # also copy the .app into /Applications
 #
 # WITHOUT --notarize you still get a real hardened-runtime build — enough to
-# confirm the app launches and the JIT'ing pi sidecar + native .node modules
-# load under hardened runtime (the #1 thing that breaks on notarized builds).
+# confirm the app launches and its native addon loads under hardened runtime (the #1 thing that breaks on notarized builds).
 # WITH --notarize you additionally prove Gatekeeper accepts the download.
 set -euo pipefail
 

@@ -22,9 +22,7 @@ import { api } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
 import { loadRecentWorkspaces } from "@/lib/recent-workspaces";
 import {
-  DEFAULT_MODEL_CHOICE,
   type BackendId,
-  type ModelChoice,
   type Owner,
   type OwnerAutonomy,
   type OwnerWorkspace,
@@ -48,7 +46,6 @@ export function NewOwnerDialog({
   const [repos, setRepos] = useState<OwnerWorkspace[]>([]);
   const [autonomy, setAutonomy] = useState<OwnerAutonomy>("auto");
   const [backend, setBackend] = useState<BackendId>(defaultBackend);
-  const [model, setModel] = useState<ModelChoice>(DEFAULT_MODEL_CHOICE);
   const [cliModel, setCliModel] = useState("");
   const [cliEffort, setCliEffort] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +58,6 @@ export function NewOwnerDialog({
     setRepos([]);
     setAutonomy("auto");
     setBackend(defaultBackend);
-    setModel(DEFAULT_MODEL_CHOICE);
     setCliModel("");
     setCliEffort("");
     setError(null);
@@ -104,10 +100,9 @@ export function NewOwnerDialog({
         workspaces: repos,
         autonomy,
         maxRunsPerDay: 6,
-        model,
         backend,
-        cliModel: backend === "pi" ? "" : cliModel,
-        cliEffort: backend === "pi" ? "" : cliEffort,
+        cliModel,
+        cliEffort,
       });
       onOpenChange(false);
       onCreated(owner, conversation?.id ?? null);
@@ -207,7 +202,6 @@ export function NewOwnerDialog({
             <Label>{t("field.runtime")}</Label>
             <RuntimeField
               backend={backend}
-              model={model}
               cliModel={cliModel}
               cliEffort={cliEffort}
               onBackend={(b) => {
@@ -215,7 +209,6 @@ export function NewOwnerDialog({
                 setCliModel("");
                 setCliEffort("");
               }}
-              onModel={setModel}
               onCliModel={setCliModel}
               onCliEffort={setCliEffort}
             />

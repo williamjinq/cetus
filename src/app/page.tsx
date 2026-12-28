@@ -34,13 +34,11 @@ import {
   type Automation,
   type AutomationInput,
   type Conversation,
-  type ModelChoice,
   type QuickLaunchPayload,
   type BackendId,
 } from "@/lib/types";
 import { OPEN_RUNTIME_SETTINGS_EVENT } from "@/lib/runtime-settings";
 import { useRuntimeSlots } from "@/components/chat/backend-picker";
-import { saveModelChoice } from "@/lib/model-choice";
 import { useConversationAutoSort } from "@/lib/conversation-order";
 import { nextConversationIdInWorkspace } from "@/lib/collapsed-workspaces";
 import {
@@ -105,7 +103,6 @@ export default function Home() {
     activeIdRef,
     setSettingsOpen,
     setConversations,
-    setStoredProviders,
     setDefaultWorkspace,
     setRecentWorkspaces,
     setHiddenWorkspaces,
@@ -135,7 +132,6 @@ export default function Home() {
     setDetailId,
     activeId,
     setLoadingChatId,
-    setModelChoice,
     view,
     mode,
     keyboardShortcuts,
@@ -163,13 +159,11 @@ export default function Home() {
     bottomWorkspacePresence,
     workspaceDir,
     onSendRef,
-    modelChoice,
     retryingRef,
     setRetrying,
     pendingBackend,
     pendingCliModel,
     pendingCliEffort,
-    setDetailModelChoice,
     setDetailWorkspaceDir,
     setDetailFocusToken,
     setDetailLoading,
@@ -180,7 +174,6 @@ export default function Home() {
     sidebarOpen,
     paletteOpen,
     detailLoading,
-    detailModelChoice,
     detailWorkspaceDir,
     detailFocusToken,
     retrying,
@@ -192,7 +185,6 @@ export default function Home() {
     onPendingTuningChange,
     editingAutomation,
     settingsEverOpened,
-    storedProviders,
     historyQuery,
     historyFrame,
     activityIds,
@@ -235,8 +227,9 @@ export default function Home() {
     runtime: ComposerRuntimeSelection | undefined,
     beforeIds: string[] = [],
   ) {
-    // A runtime picked in Cetus's composer runs now, beside Cetus's turn.
+    // Another runtime picked in the manager's composer runs now, beside its turn.
     if (sendDirectFromCetus(convId, text, attachments, runtime)) return;
+    if (isManager(convId)) runtime = undefined;
     // The composer's `streaming` prop is a rendered snapshot. A completion can
     // settle the store after that render but just before Enter reaches here;
     // queueing from the stale prop would miss the already-fired active→idle
@@ -326,20 +319,9 @@ export default function Home() {
     );
   }, []);
 
-  const refreshKeys = useCallback(async () => {
-    const keys = await api.listApiKeys();
-    setStoredProviders(keys);
-    return keys;
-  }, []);
-
   useEffect(() => {
-    refreshKeys()
-      .then((keys) => {
-        if (keys.length === 0) setSettingsOpen(true);
-      })
-      .catch(console.error);
     api.defaultWorkspace().then(setDefaultWorkspace).catch(console.error);
-  }, [refreshKeys]);
+  }, []);
 
   useEffect(() => {
     const refresh = () => {
@@ -479,9 +461,6 @@ export default function Home() {
 
   // Identity-stable SettingsPage props — the panel stays mounted after first
   // open and is memoized, so unstable inline callbacks here would defeat that.
-  const onSettingsSaved = useCallback(() => {
-    refreshKeys().catch(console.error);
-  }, [refreshKeys]);
   const onSettingsConversationsChanged = useCallback(
     (restored?: Conversation) => {
       if (restored) {
@@ -686,7 +665,6 @@ export default function Home() {
       if (cancelled) return;
       const row = conversationsRef.current.find((c) => c.id === lastId);
       if (row) {
-        setModelChoice(row.model);
         setWorkspaceDir(row.workspaceDir);
       }
       // The auto-resume sweep may have seeded this conversation (resume prompt
@@ -721,7 +699,6 @@ export default function Home() {
         .switchConversation(lastId)
         .then(({ conversation, messages }) => {
           if (cancelled || isStale()) return;
-          setModelChoice(conversation.model);
           setWorkspaceDir(conversation.workspaceDir);
           if (
             (!cached || cached.length === 0 || cachedUnfaithful) &&
@@ -990,7 +967,6 @@ export default function Home() {
     chatStore,
     setActiveId,
     conversationsRef,
-    setModelChoice,
     setWorkspaceDir,
   });
 
@@ -1269,16 +1245,6 @@ export default function Home() {
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const onOpenDetail = useCallback((id: string) => setDetailId(id), []);
 
-  async function onModelChange(next: ModelChoice) {
-    // An explicit pick is what the sticky new-chat choice (and the quick
-    // launcher) should follow; conversation switches deliberately don't save.
-    setModelChoice(next);
-    saveModelChoice(next);
-    if (activeId) {
-      api.setModelChoice(activeId, next).catch(console.error);
-    }
-  }
-
   async function onWorkspaceChange(dir: string) {
     setWorkspaceDir(dir);
     if (activeId) {
@@ -1296,7 +1262,6 @@ export default function Home() {
     workspaceDir,
     setActiveId,
     setWorkspaceDir,
-    modelChoice,
     setFocusToken,
     maybeClearReview: (...args) => maybeClearReview(...args),
     refreshList,
@@ -1323,20 +1288,30 @@ export default function Home() {
     ) {
       return Promise.resolve();
     }
-    return useMessageActionsResult.onSend(...args);
+    return useMessageActionsResult.onSend(
+      text,
+      attachments,
+      activeId && isManager(activeId) ? undefined : runtime,
+    );
   }
-  /** In Cetus (a folder's coordinator), picking another runtime in the
-   *  composer means "run this there", not "switch Cetus's runtime": the
-   *  message starts that runtime's session directly. True when handled. */
+  /** A folder's thread manager. Its runtime and model come from the manager
+   *  setting, never from its composer. */
+  function isManager(convId: string): boolean {
+    return isCoordinatorId(useCoordinatorStore.getState().registry, convId);
+  }
+  /** Picking another runtime in the manager's composer means "run this there",
+   *  not "switch the manager": the message starts that runtime's session
+   *  directly. True when handled. */
   function sendDirectFromCetus(
     convId: string,
     text: string,
     attachments: ComposerAttachment[],
     runtime: ComposerRuntimeSelection | undefined,
   ): boolean {
-    if (!runtime || runtime.backend === "pi") return false;
-    if (!isCoordinatorId(useCoordinatorStore.getState().registry, convId))
+    const { manager } = useCoordinatorStore.getState();
+    if (!runtime || !manager || runtime.backend === manager.backend)
       return false;
+    if (!isManager(convId)) return false;
     startDirectRef.current(convId, text, attachments, runtime).catch((e) => {
       console.error("[cetus] direct start failed", e);
       toast.error(String(e));
@@ -1345,11 +1320,6 @@ export default function Home() {
   }
   function onBash(...args: Parameters<typeof useMessageActionsResult.onBash>) {
     return useMessageActionsResult.onBash(...args);
-  }
-  function isCliConv(
-    ...args: Parameters<typeof useMessageActionsResult.isCliConv>
-  ) {
-    return useMessageActionsResult.isCliConv(...args);
   }
   function onAbort(
     ...args: Parameters<typeof useMessageActionsResult.onAbort>
@@ -1383,7 +1353,6 @@ export default function Home() {
   }
   const useQuickLaunchResult = useQuickLaunch({
     setView,
-    setModelChoice,
     activeId,
     conversations,
     onSelect,
@@ -1468,33 +1437,30 @@ export default function Home() {
     // Named before the first send so auto-titling keeps it.
     if (opts?.title) c = await api.renameConversation(id, opts.title);
     // Runtime chosen in the dialog — the shared pending state (same one the chat
-    // hero + quick launcher use). Applied before the first prompt goes out so it
-    // already routes through Claude Code / Codex.
+    // hero + quick launcher use), applied before the first prompt goes out.
     const backend = opts?.backend ?? pendingBackend;
-    if (backend !== "pi") {
-      try {
-        await api.setConversationBackend(id, backend);
-        c = { ...c, backend };
-        if (opts?.cliModel || opts?.cliEffort) {
-          await api.setConversationCliModel(
-            id,
-            opts.cliModel ?? "",
-            opts.cliEffort ??
-              (backend === pendingBackend ? pendingCliEffort : ""),
-          );
-        } else if (
-          backend === pendingBackend &&
-          (pendingCliModel || pendingCliEffort)
-        ) {
-          await api.setConversationCliModel(
-            id,
-            pendingCliModel,
-            pendingCliEffort,
-          );
-        }
-      } catch (e) {
-        console.error("[create-task] set backend failed", e);
+    try {
+      await api.setConversationBackend(id, backend);
+      c = { ...c, backend };
+      if (opts?.cliModel || opts?.cliEffort) {
+        await api.setConversationCliModel(
+          id,
+          opts.cliModel ?? "",
+          opts.cliEffort ??
+            (backend === pendingBackend ? pendingCliEffort : ""),
+        );
+      } else if (
+        backend === pendingBackend &&
+        (pendingCliModel || pendingCliEffort)
+      ) {
+        await api.setConversationCliModel(
+          id,
+          pendingCliModel,
+          pendingCliEffort,
+        );
       }
+    } catch (e) {
+      console.error("[create-task] set backend failed", e);
     }
     // Before the row shows up or anything can fail, so it lands in the right
     // list from the start.
@@ -1502,7 +1468,6 @@ export default function Home() {
     // Show the new card immediately via a local insert (no IPC); the .finally
     // refreshList below re-sorts once the run starts bumping updated_at.
     setConversations((cs) => mergeConversation(cs, c));
-    api.setModelChoice(id, modelChoice).catch(console.error);
     const store = chatStore.getState();
     store.ensure(id);
     let out: Outgoing;
@@ -1536,7 +1501,6 @@ export default function Home() {
     const conv = conversations.find((c) => c.id === detailId);
     if (!conv) return;
     detailSeededRef.current = detailId;
-    setDetailModelChoice(conv.model);
     setDetailWorkspaceDir(conv.workspaceDir);
   }, [detailId, conversations]);
   useEffect(() => {
@@ -1604,11 +1568,9 @@ export default function Home() {
     detailId,
     setDetailFocusToken,
     setQueued,
-    isCliConv,
     retryConversation,
     queuedRef,
     removeQueued,
-    setDetailModelChoice,
     setDetailWorkspaceDir,
     setConversations,
   });
@@ -1636,11 +1598,6 @@ export default function Home() {
     ...args: Parameters<typeof useDetailActionsResult.steerQueuedDetail>
   ) {
     return useDetailActionsResult.steerQueuedDetail(...args);
-  }
-  function onDetailModelChange(
-    ...args: Parameters<typeof useDetailActionsResult.onDetailModelChange>
-  ) {
-    return useDetailActionsResult.onDetailModelChange(...args);
   }
   function onDetailWorkspaceChange(
     ...args: Parameters<typeof useDetailActionsResult.onDetailWorkspaceChange>
@@ -1681,7 +1638,6 @@ export default function Home() {
     setWorkspaceDir,
     defaultWorkspace,
     setView,
-    setModelChoice,
     setFocusToken,
     applyReviewedRow,
   });
@@ -1735,7 +1691,6 @@ export default function Home() {
     setTemporaryWorkspaces((dirs) =>
       dirs.includes(conv.workspaceDir) ? dirs : [...dirs, conv.workspaceDir],
     );
-    setModelChoice(conv.model);
     setWorkspaceDir(conv.workspaceDir);
     // Seed the prompt bubble so onSelect takes the client-side fast path and
     // doesn't block the jump on a get_messages round-trip while pi is mid-run.
@@ -1815,13 +1770,11 @@ export default function Home() {
     setPaletteOpen,
     conversations,
     activeId,
-    modelChoice,
     setView,
     onSelect,
     onSettingsConversationsChanged,
     conversationsRef,
     setNewTaskOpen,
-    onModelChange,
     setSettingsOpen,
     setHistoryQuery,
     setHistoryFrame,
@@ -1829,8 +1782,6 @@ export default function Home() {
     detailId,
     setDetailId,
     detailLoading,
-    detailModelChoice,
-    onDetailModelChange,
     detailWorkspaceDir,
     defaultWorkspace,
     onDetailWorkspaceChange,
@@ -1865,8 +1816,6 @@ export default function Home() {
     settingsEverOpened,
     settingsOpen,
     closeSettings,
-    storedProviders,
-    onSettingsSaved,
     openHistoryFromSettings,
     historyOpen,
     historyQuery,

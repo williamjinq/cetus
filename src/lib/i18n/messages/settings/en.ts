@@ -17,43 +17,6 @@ export const en = {
   "appearance.wallpaper.saveError":
     "Could not save the background setting. Please try again.",
 
-  "models.model.reasoningHint":
-    "Turn on Reasoning for models with an effort knob, then enable the levels your endpoint supports. Each level sends its own name by default — type a token to override (e.g. map cetus's levels onto an endpoint that only knows low/medium/high). Pick the effort format your vendor expects; disabled levels are clamped to the nearest enabled one.",
-  "models.model.format": "Format",
-  "models.model.reasoning": "Reasoning",
-  "nav.models": "Models",
-  "models.title": "Models",
-  "models.description":
-    "Configure your DeepSeek API key (stored in your OS keychain; also powers built-in web search and auto-titling) or add custom OpenAI-compatible providers.",
-  "models.deepseek.hint":
-    "Stored in your OS keychain. Saving restarts the pi subprocess so the new key takes effect immediately.",
-  "models.custom.title": "Custom providers",
-  "models.custom.description":
-    "Add your own OpenAI-compatible model providers — a base URL, an API key, and model ids. Their models then appear in the chat model picker alongside DeepSeek.",
-  "models.empty": "No custom providers yet.",
-  "models.add": "Add provider",
-  "models.noKey": "No key",
-  "models.footnote":
-    "Background tasks (auto-titles) use DeepSeek when its key is set, otherwise your first custom provider.",
-  "models.name.label": "Name",
-  "models.name.placeholder": "OpenRouter, my vLLM box, …",
-  "models.baseUrl.label": "Base URL",
-  "models.baseUrl.hint":
-    "OpenAI-compatible endpoint, without /chat/completions.",
-  "models.key.label": "API key",
-  "models.key.placeholder": "sk-… (leave empty for local endpoints)",
-  "models.key.keepStored": "•••••••• (stored — type to replace)",
-  "models.models.label": "Models",
-  "models.model.idPlaceholder": "model id",
-  "models.model.namePlaceholder": "display name (optional)",
-  "models.model.vision": "Vision",
-  "models.model.visionHint":
-    "Turn on Vision for models that accept images — attachments are sent directly to the model.",
-  "models.model.pricingLabel": "Pricing ($/1M tok, optional)",
-  "models.model.inputPrice": "Input",
-  "models.model.outputPrice": "Output",
-  "models.model.cacheReadPrice": "Cached",
-  "models.model.add": "Add model",
   // --- Chrome -----------------------------------------------------------
   "page.title": "Settings",
 
@@ -113,6 +76,9 @@ export const en = {
     "Optional. Add it now, or later in Settings → Models. Stored in your macOS Keychain.",
   "onboarding.runtime.note":
     "Only the agents left on appear in the runtime picker. Change this anytime in Settings → Runtimes.",
+  "onboarding.runtime.none":
+    "No coding agent found on this Mac. Install one, sign in, then check again.",
+  "onboarding.runtime.recheck": "Check again",
   "onboarding.skip": "Skip for now",
   "onboarding.back": "Back",
   "onboarding.done": "Done",
@@ -178,7 +144,6 @@ export const en = {
   "runtimes.title": "Runtimes",
   "runtimes.description":
     "Choose which coding agents appear in runtime pickers and arrange them in your preferred order. The order also sets the ⌃1…⌃9 keyboard shortcuts: whoever is on top gets the first key, presets included.",
-  "runtimes.builtIn": "Built in",
   "runtimes.lastEnabled": "At least one runtime has to stay on",
   "runtimes.installed": "Installed",
   "runtimes.notInstalled": "Not installed",
@@ -240,13 +205,6 @@ export const en = {
   "update.failed": "Update failed. Try again later.",
 
   // --- DeepSeek key & endpoint (shown in Models) ------------------------
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● stored",
-  "apiKeys.unsaved": "● unsaved",
-  "apiKeys.replace": "Replace",
-  "apiKeys.deepseekUrl.label": "DeepSeek API URL",
-  "apiKeys.deepseekUrl.hint":
-    "Optional. Routes all DeepSeek traffic — the agent, web search, and titling — through a custom OpenAI-compatible base URL (proxy or self-host). Blank uses the default api.deepseek.com.",
 
   // --- Notifications ----------------------------------------------------
   "notifications.title": "Notifications",

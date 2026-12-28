@@ -1,7 +1,4 @@
-use super::{
-    host_bridge, locale, model_bridge, pi_rpc, prompts, provider, scheduler, secrets, AppHandle,
-    AppState, Arc, CliInput, CliSteer, CliTurnHandle, Path,
-};
+use super::{scheduler, AppHandle, AppState, Arc, CliInput, CliSteer, CliTurnHandle};
 
 impl AppState {
     pub fn claude_session(
@@ -188,15 +185,8 @@ impl AppState {
 
     /// Whether any agent turn is in flight, on any runtime. A relaunch would
     /// cut it down mid-run, so the idle update restart waits for this to clear.
-    pub async fn any_turn_active(&self) -> bool {
-        if !self.cli_turns.lock().unwrap().is_empty() {
-            return true;
-        }
-        self.pis
-            .lock()
-            .await
-            .values()
-            .any(|pi| pi.is_alive() && pi.is_busy())
+    pub fn any_turn_active(&self) -> bool {
+        !self.cli_turns.lock().unwrap().is_empty()
     }
 
     /// Count a turn dispatch for this conversation and return the new
@@ -310,157 +300,6 @@ impl AppState {
             .map_err(|_| "the agent turn already ended".to_string())
     }
 
-    /// Get-or-spawn the pi process owning `conv_id`. On first call we spawn,
-    /// switch to the persisted session file, and push the conversation's
-    /// model choice onto the fresh pi instance.
-    pub async fn pi_for(&self, conv_id: &str) -> anyhow::Result<Arc<pi_rpc::PiRpc>> {
-        // Reuse a cached pi without probing while it has spoken within this
-        // window; past it, a sleep/wake cycle may have wedged the child.
-        const PROBE_AFTER_IDLE: std::time::Duration = std::time::Duration::from_secs(60);
-        // Probe budget for a long-idle cached pi. A healthy pi answers in
-        // milliseconds; a wedged one costs the user these seconds once, then
-        // gets respawned — instead of every RPC eating the full 30s timeout.
-        const PING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
-
-        // Warm path: reuse the cached pi if its child is still alive. A
-        // conversation left idle for a long time can have its pi die (OS reap on
-        // sleep, crash, …) while the Arc lingers in the pool; reusing that would
-        // write sends into a closed stdin and hang.
-        let cached = self.pis.lock().await.get(conv_id).cloned();
-        if let Some(p) = cached {
-            if p.is_alive() {
-                // Alive-as-a-process isn't enough after a long idle gap: a
-                // machine sleep can leave the child running but unresponsive
-                // (dead sockets, suspended event loop), where is_alive() stays
-                // true and every RPC times out. Probe before trusting it. A
-                // busy pi is exempt — it's mid-turn and guarded by the
-                // stall-based turn timeout instead.
-                if p.is_busy() || p.idle_for() < PROBE_AFTER_IDLE || p.ping(PING_TIMEOUT).await {
-                    return Ok(p);
-                }
-                tracing::warn!(
-                    "pi for {conv_id} alive but unresponsive after {:?} idle; respawning",
-                    p.idle_for()
-                );
-                let mut guard = self.pis.lock().await;
-                // Evict only the instance we probed — another caller may have
-                // already replaced it with a fresh one we must not kill.
-                if guard.get(conv_id).is_some_and(|cur| Arc::ptr_eq(cur, &p)) {
-                    guard.remove(conv_id);
-                }
-            }
-        }
-        // Re-check under a SHORT lock: another caller may have spawned while we
-        // were unlocked (warm probe), or a corpse may still be
-        // here to evict. Then release the lock — the expensive spawn + session
-        // init below must NOT hold it (see the long comment before the install).
-        {
-            let mut guard = self.pis.lock().await;
-            if let Some(p) = guard.get(conv_id) {
-                if p.is_alive() {
-                    return Ok(p.clone());
-                }
-                tracing::info!("pi for {conv_id} died; respawning");
-                guard.remove(conv_id);
-            }
-        }
-        let conv = self
-            .store
-            .get(conv_id)?
-            .ok_or_else(|| anyhow::anyhow!("conversation not found: {conv_id}"))?;
-        let workspace = crate::folders::ensure_workspace(&self.handle, &conv.workspace_dir)
-            .map_err(anyhow::Error::msg)?;
-        let mut env = secrets::load_env();
-        // The `cetus` CLI (socket, PATH shim, caller id, artifact dir) so pi's
-        // bash can reach the app the same way CLI runtimes do — owner runs
-        // depend on `cetus rsi …`.
-        // Local only: a remote workspace's env is replayed on the remote host,
-        // where this Mac's PATH and socket mean nothing.
-        if cetus_bridge::remote::parse_remote_workspace(&conv.workspace_dir).is_none() {
-            env.extend(crate::control::agent_env(&self.app_data_dir, conv_id));
-        } else {
-            env.push((
-                "CETUS_ARTIFACTS_DIR".into(),
-                crate::cli_backend::artifacts_dir(&self.app_data_dir, conv_id)
-                    .to_string_lossy()
-                    .into_owned(),
-            ));
-        }
-        // Custom DeepSeek endpoint (proxy / self-host / region). The
-        // deepseek-endpoint extension reads this and overrides the provider's
-        // baseUrl; absent → pi uses the stock api.deepseek.com.
-        if let Some(base) = provider::deepseek_base_url(&self.store) {
-            env.push(("DEEPSEEK_BASE_URL".into(), base));
-        }
-        // A folder's coordinator gets the thread tools and its brief; the
-        // coordinator-tools extension stays inert in every other pi.
-        if crate::coordinator::is_coordinator(&self.store, conv_id) {
-            env.push(("CETUS_COORDINATOR".into(), "1".into()));
-            let instructions = crate::coordinator::instructions_path(&self.app_data_dir);
-            env.push((
-                "CETUS_COORDINATOR_INSTRUCTIONS".into(),
-                instructions.to_string_lossy().into_owned(),
-            ));
-        }
-        // Concrete "reply in <language>" anchor from the resolved UI locale, so
-        // the model doesn't drift to whatever language recent context was in.
-        let extra = locale::locale_system_prompt(&self.store);
-        let runtime_config = prompts::cetus_runtime_config((!extra.is_empty()).then_some(extra));
-        // Spawn the subprocess and run session init (new/switch + apply_choice,
-        // several RPC round-trips) WITHOUT the pool lock. Holding it here was the
-        // app-wide serialization point: while one conversation cold-started,
-        // every other conversation's pool access blocked. Done unlocked, distinct
-        // conversations spawn concurrently.
-        let event_sink = Arc::new(host_bridge::HostEventSink::new(self.handle.clone()));
-        let task_spawner = Arc::new(host_bridge::HostTaskSpawner);
-        let pi = Arc::new(pi_rpc::PiRpc::spawn(
-            event_sink,
-            task_spawner,
-            &self.pi_bin,
-            &self.sessions_dir,
-            &workspace,
-            env,
-            Some(conv_id.to_string()),
-            runtime_config,
-        )?);
-        // A conversation minted by `new_conversation` has no session yet (it
-        // skips the eager spawn). Create one now; an existing conversation just
-        // re-attaches to its saved session. The freshly-minted file is persisted
-        // only AFTER we win the install race below, so a losing racer can't
-        // overwrite the winner's session pointer (which would strand history).
-        let new_session_file = if conv.session_file.is_empty() {
-            Some(pi.new_session().await?)
-        } else {
-            pi.switch_session(&conv.session_file).await?;
-            None
-        };
-        model_bridge::apply_choice(&pi, &self.store, &conv.model).await?;
-
-        // Install under a SHORT lock, losing a same-id race gracefully: if another
-        // caller finished first and its pi is alive, keep theirs and drop ours —
-        // our Arc's Drop reaps the child we just spawned (its empty session file,
-        // if any, is a harmless orphan since this pi never took a turn).
-        let mut guard = self.pis.lock().await;
-        if let Some(existing) = guard.get(conv_id) {
-            if existing.is_alive() {
-                return Ok(existing.clone());
-            }
-            guard.remove(conv_id);
-        }
-        if let Some(session_file) = new_session_file {
-            self.store.set_session_file(conv_id, &session_file)?;
-        }
-        guard.insert(conv_id.to_string(), pi.clone());
-        Ok(pi)
-    }
-
-    /// Lookup-only — returns None if no pi has been spawned for this id yet.
-    /// Used by ops that should be no-ops when no process exists (abort,
-    /// set_model_choice on an idle conversation, …).
-    pub async fn pi_existing(&self, conv_id: &str) -> Option<Arc<pi_rpc::PiRpc>> {
-        self.pis.lock().await.get(conv_id).cloned()
-    }
-
     pub async fn set_active_conversation(&self, conv_id: Option<String>) {
         *self.active_conversation.lock().await = conv_id;
     }
@@ -469,23 +308,6 @@ impl AppState {
         self.active_conversation.lock().await.clone()
     }
 
-    /// Drop the pi owning `conv_id`. The Arc's Drop kills the child process.
-    pub async fn kill_pi(&self, conv_id: &str) {
-        self.pis.lock().await.remove(conv_id);
-    }
-
-    /// Drop every pi. Used when secrets change so the next pi_for call picks
-    /// up fresh env vars from the keychain.
-    pub async fn kill_all(&self) {
-        self.pis.lock().await.clear();
-    }
-
-    pub fn pi_bin(&self) -> &Path {
-        &self.pi_bin
-    }
-    pub fn sessions_dir(&self) -> &Path {
-        &self.sessions_dir
-    }
     pub fn handle(&self) -> &AppHandle {
         &self.handle
     }
@@ -495,11 +317,8 @@ impl AppState {
     pub fn scheduler_ctx(&self) -> scheduler::SchedulerCtx {
         scheduler::SchedulerCtx {
             store: self.store.clone(),
-            pool: self.pis.clone(),
             inflight: self.inflight.clone(),
             handle: self.handle.clone(),
-            pi_bin: self.pi_bin.clone(),
-            sessions_dir: self.sessions_dir.clone(),
             default_workspace: self.default_workspace.clone(),
         }
     }

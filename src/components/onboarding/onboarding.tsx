@@ -1,16 +1,15 @@
 "use client";
 // First-run setup. Shown once (gated by a localStorage flag, mirroring
-// cetus:notificationPrefs / cetus:lastModelChoice). One quiet card on the
+// cetus:notificationPrefs). One quiet card on the
 // app's own surface; its motion and tile skin live in `styles/onboarding.css`
 // (tactile overrides on top of `styles/lift-tile.css`), while actions use the
 // stock tactile <Button>.
 //
 // Step 1 picks runtimes: cetus probes which agent CLIs are installed and
 // pre-selects the ones that work right now, so a user with Claude Code or
-// Codex signed in starts chatting without pasting any API key. The built-in
-// Cetus agent is just another tile — on by default only when it has a model
-// to run on (or nothing else is installed), with an optional DeepSeek key
-// field. Continue writes the selection to Settings › Runtimes.
+// Codex signed in starts chatting without pasting any API key. With none
+// installed it links to the installers and can check again. Continue writes
+// the selection to Settings › Runtimes.
 //
 // Step 2 grants OS permissions through the same `lib/permissions` calls and
 // copy as Settings → Permissions. Everything here is optional and can be
@@ -23,7 +22,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslation } from "@/lib/i18n";
@@ -31,6 +30,7 @@ import { api } from "@/lib/api";
 import { CetusIcon } from "@/components/brand-icons";
 import { BACKENDS } from "@/components/chat/backend-picker";
 import {
+  DEFAULT_BACKEND,
   DEFAULT_CLI_AGENT_SETTINGS,
   isBackendEnabled,
   runtimeEnabledPatch,
@@ -52,9 +52,15 @@ import {
 const ONBOARDING_KEY = "cetus:onboardingDone";
 
 type CliRuntimeStatus = Awaited<ReturnType<typeof api.getCliRuntimeStatus>>;
-type CliBackendId = Exclude<BackendId, "pi">;
 
-function cliInstalled(status: CliRuntimeStatus, id: CliBackendId): boolean {
+/** Where to get an agent when the Mac has none. */
+const INSTALL_GUIDES: { id: BackendId; url: string }[] = [
+  { id: "claude-code", url: "https://code.claude.com/docs/en/setup" },
+  { id: "codex", url: "https://developers.openai.com/codex/cli" },
+  { id: "opencode", url: "https://opencode.ai/docs" },
+];
+
+function cliInstalled(status: CliRuntimeStatus, id: BackendId): boolean {
   return id === "claude-code" ? status.claudeCode : status[id];
 }
 
@@ -63,37 +69,28 @@ function cliInstalled(status: CliRuntimeStatus, id: CliBackendId): boolean {
 interface Detection {
   saved: CliAgentSettings;
   cli: CliRuntimeStatus | null;
-  /** Cetus has a model to run on: a DeepSeek key or a custom provider. */
-  cetusReady: boolean;
 }
 
-type RowState = "ready" | "notInstalled" | "notSignedIn" | "needsKey" | "unknown";
+type RowState = "ready" | "notInstalled" | "notSignedIn" | "unknown";
 
-function rowState(id: BackendId, d: Detection, cetusReady: boolean): RowState {
-  if (id === "pi") return cetusReady ? "ready" : "needsKey";
+function rowState(id: BackendId, d: Detection): RowState {
   if (!d.cli) return "unknown";
   if (!cliInstalled(d.cli, id)) return "notInstalled";
   if (id === "codex" && d.cli.codexLoggedIn === false) return "notSignedIn";
   return "ready";
 }
 
-/** The pre-selection: every runtime that works right now. Cetus without a
- *  model stays off unless it's the only option, so the default runtime of a
- *  fresh install is one that can actually answer. A runtime the user already
- *  switched off in Settings stays off. */
+/** The pre-selection: every runtime that works right now, so the default
+ *  runtime of a fresh install is one that can actually answer. A runtime the
+ *  user already switched off in Settings stays off. One always stays on. */
 function initialSelection(d: Detection): Record<BackendId, boolean> {
-  const anyCli =
-    d.cli !== null &&
-    BACKENDS.some((b) => b.id !== "pi" && cliInstalled(d.cli!, b.id));
   const selection = {} as Record<BackendId, boolean>;
   for (const { id } of BACKENDS) {
-    const detected =
-      id === "pi"
-        ? d.cetusReady || !anyCli
-        : d.cli === null || cliInstalled(d.cli, id);
-    selection[id] = detected && isBackendEnabled(id, d.saved);
+    selection[id] =
+      (d.cli === null || cliInstalled(d.cli, id)) &&
+      isBackendEnabled(id, d.saved);
   }
-  if (!Object.values(selection).some(Boolean)) selection.pi = true;
+  if (!Object.values(selection).some(Boolean)) selection[DEFAULT_BACKEND] = true;
   return selection;
 }
 
@@ -142,10 +139,8 @@ export function Onboarding() {
   const [selection, setSelection] = useState<Record<BackendId, boolean> | null>(
     null,
   );
-  const [keySaved, setKeySaved] = useState(false);
-  const [deepseekKey, setDeepseekKey] = useState("");
-  const [savingKey, setSavingKey] = useState(false);
-  const [keyError, setKeyError] = useState<string | null>(null);
+  /** Bumped by "Check again". */
+  const [probe, setProbe] = useState(0);
   const { ref: contentRef, height } = useMeasuredHeight(show === true);
 
   useEffect(() => {
@@ -164,16 +159,11 @@ export function Onboarding() {
     Promise.all([
       api.getCliAgentSettings().catch(() => null),
       api.getCliRuntimeStatus().catch(() => null),
-      api.listApiKeys().catch(() => [] as string[]),
-      api.listCustomProviders().catch(() => []),
-    ]).then(([saved, cli, keys, custom]) => {
+    ]).then(([saved, cli]) => {
       if (cancelled) return;
       const next: Detection = {
         saved: { ...DEFAULT_CLI_AGENT_SETTINGS, ...saved },
         cli,
-        cetusReady:
-          keys.includes("deepseek") ||
-          custom.some((provider) => provider.models.length > 0),
       };
       setDetection(next);
       setSelection(initialSelection(next));
@@ -181,24 +171,23 @@ export function Onboarding() {
     return () => {
       cancelled = true;
     };
-  }, [show]);
+  }, [show, probe]);
 
   // Probe statuses only once the permissions step is on screen.
   const { statuses, onChanged, allGranted } = usePermissionStatuses(
     show === true && step === 1,
   );
 
-  const cetusReady = keySaved || detection?.cetusReady === true;
   // Working runtimes first, so the rows that matter lead the list.
   const rows = useMemo(() => {
     if (!detection) return [];
     return BACKENDS.map((backend) => ({
       backend,
-      state: rowState(backend.id, detection, cetusReady),
+      state: rowState(backend.id, detection),
     })).sort(
       (a, b) => Number(b.state === "ready") - Number(a.state === "ready"),
     );
-  }, [detection, cetusReady]);
+  }, [detection]);
   const selectedCount = selection
     ? Object.values(selection).filter(Boolean).length
     : 0;
@@ -236,25 +225,11 @@ export function Onboarding() {
     }
   }
 
-  async function saveDeepseekKey() {
-    const key = deepseekKey.trim();
-    if (!key) return;
-    setSavingKey(true);
-    setKeyError(null);
-    try {
-      await api.setApiKey("deepseek", key);
-      setKeySaved(true);
-      setDeepseekKey("");
-    } catch (error) {
-      setKeyError(String(error));
-    } finally {
-      setSavingKey(false);
-    }
-  }
-
   if (show !== true) return null;
 
-  const keyOpen = selection?.pi === true && !!detection && !cetusReady;
+  const noneInstalled =
+    !!detection?.cli &&
+    !BACKENDS.some((b) => cliInstalled(detection.cli!, b.id));
 
   return (
     <div
@@ -336,48 +311,36 @@ export function Onboarding() {
                     </div>
                   )}
 
-                  <div
-                    className="onb-reveal"
-                    data-open={keyOpen}
-                    inert={!keyOpen}
-                  >
-                    <div>
-                      <div className="pt-3">
-                        <div className="onb-field">
-                          <input
-                            id="onboarding-deepseek-key"
-                            type="password"
-                            value={deepseekKey}
-                            onChange={(event) =>
-                              setDeepseekKey(event.target.value)
-                            }
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") saveDeepseekKey();
-                            }}
-                            placeholder={t("onboarding.runtime.deepseekKey")}
-                            aria-label={t("onboarding.runtime.deepseekKey")}
-                          />
+                  {noneInstalled && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <p className="basis-full text-xs leading-relaxed text-muted-foreground">
+                        {t("onboarding.runtime.none")}
+                      </p>
+                      {INSTALL_GUIDES.map(({ id, url }) => {
+                        const agent = BACKENDS.find((b) => b.id === id)!;
+                        return (
                           <Button
+                            key={id}
                             type="button"
+                            variant="outline"
                             size="xs"
-                            onClick={saveDeepseekKey}
-                            disabled={!deepseekKey.trim() || savingKey}
+                            onClick={() => void api.openExternal(url)}
                           >
-                            {savingKey && <Spinner className="size-3" />}
-                            {t("onboarding.runtime.save")}
+                            <agent.icon className="size-3.5" />
+                            {agent.label}
+                            <ExternalLink className="size-3" />
                           </Button>
-                        </div>
-                        {keyError && (
-                          <p className="mt-2 px-3.5 text-xs text-destructive">
-                            {keyError}
-                          </p>
-                        )}
-                        <p className="mt-2 px-3.5 text-xs leading-relaxed text-muted-foreground">
-                          {t("onboarding.runtime.keyNote")}
-                        </p>
-                      </div>
+                        );
+                      })}
+                      <Button
+                        type="button"
+                        size="xs"
+                        onClick={() => setProbe((n) => n + 1)}
+                      >
+                        {t("onboarding.runtime.recheck")}
+                      </Button>
                     </div>
-                  </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -450,7 +413,6 @@ function RuntimeStatus({ state }: { state: RowState }) {
     ready: t("onboarding.runtime.ready"),
     notInstalled: t("onboarding.runtime.notInstalled"),
     notSignedIn: t("runtimes.codexNotSignedIn"),
-    needsKey: t("onboarding.runtime.keyOptional"),
   }[state];
   return (
     <span

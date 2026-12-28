@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/tooltip";
 import {
   AntigravityIcon,
-  CetusIcon,
   ClaudeCodeIcon,
   CodexIcon,
   DshIcon,
@@ -51,7 +50,6 @@ type ProviderKind =
   | "claude"
   | "codex"
   | "opencode"
-  | "cetus"
   | "dsh"
   | "antigravity"
   | "grok"
@@ -82,7 +80,6 @@ const KIND_ICONS: Record<ProviderKind, AppIcon> = {
   claude: ClaudeCodeIcon,
   codex: CodexIcon,
   opencode: OpenCodeIcon,
-  cetus: CetusIcon,
   dsh: DshIcon,
   antigravity: AntigravityIcon,
   grok: GrokIcon,

@@ -127,7 +127,16 @@ pub fn dispatch_turn(
     // via `-i`, and every backend gets them appended to the outgoing prompt
     // (image_path_refs) so the agent can reuse the files with path-based tools.
     let image_paths = save_turn_images(&state.app_data_dir, &conv.id, &images);
-    let image_refs = image_path_refs(&image_paths);
+    // On a Remote SSH host those paths don't exist: images only go inline.
+    let is_remote = cetus_bridge::remote::parse_remote_workspace(&conv.workspace_dir).is_some();
+    if is_remote && !images.is_empty() && backend == cetus_bridge::cli_agent::CliBackend::Codex {
+        return Err("Codex can't receive images in a Remote SSH folder yet".into());
+    }
+    let image_refs = if is_remote {
+        String::new()
+    } else {
+        image_path_refs(&image_paths)
+    };
 
     // Claude's bidirectional stream accepts user messages while a turn is
     // running. Inject the steer instead of sending the SDK interrupt control:
@@ -220,7 +229,12 @@ pub fn dispatch_turn(
         }
     }
 
-    let ws = crate::folders::ensure_workspace(handle, &conv.workspace_dir)?;
+    let ws = if is_remote && crate::coordinator::is_coordinator(&state.store, &conv.id) {
+        // Managing threads needs the `cetus` CLI, which only this Mac has.
+        state.default_workspace.clone()
+    } else {
+        crate::folders::ensure_workspace(handle, &conv.workspace_dir)?
+    };
     let settings = load_settings(&state.store);
     // Run in the workspace itself by default; opt-in setting isolates each
     // conversation in its own git worktree (the Superset/Conductor pattern).
@@ -249,7 +263,7 @@ pub fn dispatch_turn(
     } else {
         ws.clone()
     };
-    let mut env = crate::secrets::load_env();
+    let mut env = Vec::new();
     // Cetus-awareness: hand the child agent the control socket and the bundled
     // `cetus` CLI (the shim in <app_data_dir>/bin) so it manages automations
     // through the running app instead of hunting for the sqlite file. The
@@ -294,7 +308,7 @@ pub fn dispatch_turn(
     // `agent_end` passes through — BEFORE that event reaches the frontend, so a
     // follow-up flushed on `agent_end` (see cli_steer) never races ahead of the
     // flag and lands in the dead-turn steer path.
-    let sink: std::sync::Arc<dyn cetus_bridge::pi_rpc::EventSink> =
+    let sink: std::sync::Arc<dyn cetus_bridge::bridge::EventSink> =
         std::sync::Arc::new(ClosingSink {
             inner: std::sync::Arc::new(crate::host_bridge::HostEventSink::new(handle.clone())),
             closing,
@@ -347,14 +361,16 @@ pub fn dispatch_turn(
     // the first turn's prompt (resumed turns already have it in context).
     // Refresh dsh's CLI guidance on cold resumes as well: older sessions may
     // still contain instructions to call the retired Cetus plugin tools.
-    let refresh_dsh_hint = backend == cetus_bridge::cli_agent::CliBackend::Dsh
-        && state.acp_session(&conv.id).is_none();
-    if ((is_codex || backend.is_acp()) && resume_before.is_empty()) || refresh_dsh_hint {
-        prompt = format!(
-            "<cetus-env>\n{}\n</cetus-env>\n\n{prompt}",
-            crate::control::AGENT_HINT
-        );
+    // Likewise a thread manager's brief, which the user can edit.
+    let hint = crate::coordinator::agent_hint(&state, &conv.id);
+    let cold = state.acp_session(&conv.id).is_none() && state.codex_session(&conv.id).is_none();
+    let refresh_hint = cold
+        && (backend == cetus_bridge::cli_agent::CliBackend::Dsh
+            || crate::coordinator::is_coordinator(&state.store, &conv.id));
+    if (is_codex || backend.is_acp()) && (resume_before.is_empty() || refresh_hint) {
+        prompt = format!("<cetus-env>\n{hint}\n</cetus-env>\n\n{prompt}");
     }
+    crate::coordinator::note_briefed(&state, &conv.id, &hint);
     prompt.push_str(&image_refs);
     // An ACP session id lives in the vendor process, not on disk, so a resume
     // token can outlive the process that owned it. Agents advertising
@@ -366,7 +382,7 @@ pub fn dispatch_turn(
         (backend.is_acp() && !resume_before.is_empty() && state.acp_session(&conv.id).is_none())
             .then(|| {
                 let history = state.store.list_cli_messages(&conv.id).unwrap_or_default();
-                let hint = format!("<cetus-env>\n{}\n</cetus-env>", crate::control::AGENT_HINT);
+                let hint = format!("<cetus-env>\n{hint}\n</cetus-env>");
                 match handoff_preamble(&history) {
                     Some(handoff) => format!("{hint}\n\n{handoff}"),
                     None => hint,
@@ -404,8 +420,7 @@ pub fn dispatch_turn(
         image_blocks: image_blocks.clone(),
         // claude: the Cetus hint goes on the system prompt every turn (codex
         // and the ACP runtimes got it as a first-turn preamble above).
-        append_system_prompt: (!is_codex && !backend.is_acp())
-            .then(|| crate::control::AGENT_HINT.to_string()),
+        append_system_prompt: (!is_codex && !backend.is_acp()).then(|| hint.clone()),
         cold_start_preamble: acp_cold_start_preamble,
         client_version: Some(handle.package_info().version.to_string()),
         prompt_suggestions: settings.prompt_suggestions,
@@ -419,7 +434,7 @@ pub fn dispatch_turn(
         let session = match state.claude_session(&conv.id) {
             Some(session) => session,
             None => {
-                let base_sink: std::sync::Arc<dyn cetus_bridge::pi_rpc::EventSink> =
+                let base_sink: std::sync::Arc<dyn cetus_bridge::bridge::EventSink> =
                     std::sync::Arc::new(crate::host_bridge::HostEventSink::new(handle.clone()));
                 // Self-started continuation turns (Monitor/subagent wake-ups)
                 // stream with no registered turn, so no CliTurnOutcome ever
@@ -510,7 +525,7 @@ pub fn dispatch_turn(
         let session = match state.codex_session(&conv.id) {
             Some(session) => session,
             None => {
-                let base_sink: std::sync::Arc<dyn cetus_bridge::pi_rpc::EventSink> =
+                let base_sink: std::sync::Arc<dyn cetus_bridge::bridge::EventSink> =
                     std::sync::Arc::new(crate::host_bridge::HostEventSink::new(handle.clone()));
                 let session = match cetus_bridge::cli_agent::spawn_codex_session(
                     base_sink,
@@ -652,7 +667,7 @@ pub async fn compact_codex_conversation(
             } else {
                 ws.clone()
             };
-            let mut env = crate::secrets::load_env();
+            let mut env = Vec::new();
             env.push((
                 "CETUS_SOCK".to_string(),
                 crate::control::socket_path(&state.app_data_dir)
@@ -690,7 +705,7 @@ pub async fn compact_codex_conversation(
                 client_version: None,
                 prompt_suggestions: false,
             };
-            let base_sink: std::sync::Arc<dyn cetus_bridge::pi_rpc::EventSink> =
+            let base_sink: std::sync::Arc<dyn cetus_bridge::bridge::EventSink> =
                 std::sync::Arc::new(crate::host_bridge::HostEventSink::new(handle.clone()));
             let session = cetus_bridge::cli_agent::spawn_codex_session(
                 base_sink,
@@ -832,11 +847,11 @@ fn maybe_auto_retry_cli_turn(
 /// visible — so a follow-up the frontend flushes on that event reads the turn
 /// as `Closing` rather than attaching it to the turn that just ended.
 struct ClosingSink {
-    inner: std::sync::Arc<dyn cetus_bridge::pi_rpc::EventSink>,
+    inner: std::sync::Arc<dyn cetus_bridge::bridge::EventSink>,
     closing: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-impl cetus_bridge::pi_rpc::EventSink for ClosingSink {
+impl cetus_bridge::bridge::EventSink for ClosingSink {
     fn emit(&self, event: cetus_bridge::bridge::RuntimeEvent) {
         if let cetus_bridge::bridge::RuntimeEvent::Protocol { event: ev, .. } = &event {
             if ev.get("type").and_then(|t| t.as_str()) == Some("agent_end") {
@@ -861,7 +876,7 @@ fn redispatch_after_settle(
 ) {
     let handle = handle.clone();
     tokio::spawn(async move {
-        use cetus_bridge::pi_rpc::EventSink;
+        use cetus_bridge::bridge::EventSink;
         let fail = |handle: &AppHandle, conv_id: String, msg: String| {
             tracing::error!("cli steer redispatch failed: {msg}");
             let sink = crate::host_bridge::HostEventSink::new(handle.clone());

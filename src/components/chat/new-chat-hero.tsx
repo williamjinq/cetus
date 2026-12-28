@@ -2,6 +2,7 @@
 // The new chat page: a headline over the composer. A switch turns the draft
 // from a message into an owner's goal (RSI), and the owners already at work
 // are listed underneath.
+import { DEFAULT_BACKEND } from "@/lib/runtime-settings";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { MessageSquare } from "lucide-react";
 import { toast } from "sonner";
@@ -79,7 +80,7 @@ export function NewChatHero({
     _attachments: ComposerAttachment[],
     runtime?: ComposerRuntimeSelection,
   ) {
-    const backend = runtime?.backend ?? composer.pendingBackend ?? "pi";
+    const backend = runtime?.backend ?? composer.pendingBackend ?? DEFAULT_BACKEND;
     setStarting(true);
     try {
       const { owner, conversation } = await api.createOwner({
@@ -93,10 +94,9 @@ export function NewChatHero({
             : [],
         autonomy: "auto",
         maxRunsPerDay: 6,
-        model: composer.modelChoice,
         backend,
-        cliModel: backend === "pi" ? "" : (runtime?.cliModel ?? ""),
-        cliEffort: backend === "pi" ? "" : (runtime?.cliEffort ?? ""),
+        cliModel: runtime?.cliModel ?? "",
+        cliEffort: runtime?.cliEffort ?? "",
       });
       onOwnerStarted(owner.id, conversation?.id ?? null);
     } catch (e) {

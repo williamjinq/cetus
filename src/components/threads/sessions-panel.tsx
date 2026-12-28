@@ -27,7 +27,7 @@ const GROUP_DOT: Record<SessionGroup, string> = {
 
 type Row =
   | { kind: "header"; group: SessionGroup; count: number }
-  | { kind: "session"; conv: Conversation };
+  | { kind: "session"; group: SessionGroup; conv: Conversation };
 
 const HEADER_HEIGHT = 30;
 const SESSION_HEIGHT = 64;
@@ -63,7 +63,7 @@ export const SessionsPanel = memo(function SessionsPanel({
       let j = i;
       while (j < grouped.length && grouped[j].group === group) j++;
       out.push({ kind: "header", group, count: j - i });
-      for (let k = i; k < j; k++) out.push({ kind: "session", conv: grouped[k].conv });
+      for (let k = i; k < j; k++) out.push({ kind: "session", ...grouped[k] });
       i = j;
     }
     return out;
@@ -142,6 +142,9 @@ export const SessionsPanel = memo(function SessionsPanel({
                     <SessionRow
                       conv={row.conv}
                       unread={unreadCompletedIds.has(row.conv.id)}
+                      inReview={
+                        row.group === "input" && row.conv.reviewState === "pending"
+                      }
                       onSelect={onSelect}
                     />
                   )}
@@ -158,10 +161,13 @@ export const SessionsPanel = memo(function SessionsPanel({
 const SessionRow = memo(function SessionRow({
   conv,
   unread,
+  inReview,
   onSelect,
 }: {
   conv: Conversation;
   unread: boolean;
+  /** Parked for the user's review: the row shows what to check. */
+  inReview: boolean;
   onSelect: (id: string) => void;
 }) {
   const reply = useChatStore((s) => {
@@ -170,7 +176,10 @@ const SessionRow = memo(function SessionRow({
   });
   const failed = useChatStore((s) => !!s.chats[conv.id]?.error);
   const Icon = BACKENDS.find((b) => b.id === conv.backend)?.icon;
-  const preview = useMemo(() => plainPreview(reply), [reply]);
+  const preview = useMemo(
+    () => plainPreview((inReview && conv.reviewNote) || reply),
+    [inReview, conv.reviewNote, reply],
+  );
   return (
     <button
       type="button"
@@ -187,11 +196,11 @@ const SessionRow = memo(function SessionRow({
         >
           {conv.title || "Untitled"}
         </span>
-        {(failed || unread) && (
+        {(failed || inReview || unread) && (
           <span
             className={cn(
               "ml-auto size-1.5 shrink-0 rounded-full",
-              failed ? "bg-destructive" : "bg-success",
+              failed ? "bg-destructive" : inReview ? "bg-info" : "bg-success",
             )}
           />
         )}

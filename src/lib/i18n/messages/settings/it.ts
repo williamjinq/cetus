@@ -3,34 +3,6 @@ export const it = {
   "search.clear": "Cancella ricerca",
   "search.empty": "Nessuna impostazione trovata",
 
-  "models.model.reasoningHint":
-    "Attiva Ragionamento per i modelli con un parametro di sforzo e abilita i livelli supportati dal tuo endpoint. Ogni livello invia il proprio nome per impostazione predefinita; digita un token per sovrascriverlo. In «Formato» scegli la forma del campo attesa dal fornitore; i livelli disabilitati vengono ricondotti al più vicino abilitato.",
-  "models.model.format": "Formato",
-  "models.model.reasoning": "Ragionamento",
-  "nav.models": "Modelli",
-  "models.title": "Modelli",
-  "models.description":
-    "Aggiungi i tuoi provider di modelli compatibili con OpenAI: una URL base, una chiave API e gli id dei modelli. I modelli compariranno nel selettore della chat accanto a quelli integrati.",
-  "models.empty": "Nessun provider personalizzato per ora.",
-  "models.add": "Aggiungi provider",
-  "models.noKey": "Nessuna chiave",
-  "models.footnote":
-    "Le attività in background (titoli automatici, note delle riunioni) usano DeepSeek se la sua chiave è configurata, altrimenti il primo provider personalizzato.",
-  "models.name.label": "Nome",
-  "models.name.placeholder": "OpenRouter, il mio server vLLM…",
-  "models.baseUrl.label": "URL base",
-  "models.baseUrl.hint":
-    "Endpoint compatibile OpenAI, senza /chat/completions.",
-  "models.key.label": "Chiave API",
-  "models.key.placeholder": "sk-… (vuoto per endpoint locali)",
-  "models.key.keepStored": "•••••••• (salvata — digita per sostituire)",
-  "models.models.label": "Modelli",
-  "models.model.idPlaceholder": "id del modello",
-  "models.model.namePlaceholder": "nome visualizzato (facoltativo)",
-  "models.model.vision": "Visione",
-  "models.model.visionHint":
-    "Attiva Visione per i modelli che accettano immagini: gli allegati vengono inviati direttamente al modello anziché essere prima trascritti.",
-  "models.model.add": "Aggiungi modello",
   "page.title": "Impostazioni",
 
   "group.general": "Generale",
@@ -61,10 +33,6 @@ export const it = {
   "nav.permissions": "Autorizzazioni",
   "nav.archived": "Chat archiviate",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● memorizzata",
-  "apiKeys.unsaved": "● non salvata",
-  "apiKeys.replace": "Sostituisci",
 
   "notifications.title": "Notifiche",
   "notifications.description":

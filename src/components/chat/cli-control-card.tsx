@@ -40,11 +40,9 @@ import { useChatStore, useControlRequests } from "@/lib/chat-store";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { TextBlock } from "@/components/chat/message-blocks";
-import { piDialogOf, type PiDialog } from "@/lib/pi-dialog";
 import type {
   CliAskQuestion,
   CliControlRequest,
-  ExtensionUIResponseBody,
 } from "@/lib/types";
 
 // Opaque on purpose even though it sits in the frosted composer dock: it asks
@@ -87,22 +85,13 @@ function ControlRequestCard({ convId }: { convId: string }) {
     // answer the running turn over stdin.
     useChatStore.getState().clearControlRequest(convId, req.requestId);
     try {
-      if (req.source === "pi") {
-        // pi dialogs answer the extension directly, not a CLI turn.
-        await api.extensionUiRespond(
-          convId,
-          String(req.requestId),
-          response as ExtensionUIResponseBody,
-        );
-      } else {
-        await api.cliControlRespond(
-          convId,
-          req.requestId,
-          response,
-          req.source,
-          installPluginId,
-        );
-      }
+      await api.cliControlRespond(
+        convId,
+        req.requestId,
+        response,
+        req.source,
+        installPluginId,
+      );
     } catch (e) {
       // The answer never reached the CLI, which is still blocked waiting on
       // it — silently eating this leaves the conversation wedged on a request
@@ -111,17 +100,6 @@ function ControlRequestCard({ convId }: { convId: string }) {
       useChatStore.getState().pushControlRequest(convId, req);
       toast.error(t("cliControl.respondFailed"));
     }
-  }
-
-  const dialog = piDialogOf(current);
-  if (dialog) {
-    return (
-      <PiDialogCard
-        key={current.requestId}
-        dialog={dialog}
-        onRespond={(body) => respond(body)}
-      />
-    );
   }
 
   if (current.source === "codex") {
@@ -975,106 +953,6 @@ function PlanCard({
         <Button size="sm" className="h-7 text-xs" onClick={onApprove}>
           {t("cliControl.approvePlan")}
         </Button>
-      </div>
-    </div>
-  );
-}
-
-/** A pi extension dialog: pick one of the options, confirm, or type. */
-function PiDialogCard({
-  dialog,
-  onRespond,
-}: {
-  dialog: PiDialog;
-  onRespond: (body: ExtensionUIResponseBody) => void;
-}) {
-  const { t } = useTranslation("chat");
-  const chrome = useContext(CardChrome);
-  const [value, setValue] = useState(
-    dialog.method === "editor" ? (dialog.prefill ?? "") : "",
-  );
-  const title = typeof dialog.title === "string" ? dialog.title : "";
-  const cancel = () => onRespond({ cancelled: true });
-  return (
-    <div className={chrome}>
-      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-primary">
-        <MessageCircleQuestion className="size-3.5" />
-        {t("cliControl.agentQuestionTitle")}
-      </div>
-      {title && (
-        <p className="mb-2 whitespace-pre-wrap text-sm font-medium leading-6">
-          {title}
-        </p>
-      )}
-      {dialog.method === "confirm" && dialog.message && (
-        <p className="mb-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-          {dialog.message}
-        </p>
-      )}
-      {dialog.method === "select" && (
-        <div className="mb-2 flex flex-col gap-1.5">
-          {dialog.options.map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => onRespond({ value: option })}
-              className="tactile-card-interactive rounded-lg border-border bg-card px-3 py-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      )}
-      {(dialog.method === "input" || dialog.method === "editor") && (
-        <Textarea
-          autoFocus
-          value={value}
-          rows={dialog.method === "editor" ? 6 : 2}
-          placeholder={dialog.method === "input" ? dialog.placeholder : undefined}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              dialog.method === "input" &&
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              onRespond({ value });
-            }
-          }}
-          className="mb-2 min-h-0 resize-y py-1.5 field-sizing-fixed"
-        />
-      )}
-      <div className="flex justify-end gap-2">
-        {dialog.method === "confirm" ? (
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs"
-              onClick={() => onRespond({ confirmed: false })}
-            >
-              {t("cliControl.no")}
-            </Button>
-            <Button
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => onRespond({ confirmed: true })}
-            >
-              {t("cliControl.yes")}
-            </Button>
-          </>
-        ) : (
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={cancel}>
-            {t("cliControl.cancel")}
-          </Button>
-        )}
-        {(dialog.method === "input" || dialog.method === "editor") && (
-          <Button size="sm" className="h-7 text-xs" onClick={() => onRespond({ value })}>
-            {t("cliControl.submit")}
-          </Button>
-        )}
       </div>
     </div>
   );

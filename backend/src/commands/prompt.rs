@@ -1,12 +1,10 @@
-use super::{derive_title, err, now_ms, AppState, Arc, CmdResult, Serialize, State, Value};
+use super::{derive_title, err, now_ms, AppState, CmdResult, Serialize, State, Value};
 
 /// pi-ai `ImageContent` block. Mirrors the wire shape so the frontend can
 /// build them and we forward without re-serializing fields.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageAttachment {
-    #[serde(rename = "type")]
-    pub kind: String,
     pub data: String,
     pub mime_type: String,
 }
@@ -95,85 +93,23 @@ pub async fn send_prompt(
     message: String,
     images: Option<Vec<ImageAttachment>>,
 ) -> CmdResult<()> {
-    // Route CLI-agent backends (claude-code / codex) to the headless-CLI runner
-    // instead of the long-lived pi RPC. Each turn spawns the vendor CLI in the
-    // conversation's workspace (isolated in a git worktree when it's a repo) and
-    // streams its events into the same `app-event` channel the pi path uses, so
-    // the chat UI renders a claude/codex turn with no frontend changes.
+    // A folder's manager follows the Thread manager setting.
+    crate::coordinator::sync_manager(&state, &id)?;
     let conv = state
         .store
         .get(&id)
         .map_err(err)?
         .ok_or_else(|| "conversation not found".to_string())?;
-    if cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend).is_some() {
-        crate::cli_backend::dispatch_turn(
-            state.handle(),
-            &conv,
-            &message,
-            images.unwrap_or_default(),
-        )?;
-        let now = now_ms();
-        state.store.touch(&id, now).ok();
-        unarchive_on_send(&state, &conv, now);
-        // Same title contract as the pi path: paint the mechanical fallback
-        // immediately, upgrade to an AI title in the background on first send.
-        let was_untitled = conv.title.trim().is_empty();
-        let title_src = title_source(&message);
-        let fallback = derive_title(&title_src);
-        state.store.set_title_if_empty(&id, &fallback, now).ok();
-        if was_untitled && !title_src.trim().is_empty() {
-            spawn_auto_title(
-                state.store.clone(),
-                state.handle().clone(),
-                id.clone(),
-                title_src,
-                fallback,
-            );
-        }
-        return Ok(());
-    }
-
-    let pi = state.pi_for(&id).await.map_err(err)?;
-    let image_values: Vec<Value> = images
-        .unwrap_or_default()
-        .into_iter()
-        .map(|img| {
-            serde_json::json!({
-                "type": img.kind,
-                "data": img.data,
-                "mimeType": img.mime_type,
-            })
-        })
-        .collect();
-    pi.send_prompt(&message, image_values).await.map_err(err)?;
+    crate::cli_backend::dispatch_turn(state.handle(), &conv, &message, images.unwrap_or_default())?;
     let now = now_ms();
     state.store.touch(&id, now).ok();
     unarchive_on_send(&state, &conv, now);
-
-    // Auto-title only on the first prompt of a fresh conversation (title still
-    // empty). Paint the mechanical first-line title immediately as a
-    // placeholder, then upgrade it to an AI-generated title in the background —
-    // ChatGPT-style, the thread gets a real name a beat after the first send.
-    let was_untitled = state
-        .store
-        .get(&id)
-        .ok()
-        .flatten()
-        .map(|c| c.title.trim().is_empty())
-        .unwrap_or(false);
-    // Title from the user's prose, not the quick-launcher context fence that may
-    // lead the message — otherwise the thread would be named "<context …>".
+    // The first line shows at once; the runtime's own title replaces it.
     let title_src = title_source(&message);
     let fallback = derive_title(&title_src);
     state.store.set_title_if_empty(&id, &fallback, now).ok();
-    if was_untitled && !title_src.trim().is_empty() {
-        spawn_auto_title(
-            state.store.clone(),
-            state.handle().clone(),
-            id.clone(),
-            title_src,
-            fallback,
-        );
+    if conv.title.trim().is_empty() && !title_src.trim().is_empty() {
+        spawn_auto_title(state.handle().clone(), &conv, title_src);
     }
     Ok(())
 }
@@ -189,7 +125,7 @@ pub async fn get_conversation(
 }
 
 /// Switch which coding-agent backend serves a conversation:
-/// "pi" (built-in), a native CLI adapter, or a native ACP runtime. The next
+/// a native CLI adapter or a native ACP runtime. The next
 /// `send_prompt` routes accordingly. Idempotent.
 ///
 /// Swaps the per-runtime resume tokens (see [`crate::store::Store::switch_backend`])
@@ -203,7 +139,7 @@ pub async fn set_conversation_backend(
     id: String,
     backend: String,
 ) -> CmdResult<()> {
-    if backend != "pi" && cetus_bridge::cli_agent::CliBackend::from_id(&backend).is_none() {
+    if cetus_bridge::cli_agent::CliBackend::from_id(&backend).is_none() {
         return Err(format!("unknown runtime: {backend}"));
     }
     let cli_settings = crate::cli_backend::load_settings(&state.store);
@@ -249,7 +185,6 @@ pub async fn set_conversation_backend(
 /// Display name for a backend id, matching the frontend's picker labels.
 fn backend_label(id: &str) -> &str {
     match id {
-        "pi" => "Cetus",
         "claude-code" => "Claude Code",
         "codex" => "Codex",
         "opencode" => "OpenCode",
@@ -300,101 +235,78 @@ pub struct RetryResponse {
 /// ChatGPT "regenerate" contract: a failed turn never persists into history.
 #[host::command]
 pub async fn retry_last_turn(state: State<'_, AppState>, id: String) -> CmdResult<RetryResponse> {
-    let conv = state
+    // Drop the last user turn (and everything after it) from the persisted
+    // transcript and rewind session_file to the resume token that was in
+    // effect before that turn, so the resend replays from the same context.
+    state.kill_claude_session(&id);
+    state.kill_codex_session(&id);
+    state.kill_acp_session(&id);
+    let (row_id, message, resume_before) = state
         .store
-        .get(&id)
+        .last_cli_user_message(&id)
         .map_err(err)?
-        .ok_or_else(|| "conversation not found".to_string())?;
-    // CLI backends: drop the last user turn (and everything after it) from the
-    // persisted transcript and rewind session_file to the resume token that was
-    // in effect before that turn, so the resend replays from the same context.
-    if cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend).is_some() {
-        state.kill_claude_session(&id);
-        state.kill_codex_session(&id);
-        state.kill_acp_session(&id);
-        let (row_id, message, resume_before) = state
-            .store
-            .last_cli_user_message(&id)
-            .map_err(err)?
-            .ok_or_else(|| "nothing to retry: no user message to roll back to".to_string())?;
-        let text = crate::cli_backend::message_text(&message);
-        state
-            .store
-            .delete_cli_messages_from(&id, row_id)
-            .map_err(err)?;
-        state
-            .store
-            .set_session_file(&id, resume_before.as_deref().unwrap_or(""))
-            .map_err(err)?;
-        let messages = state.store.list_cli_messages(&id).map_err(err)?;
-        return Ok(RetryResponse { text, messages });
-    }
-    let pi = state.pi_for(&id).await.map_err(err)?;
-    let forkable = pi.get_fork_messages().await.map_err(err)?;
-    let last = forkable
-        .last()
         .ok_or_else(|| "nothing to retry: no user message to roll back to".to_string())?;
-    let entry_id = last
-        .get("entryId")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "fork entry missing id".to_string())?;
-    let text = pi.fork(entry_id).await.map_err(err)?;
-    let messages = pi.get_messages().await.map_err(err)?;
+    let text = crate::cli_backend::message_text(&message);
+    state
+        .store
+        .delete_cli_messages_from(&id, row_id)
+        .map_err(err)?;
+    state
+        .store
+        .set_session_file(&id, resume_before.as_deref().unwrap_or(""))
+        .map_err(err)?;
+    let messages = state.store.list_cli_messages(&id).map_err(err)?;
     Ok(RetryResponse { text, messages })
 }
 
-/// Fire-and-forget: ask the utility model (DeepSeek, or the user's first
-/// custom provider — see `custom_models::utility_target`) for a concise title
-/// and, if the conversation still carries our placeholder, replace it and
-/// notify the frontend. Silent on any failure — the mechanical fallback
-/// already stuck.
-fn spawn_auto_title(
-    store: Arc<crate::store::Store>,
-    handle: host::AppHandle,
-    id: String,
-    message: String,
-    fallback: String,
-) {
+/// Ask the chat's runtime for a title in the background. Silent on failure:
+/// the first line already stands in.
+fn spawn_auto_title(handle: host::AppHandle, conv: &crate::store::Conversation, message: String) {
+    let Some(backend) = cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend) else {
+        return;
+    };
+    let id = conv.id.clone();
     host::async_runtime::spawn(async move {
-        let target = match crate::custom_models::utility_target(&store) {
-            Some(t) => t,
-            None => return, // no usable endpoint → keep the mechanical fallback
-        };
-        let title = match crate::titling::generate_title(&target, &message).await {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::warn!("auto-title failed for {id}: {e}");
-                return;
-            }
-        };
-        // Don't clobber a title the user renamed during the request window.
-        let still_placeholder = store
-            .get(&id)
-            .ok()
-            .flatten()
-            .map(|c| c.title == fallback || c.title.trim().is_empty())
-            .unwrap_or(false);
-        if !still_placeholder || store.rename(&id, &title, now_ms()).is_err() {
-            return;
-        }
-        if let Ok(Some(conversation)) = store.get(&id) {
-            use host::Emitter;
-            let _ = handle.emit(
-                "app-event",
-                crate::app_event::AppEvent::ConversationUpdated { conversation },
-            );
+        use host::Manager;
+        match crate::titling::generate_title(backend, &message).await {
+            Ok(Some(title)) => apply_runtime_title(&handle.state::<AppState>(), &id, &title),
+            Ok(None) => {}
+            Err(e) => tracing::warn!("auto-title failed for {id}: {e:#}"),
         }
     });
 }
 
+/// Put a runtime's title on a chat that still shows its first line. A name the
+/// user, an automation, or a manager gave it stays.
+pub(crate) fn apply_runtime_title(state: &AppState, id: &str, title: &str) {
+    let title = crate::titling::sanitize(title);
+    let Ok(Some(conv)) = state.store.get(id) else {
+        return;
+    };
+    let first = state.store.list_cli_messages(id).unwrap_or_default();
+    let placeholder = first
+        .iter()
+        .find(|m| m["role"] == "user")
+        .map(|m| derive_title(&title_source(&crate::cli_backend::message_text(m))));
+    if title.is_empty() || placeholder != Some(conv.title) {
+        return;
+    }
+    if state.store.rename(id, &title, now_ms()).is_err() {
+        return;
+    }
+    if let Ok(Some(conversation)) = state.store.get(id) {
+        use host::Emitter;
+        let _ = state.handle().emit(
+            "app-event",
+            crate::app_event::AppEvent::ConversationUpdated { conversation },
+        );
+    }
+}
+
 #[host::command]
 pub async fn abort(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    // A running CLI turn (claude-code / codex) has a kill switch; firing it is
-    // a no-op when idle, as is the pi abort below when no pi exists.
+    // No-op when idle.
     state.abort_cli_turn(&id);
-    if let Some(pi) = state.pi_existing(&id).await {
-        pi.abort().await.map_err(err)?;
-    }
     Ok(())
 }
 

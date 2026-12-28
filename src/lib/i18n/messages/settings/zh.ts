@@ -16,42 +16,6 @@ export const zh = {
     "图片保存失败。请选择 20 MB 以内的有效 JPG、PNG 或 WebP 图片，并检查可用存储空间。",
   "appearance.wallpaper.saveError": "背景设置保存失败，请重试。",
 
-  "models.model.reasoningHint":
-    "有推理力度参数的模型请打开“推理”，然后勾选端点支持的档位。每个档位默认按档位名发送，也可填 token 覆盖（比如把档位映射到只认 low/medium/high 的端点）。“格式”选你的供应商期望的 effort 字段形态；未启用的档位会自动就近钳制到启用档。",
-  "models.model.format": "格式",
-  "models.model.reasoning": "推理",
-  "nav.models": "模型",
-  "models.title": "模型",
-  "models.description":
-    "配置 DeepSeek API 密钥（保存在系统钥匙串中，同时用于内置网页搜索与自动标题），或添加自定义 OpenAI 兼容模型供应商。",
-  "models.deepseek.hint":
-    "密钥保存在系统钥匙串中。保存后会重启 pi 子进程，新密钥即刻生效。",
-  "models.custom.title": "自定义供应商",
-  "models.custom.description":
-    "添加你自己的 OpenAI 兼容模型供应商——填入 Base URL、API key 和模型 id，即可在会话的模型选择器里和 DeepSeek 一起使用。",
-  "models.empty": "还没有自定义供应商。",
-  "models.add": "添加供应商",
-  "models.noKey": "未配 key",
-  "models.footnote":
-    "后台任务（自动标题）在配置了 DeepSeek key 时用 DeepSeek，否则用你的第一个自定义供应商。",
-  "models.name.label": "名称",
-  "models.name.placeholder": "OpenRouter、我的 vLLM 机器……",
-  "models.baseUrl.label": "Base URL",
-  "models.baseUrl.hint": "OpenAI 兼容端点，不带 /chat/completions。",
-  "models.key.label": "API key",
-  "models.key.placeholder": "sk-…（本地端点可留空）",
-  "models.key.keepStored": "••••••••（已保存——输入即替换）",
-  "models.models.label": "模型",
-  "models.model.idPlaceholder": "模型 id",
-  "models.model.namePlaceholder": "显示名（可选）",
-  "models.model.vision": "视觉",
-  "models.model.visionHint":
-    "支持图片输入的模型请打开“视觉”——附件将直接发给模型。",
-  "models.model.pricingLabel": "单价（$/1M tok，可选）",
-  "models.model.inputPrice": "输入",
-  "models.model.outputPrice": "输出",
-  "models.model.cacheReadPrice": "缓存读取",
-  "models.model.add": "添加模型",
   "page.title": "设置",
 
   "group.general": "通用",
@@ -115,7 +79,6 @@ export const zh = {
   "runtimes.title": "Runtime",
   "runtimes.description":
     "选择哪些编程智能体显示在 Runtime 选择器中，并按你的偏好调整顺序。顺序同时决定 ⌃1…⌃9 快捷键：谁排在上面谁拿到靠前的键位，preset 也参与排序。",
-  "runtimes.builtIn": "内置",
   "runtimes.lastEnabled": "至少需要保留一个 Runtime",
   "runtimes.installed": "已安装",
   "runtimes.notInstalled": "未安装",
@@ -212,6 +175,9 @@ export const zh = {
     "可选。可以现在填写，也可以稍后在「设置 → 模型」中配置。密钥保存在 macOS 钥匙串中。",
   "onboarding.runtime.note":
     "只有开启的智能体会出现在 Runtime 选择器中，之后可在「设置 → Runtime」中随时调整。",
+  "onboarding.runtime.none":
+    "这台 Mac 上没有找到编程智能体。先安装一个并登录，再重新检测。",
+  "onboarding.runtime.recheck": "重新检测",
   "onboarding.skip": "暂时跳过",
   "onboarding.back": "返回",
   "onboarding.done": "完成",
@@ -221,13 +187,6 @@ export const zh = {
   "onboarding.permissions.note":
     "全部可选——没有它们 cetus 也能正常运行，每项功能只需要它自己用到的权限。",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● 已保存",
-  "apiKeys.unsaved": "● 未保存",
-  "apiKeys.replace": "替换",
-  "apiKeys.deepseekUrl.label": "DeepSeek API 地址",
-  "apiKeys.deepseekUrl.hint":
-    "可选。将所有 DeepSeek 请求（主 agent、网页搜索与标题生成）改走自定义的 OpenAI 兼容地址（代理或自建）。留空则使用默认 api.deepseek.com。",
 
   "notifications.title": "通知",
   "notifications.description":

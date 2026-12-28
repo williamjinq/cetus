@@ -1,7 +1,4 @@
-use anyhow::{anyhow, bail, Context, Result};
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteWorkspace {
@@ -27,16 +24,6 @@ impl RemoteWorkspace {
         args.push(self.target.clone());
         args
     }
-}
-
-#[derive(Debug, Clone)]
-pub struct RemoteRuntime {
-    pub workspace: RemoteWorkspace,
-    pub root: String,
-    pub pi_dir: String,
-    pub pi_bin: String,
-    pub sessions_dir: String,
-    pub local_sessions_dir: PathBuf,
 }
 
 /// Parse the two workspace forms Cetus accepts for Remote SSH:
@@ -108,161 +95,6 @@ fn split_port(authority: &str) -> (&str, Option<u16>) {
     }
 }
 
-pub fn default_remote_root() -> String {
-    std::env::var("CETUS_REMOTE_ROOT")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "~/.cache/cetus/remote-agent".to_string())
-}
-
-pub fn prepare_remote_runtime(
-    workspace: RemoteWorkspace,
-    local_pi_bin: &Path,
-    local_sessions_dir: &Path,
-    conversation_id: Option<&str>,
-    extra_env: &mut [(String, String)],
-) -> Result<RemoteRuntime> {
-    let local_pi_dir = local_pi_bin
-        .parent()
-        .ok_or_else(|| anyhow!("pi binary has no parent: {}", local_pi_bin.display()))?;
-    let root = default_remote_root();
-    let pi_dir = join_remote(&root, "pi-install");
-    let pi_bin = join_remote(&pi_dir, "pi");
-    let sessions_dir = join_remote(&root, "sessions");
-
-    ensure_remote_pi(&workspace, local_pi_dir, &pi_bin)?;
-    ensure_remote_dir(&workspace, &workspace.path)?;
-    ensure_remote_dir(&workspace, &sessions_dir)?;
-    sync_conv_agent_env(&workspace, &root, conversation_id, extra_env)?;
-
-    Ok(RemoteRuntime {
-        workspace,
-        root,
-        pi_dir,
-        pi_bin,
-        sessions_dir,
-        local_sessions_dir: local_sessions_dir.to_path_buf(),
-    })
-}
-
-fn ensure_remote_pi(
-    workspace: &RemoteWorkspace,
-    local_pi_dir: &Path,
-    remote_pi_bin: &str,
-) -> Result<()> {
-    let force = std::env::var("CETUS_REMOTE_SYNC")
-        .map(|v| v.eq_ignore_ascii_case("always") || v == "1")
-        .unwrap_or(false);
-    if !force {
-        let check = format!("test -x {}", shell_word(remote_pi_bin));
-        if ssh_status(workspace, &check).unwrap_or(false) {
-            return Ok(());
-        }
-    }
-
-    let remote_pi_dir = remote_pi_bin
-        .rsplit_once('/')
-        .map(|(dir, _)| dir)
-        .ok_or_else(|| anyhow!("invalid remote pi path: {remote_pi_bin}"))?;
-    tar_dir_contents_to_remote(workspace, local_pi_dir, remote_pi_dir)
-        .with_context(|| format!("sync pi runtime to {}", workspace.target))?;
-    Ok(())
-}
-
-fn sync_conv_agent_env(
-    workspace: &RemoteWorkspace,
-    remote_root: &str,
-    conversation_id: Option<&str>,
-    extra_env: &mut [(String, String)],
-) -> Result<()> {
-    let Some(conv_id) = conversation_id else {
-        return Ok(());
-    };
-    let Some((_, local_agent_dir)) = extra_env
-        .iter()
-        .find(|(k, _)| k == "PI_CODING_AGENT_DIR")
-        .cloned()
-    else {
-        return Ok(());
-    };
-    let local_agent_dir = PathBuf::from(local_agent_dir);
-    if !local_agent_dir.is_dir() {
-        return Ok(());
-    }
-
-    let remote_conv_parent = join_remote(remote_root, "conv-agents");
-    let remote_agent_dir = join_remote(&remote_conv_parent, conv_id);
-    tar_dir_to_remote(
-        workspace,
-        local_agent_dir
-            .parent()
-            .ok_or_else(|| anyhow!("conversation agent dir has no parent"))?,
-        local_agent_dir
-            .file_name()
-            .and_then(|s| s.to_str())
-            .ok_or_else(|| anyhow!("invalid conversation agent dir"))?,
-        &remote_conv_parent,
-    )
-    .with_context(|| format!("sync conversation agent dir for {conv_id}"))?;
-
-    for (key, value) in extra_env.iter_mut() {
-        match key.as_str() {
-            "PI_CODING_AGENT_DIR" => *value = remote_agent_dir.clone(),
-            "CETUS_MCP_CONFIG" | "MCPORTER_CONFIG" => {
-                *value = join_remote(&remote_agent_dir, "mcp.json");
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-pub fn remote_session_path(runtime: &RemoteRuntime, local_or_remote: &str) -> String {
-    if local_or_remote.starts_with(&runtime.sessions_dir) {
-        return local_or_remote.to_string();
-    }
-    let name = Path::new(local_or_remote)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or(local_or_remote);
-    join_remote(&runtime.sessions_dir, name)
-}
-
-pub fn local_session_path(runtime: &RemoteRuntime, remote_or_local: &str) -> PathBuf {
-    let name = Path::new(remote_or_local)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or(remote_or_local);
-    runtime.local_sessions_dir.join(name)
-}
-
-pub fn upload_session(runtime: &RemoteRuntime, local_path: &Path) -> Result<String> {
-    let remote_path = remote_session_path(runtime, &local_path.to_string_lossy());
-    if !local_path.exists() {
-        if let Some(parent) = local_path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(local_path, b"")?;
-    }
-    let bytes = std::fs::read(local_path)?;
-    let cmd = format!("cat > {}", shell_word(&remote_path));
-    ssh_with_stdin(&runtime.workspace, &cmd, &bytes)
-        .with_context(|| format!("upload session {}", local_path.display()))?;
-    Ok(remote_path)
-}
-
-pub fn download_session(runtime: &RemoteRuntime, remote_path: &str) -> Result<PathBuf> {
-    let local = local_session_path(runtime, remote_path);
-    let cmd = format!("cat {}", shell_word(remote_path));
-    let output = ssh_output(&runtime.workspace, &cmd)
-        .with_context(|| format!("download session {remote_path}"))?;
-    if let Some(parent) = local.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(&local, output)?;
-    Ok(local)
-}
-
 pub fn remote_command_args(workspace: &RemoteWorkspace, script: &str) -> Vec<String> {
     let mut args = workspace.ssh_args();
     args.push(format!("sh -lc {}", shell_word(script)));
@@ -287,143 +119,44 @@ pub fn join_remote(base: &str, child: &str) -> String {
     )
 }
 
-fn ensure_remote_dir(workspace: &RemoteWorkspace, path: &str) -> Result<()> {
-    let cmd = format!("mkdir -p {}", shell_word(path));
-    if ssh_status(workspace, &cmd)? {
-        Ok(())
-    } else {
-        bail!("failed to create remote directory {path}")
-    }
-}
+/// Where the CLIs' installers put their binaries. A non-interactive login
+/// shell often skips the rc file that adds these.
+const REMOTE_PATH_DIRS: &str =
+    "$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.grok/bin:$HOME/bin:/opt/homebrew/bin:/usr/local/bin";
 
-fn tar_dir_to_remote(
-    workspace: &RemoteWorkspace,
-    local_parent: &Path,
-    local_name: &str,
-    remote_parent: &str,
-) -> Result<()> {
-    let remote_cmd = format!(
-        "mkdir -p {} && tar -xzf - -C {}",
-        shell_word(remote_parent),
-        shell_word(remote_parent)
+/// The command that starts a runtime's CLI for a workspace, and the directory
+/// that CLI should be told it is in.
+///
+/// A local workspace runs the binary directly with `env` applied. A Remote SSH
+/// workspace runs the CLI installed (and signed in) on that host, over ssh's
+/// stdio. `env` stays behind then: this Mac's PATH and control socket mean
+/// nothing there, and its credentials must not leave it.
+pub fn agent_command(
+    bin: &str,
+    args: &[String],
+    cwd: &Path,
+    env: Vec<(String, String)>,
+) -> (tokio::process::Command, PathBuf) {
+    let Some(remote) = parse_remote_workspace(&cwd.to_string_lossy()) else {
+        let mut command = tokio::process::Command::new(bin);
+        command.args(args).current_dir(cwd).envs(env);
+        return (command, cwd.to_path_buf());
+    };
+    let argv: Vec<String> = std::iter::once(bin)
+        .chain(args.iter().map(String::as_str))
+        .map(shell_word)
+        .collect();
+    let script = format!(
+        "export PATH=\"{REMOTE_PATH_DIRS}:$PATH\"; cd {} && exec {}",
+        shell_word(&remote.path),
+        argv.join(" ")
     );
-    let mut tar = Command::new("tar")
-        .arg("-czf")
-        .arg("-")
-        .arg("-C")
-        .arg(local_parent)
-        .arg(local_name)
-        .stdout(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("spawn tar for {}", local_parent.join(local_name).display()))?;
-    let tar_stdout = tar.stdout.take().context("tar stdout missing")?;
-
-    let mut ssh = Command::new("ssh");
-    ssh.args(remote_command_args(workspace, &remote_cmd))
-        .stdin(Stdio::from(tar_stdout))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let output = ssh.output().context("spawn ssh for remote tar")?;
-    let tar_status = tar.wait().context("wait tar")?;
-    if !tar_status.success() {
-        bail!("tar exited with {tar_status}");
-    }
-    if !output.status.success() {
-        bail!(
-            "ssh tar exited with {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    Ok(())
-}
-
-fn tar_dir_contents_to_remote(
-    workspace: &RemoteWorkspace,
-    local_dir: &Path,
-    remote_dir: &str,
-) -> Result<()> {
-    let remote_cmd = format!(
-        "mkdir -p {} && tar -xzf - -C {}",
-        shell_word(remote_dir),
-        shell_word(remote_dir)
-    );
-    let mut tar = Command::new("tar")
-        .arg("-czf")
-        .arg("-")
-        .arg("-C")
-        .arg(local_dir)
-        .arg(".")
-        .stdout(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("spawn tar for {}", local_dir.display()))?;
-    let tar_stdout = tar.stdout.take().context("tar stdout missing")?;
-
-    let mut ssh = Command::new("ssh");
-    ssh.args(remote_command_args(workspace, &remote_cmd))
-        .stdin(Stdio::from(tar_stdout))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let output = ssh.output().context("spawn ssh for remote tar")?;
-    let tar_status = tar.wait().context("wait tar")?;
-    if !tar_status.success() {
-        bail!("tar exited with {tar_status}");
-    }
-    if !output.status.success() {
-        bail!(
-            "ssh tar exited with {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    Ok(())
-}
-
-fn ssh_status(workspace: &RemoteWorkspace, script: &str) -> Result<bool> {
-    let status = Command::new("ssh")
-        .args(remote_command_args(workspace, script))
-        .status()
-        .context("spawn ssh")?;
-    Ok(status.success())
-}
-
-fn ssh_output(workspace: &RemoteWorkspace, script: &str) -> Result<Vec<u8>> {
-    let output = Command::new("ssh")
-        .args(remote_command_args(workspace, script))
-        .output()
-        .context("spawn ssh")?;
-    if !output.status.success() {
-        bail!(
-            "ssh exited with {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    Ok(output.stdout)
-}
-
-fn ssh_with_stdin(workspace: &RemoteWorkspace, script: &str, bytes: &[u8]) -> Result<()> {
-    let mut child = Command::new("ssh")
-        .args(remote_command_args(workspace, script))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("spawn ssh")?;
-    child
-        .stdin
-        .take()
-        .context("ssh stdin missing")?
-        .write_all(bytes)?;
-    let output = child.wait_with_output()?;
-    if !output.status.success() {
-        bail!(
-            "ssh exited with {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    Ok(())
+    let mut command = tokio::process::Command::new("ssh");
+    command
+        // No terminal to type a password into: fail with ssh's own message.
+        .args(["-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15"])
+        .args(remote_command_args(&remote, &script));
+    (command, PathBuf::from(remote.path))
 }
 
 #[cfg(test)]

@@ -176,7 +176,7 @@ export const SessionCard = memo(function SessionCard({
               : "idle";
   const style = STATUS_STYLE[status];
   const runtime =
-    BACKENDS.find((b) => b.id === ((c.backend as BackendId) || "pi")) ??
+    BACKENDS.find((b) => b.id === c.backend) ??
     BACKENDS[0];
   const RuntimeIcon = runtime.icon;
   // The opening prompt reads as the message that started the thread. Until

@@ -11,7 +11,6 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { WorkspacePicker } from "@/components/chat/workspace-picker";
-import { ModelPicker } from "@/components/chat/model-picker";
 import {
   BACKENDS,
   backendSupportsTuning,
@@ -24,7 +23,7 @@ import {
   useRuntimeShortcuts,
   type RuntimeSwitchTarget,
 } from "@/components/chat/backend-picker";
-import { useRuntimePreferences } from "@/lib/runtime-settings";
+import { DEFAULT_BACKEND, useRuntimePreferences } from "@/lib/runtime-settings";
 import {
   Select,
   SelectContent,
@@ -34,10 +33,8 @@ import {
 import { api } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
 import {
-  DEFAULT_MODEL_CHOICE,
   DEFAULT_QUICK_SETTINGS,
   type BackendId,
-  type ModelChoice,
   type QuickContext,
   type QuickAttachment,
   type QuickOpenPayload,
@@ -45,7 +42,6 @@ import {
   type QuickScreenshot,
   type QuickSessionMode,
 } from "@/lib/types";
-import { mergeStoredModelChoice, saveModelChoice } from "@/lib/model-choice";
 import { runtimeThemeStyle } from "@/lib/runtime-theme";
 import {
   loadBackendChoice,
@@ -117,15 +113,12 @@ export function QuickPanel() {
   // across opens via localStorage (recents are shared with the chat picker).
   const [workspaceDir, setWorkspaceDir] = useState<string | null>(null);
   const [defaultWorkspace, setDefaultWorkspace] = useState("");
-  // Model + reasoning preset, shared with the main composer via the same
-  // "cetus:lastModelChoice" localStorage key.
-  const [modelChoice, setModelChoice] = useState<ModelChoice>(DEFAULT_MODEL_CHOICE);
   // Coding-agent runtime the launched task runs on (Cetus / Claude Code /
   // Codex) plus the CLI backends' model + effort overrides ("" = the CLI's own
   // defaults). Sticky across opens and shared with the main window's hero
   // composer via "cetus:lastBackendChoice"; applies to newly-created
   // conversations.
-  const [backend, setBackend] = useState<BackendId>("pi");
+  const [backend, setBackend] = useState<BackendId>(DEFAULT_BACKEND);
   const [cliModel, setCliModel] = useState("");
   const [cliEffort, setCliEffort] = useState("");
   useEffect(() => {
@@ -288,8 +281,9 @@ export function QuickPanel() {
       setBackend(savedBackend.backend);
       setCliModel(savedBackend.cliModel);
       setCliEffort(savedBackend.cliEffort);
+    } else {
+      api.getDefaultRuntime().then(setBackend).catch(() => {});
     }
-    setModelChoice(mergeStoredModelChoice);
   }, []);
 
   const { entries } = useRuntimeCatalog();
@@ -422,11 +416,6 @@ export function QuickPanel() {
     } catch {}
   }, []);
 
-  const onModelChange = useCallback((next: ModelChoice) => {
-    setModelChoice(next);
-    saveModelChoice(next);
-  }, []);
-
   // Wake on each launcher fire: reset, take the captured shot, focus.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -445,10 +434,9 @@ export function QuickPanel() {
       setScreenshotDenied(p.screenshotDefault && !p.screenshotPermission);
       setIncludeScreenshot(p.screenshotDefault);
       setContext(p.context);
-      // The panel stays mounted across opens, so re-read the shared model and
-      // runtime choices each wake — the main window may have changed them
+      // The panel stays mounted across opens, so re-read the shared
+      // runtime choice each wake — the main window may have changed them
       // (manual pick or just switching conversations) since we last looked.
-      setModelChoice(mergeStoredModelChoice);
       const savedBackend = loadBackendChoice();
       if (savedBackend) {
         setBackend(savedBackend.backend);
@@ -550,13 +538,11 @@ export function QuickPanel() {
         attachments,
         sessionMode,
         workspaceDir,
-        model: modelChoice.model,
-        reasoning: modelChoice.reasoning,
         // Context rides only in screenshot mode; whatever chips the user left on.
         context: includeScreenshot ? context : null,
         backend,
-        cliModel: backend === "pi" ? "" : cliModel,
-        cliEffort: backend === "pi" ? "" : cliEffort,
+        cliModel,
+        cliEffort,
         keepOpen,
         openMain,
       });
@@ -583,7 +569,7 @@ export function QuickPanel() {
       setSubmitting(false);
       submittingRef.current = false;
     }
-  }, [text, attachments, includeScreenshot, screenshot, context, sessionMode, workspaceDir, modelChoice, backend, cliModel, cliEffort, keepOpen, openMain, focusSoon]);
+  }, [text, attachments, includeScreenshot, screenshot, context, sessionMode, workspaceDir, backend, cliModel, cliEffort, keepOpen, openMain, focusSoon]);
 
   /** Append absolute paths to the draft so the agent opens them off disk. */
   const insertPathRefs = useCallback((paths: string[]) => {
@@ -924,12 +910,7 @@ export function QuickPanel() {
           model={cliModel}
           effort={cliEffort}
         />
-        {backend === "pi" ? (
-          <ModelPicker
-            value={modelChoice}
-            onChange={onModelChange}
-          />
-        ) : backendSupportsTuning(backend) ? (
+        {backendSupportsTuning(backend) ? (
           <CliTuningMenu
             backend={backend}
             model={cliModel}

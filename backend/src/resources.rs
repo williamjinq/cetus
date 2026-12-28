@@ -1,11 +1,11 @@
 //! Superset-style Resources panel: a live snapshot of what Cetus's own process
-//! tree costs (CPU / memory), grouped by what each subtree *is* — the app, the
-//! pi engine, per-conversation CLI-agent turns (claude / codex), and the speech
+//! tree costs (CPU / memory), grouped by what each subtree *is* — the
+//! app, per-conversation CLI-agent turns (claude / codex), and the speech
 //! helpers — plus host context for the header: system memory and whole-device
 //! GPU utilization.
 //!
 //! Scope is deliberately the process tree rooted at this app: children we
-//! spawned (pi sidecar, CLI turns, helpers) and their descendants — the panel
+//! spawned (CLI turns, helpers) and their descendants — the panel
 //! is about *agent* cost, and agents are all real children. Webview renderer
 //! processes are reported separately (see `webview_renderer_pids`).
 //!
@@ -31,9 +31,9 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 #[serde(rename_all = "camelCase")]
 pub struct ResourceRow {
     pub pid: u32,
-    /// Display label ("Cetus", "pi engine", "Claude Code", process name…).
+    /// Display label ("Cetus", "Claude Code", process name…).
     pub label: String,
-    /// "app" | "engine" | "agent" | "helper" | "other" — drives grouping/order.
+    /// "app" | "agent" | "helper" | "other" — drives grouping/order.
     pub kind: String,
     /// For CLI-agent rows: the conversation the turn belongs to, recovered from
     /// the child's cwd (per-conversation worktrees embed the conversation id).
@@ -72,9 +72,7 @@ fn system() -> &'static Mutex<System> {
 /// Classify a process (by executable name) into a panel row kind + label.
 fn classify(name: &str) -> (&'static str, String) {
     let lower = name.to_ascii_lowercase();
-    if lower == "pi" || lower.starts_with("pi-") {
-        ("engine", "pi engine".to_string())
-    } else if lower == "claude" {
+    if lower == "claude" {
         ("agent", "Claude Code".to_string())
     } else if lower == "codex" {
         ("agent", "Codex".to_string())
@@ -420,14 +418,13 @@ pub async fn resources_snapshot(
         });
     }
 
-    // App first, then engine / agents / helpers / other; hottest first inside
+    // App first, then agents / helpers / other; hottest first inside
     // each group.
     let order = |k: &str| match k {
         "app" => 0,
-        "engine" => 1,
-        "agent" => 2,
-        "helper" => 3,
-        _ => 4,
+        "agent" => 1,
+        "helper" => 2,
+        _ => 3,
     };
     rows.sort_by(|a, b| {
         order(&a.kind).cmp(&order(&b.kind)).then(
@@ -478,8 +475,6 @@ mod tests {
     fn classify_names() {
         assert_eq!(classify("claude").0, "agent");
         assert_eq!(classify("codex").0, "agent");
-        assert_eq!(classify("pi").0, "engine");
-        assert_eq!(classify("pi-aarch64-apple-darwin").0, "engine");
         assert_eq!(classify("node").0, "other");
     }
 

@@ -3,33 +3,6 @@ export const de = {
   "search.clear": "Suche löschen",
   "search.empty": "Keine passenden Einstellungen",
 
-  "models.model.reasoningHint":
-    "Aktiviere Reasoning bei Modellen mit Effort-Parameter und schalte die Stufen frei, die dein Endpunkt unterstützt. Jede Stufe sendet standardmäßig ihren eigenen Namen; ein eingetragenes Token überschreibt das. Unter „Format“ wählst du die Feldform deines Anbieters; deaktivierte Stufen werden auf die nächste aktive geklemmt.",
-  "models.model.format": "Format",
-  "models.model.reasoning": "Reasoning",
-  "nav.models": "Modelle",
-  "models.title": "Modelle",
-  "models.description":
-    "Füge eigene OpenAI-kompatible Modellanbieter hinzu — Basis-URL, API-Schlüssel und Modell-IDs. Die Modelle erscheinen dann im Modell-Picker des Chats neben den integrierten Stufen.",
-  "models.empty": "Noch keine eigenen Anbieter.",
-  "models.add": "Anbieter hinzufügen",
-  "models.noKey": "Kein Schlüssel",
-  "models.footnote":
-    "Hintergrundaufgaben (automatische Titel, Meeting-Notizen) nutzen DeepSeek, wenn dessen Schlüssel gesetzt ist, sonst deinen ersten eigenen Anbieter.",
-  "models.name.label": "Name",
-  "models.name.placeholder": "OpenRouter, mein vLLM-Server …",
-  "models.baseUrl.label": "Basis-URL",
-  "models.baseUrl.hint": "OpenAI-kompatibler Endpunkt, ohne /chat/completions.",
-  "models.key.label": "API-Schlüssel",
-  "models.key.placeholder": "sk-… (leer für lokale Endpunkte)",
-  "models.key.keepStored": "•••••••• (gespeichert — tippen zum Ersetzen)",
-  "models.models.label": "Modelle",
-  "models.model.idPlaceholder": "Modell-ID",
-  "models.model.namePlaceholder": "Anzeigename (optional)",
-  "models.model.vision": "Vision",
-  "models.model.visionHint":
-    "Aktiviere Vision bei Modellen mit Bildeingabe — Anhänge gehen dann direkt ans Modell statt vorher transkribiert zu werden.",
-  "models.model.add": "Modell hinzufügen",
   "page.title": "Einstellungen",
 
   "group.general": "Allgemein",
@@ -60,10 +33,6 @@ export const de = {
   "nav.permissions": "Berechtigungen",
   "nav.archived": "Archivierte Chats",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● gespeichert",
-  "apiKeys.unsaved": "● ungespeichert",
-  "apiKeys.replace": "Ersetzen",
 
   "notifications.title": "Benachrichtigungen",
   "notifications.description":

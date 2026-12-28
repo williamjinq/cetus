@@ -1,97 +1,6 @@
 // Shared types between Rust backend and React frontend.
 // pi event JSON is forwarded verbatim; we narrow it per event type below.
 
-// The built-in model is DeepSeek V4.1 Flash. Legacy "pro" selections are
-// accepted and mapped to Flash by the host. Custom models use
-// "<provider-id>/<model-id>" in the same model slot.
-export type DsModel = "flash";
-export type ModelId = string;
-/** pi's full thinking-level axis. Older cetus persisted only
- *  "non_think" / "think_high" / "think_max" — `normalizeReasoningLevel`
- *  maps those aliases forever (the Rust side parses them too). */
-export type ReasoningLevel =
-  | "off"
-  | "minimal"
-  | "low"
-  | "medium"
-  | "high"
-  | "xhigh"
-  | "max";
-
-/** All levels in pi's escalation order (mirrors the runtime's
- *  EXTENDED_THINKING_LEVELS; clamping and pickers walk this order). */
-export const REASONING_LEVELS: ReasoningLevel[] = [
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
-
-/** Accept legacy persisted tokens (localStorage, old automations). */
-export function normalizeReasoningLevel(raw: string): ReasoningLevel {
-  if (raw === "non_think") return "off";
-  if (raw === "think_high") return "high";
-  if (raw === "think_max") return "max";
-  return (REASONING_LEVELS as string[]).includes(raw)
-    ? (raw as ReasoningLevel)
-    : "high";
-}
-
-export interface ModelChoice {
-  model: ModelId;
-  reasoning: ReasoningLevel;
-}
-
-// ---- Custom model providers -------------------------------------------------
-
-/** One model exposed by a custom provider. Mirrors the Rust `CustomModel`
- *  (backend/src/custom_models.rs). */
-export interface CustomModel {
-  /** Model id at the provider's endpoint (e.g. "gpt-4o"). */
-  id: string;
-  /** Display name; empty = show the id. */
-  name: string;
-  /** Model accepts image input (pi then passes attachments through natively). */
-  vision: boolean;
-  /** Model takes a reasoning-effort knob; `thinkingLevels` selects which
-   *  of pi's seven levels it exposes. */
-  reasoning: boolean;
-  /** Enabled thinking levels → endpoint token ("" = send the level name).
-   *  Levels absent from the map are unavailable for this model. */
-  thinkingLevels: Partial<Record<ReasoningLevel, string>>;
-  /** How the effort reaches the request body: "" = standard reasoning_effort;
-   *  "deepseek" | "openrouter" | "together" = that vendor's field shape. */
-  thinkingFormat: string;
-  /** Context window in tokens; 0 = default. */
-  contextWindow: number;
-  /** Max output tokens; 0 = default. */
-  maxTokens: number;
-  /** Optional unit prices in USD per 1M tokens for metered cost estimates. */
-  inputPrice?: number | null;
-  outputPrice?: number | null;
-  cacheReadPrice?: number | null;
-}
-
-/** A user-configured OpenAI-compatible provider. Mirrors the Rust
- *  `CustomProvider`. */
-export interface CustomProvider {
-  /** Stable id ("custom-<slug>"), minted by the backend on first save. */
-  id: string;
-  name: string;
-  baseUrl: string;
-  models: CustomModel[];
-}
-
-/** Provider plus key presence as the settings UI sees it (the raw key never
- *  crosses IPC unmasked in a list). */
-export interface CustomProviderView extends CustomProvider {
-  hasKey: boolean;
-  maskedKey: string;
-}
-
 // ---- Quick launcher -------------------------------------------------------
 
 /** A launcher trigger. `off` leaves that function unbound. */
@@ -213,11 +122,9 @@ export interface QuickOpenUrlPayload {
   openId: number;
 }
 
-/** Coding-agent runtime for a conversation. "pi" is the built-in Cetus
- *  harness; claude-code / codex are headless CLI backends orchestrated
- *  per-turn (spawned in a git worktree, streamed through the same chat UI). */
+/** The coding agent a conversation runs on: a CLI installed on the machine,
+ *  streamed through the same chat UI. */
 export type BackendId =
-  | "pi"
   | "claude-code"
   | "codex"
   | "opencode"
@@ -247,20 +154,17 @@ export interface CliAskQuestion {
  *  the chat and on Threads cards. Claude Code sends its stream-json
  *  control_request shape; Codex app-server sends reverse JSON-RPC requests
  *  (request_user_input, MCP elicitations, command / file-change approvals);
- *  ACP runtimes send session/request_permission. These are answered via
- *  api.cliControlRespond. pi extension dialogs (`source: "pi"`, kind
- *  `extension_ui`, the dialog itself in `input`) are answered via
- *  api.extensionUiRespond instead. */
+ *  ACP runtimes send session/request_permission. Answered via
+ *  api.cliControlRespond. */
 export interface CliControlRequest {
   type: "cli_control_request";
   requestId: string | number;
-  source?: "claude-code" | "codex" | "acp" | "dsh" | "pi";
+  source?: "claude-code" | "codex" | "acp" | "dsh";
   requestKind?:
     | "request_user_input"
     | "mcp_elicitation"
     | "command_approval"
-    | "file_change_approval"
-    | "extension_ui";
+    | "file_change_approval";
   toolName: string;
   input: Record<string, unknown> & { questions?: CliAskQuestion[] };
   toolUseId: string | number | null;
@@ -345,9 +249,7 @@ export interface CliAgentSettings {
   isolateInWorktree: boolean;
   /** Show Claude Code's predicted next prompt in an empty composer. */
   promptSuggestions: boolean;
-  /** Runtime visibility in the pickers. Any of them — the built-in Cetus
-   *  (`pi`) included — can be switched off; at least one always stays on. */
-  piEnabled: boolean;
+  /** Runtime visibility in the pickers. At least one always stays on. */
   claudeCodeEnabled: boolean;
   codexEnabled: boolean;
   opencodeEnabled: boolean;
@@ -393,13 +295,9 @@ export interface QuickLaunchPayload {
   sessionMode: QuickSessionMode;
   /** Repo the launched task should run in; null → backend default workspace. */
   workspaceDir: string | null;
-  /** Model + reasoning chosen in the launcher's model picker. */
-  model: ModelId;
-  reasoning: ReasoningLevel;
   /** Ambient context the user kept on the panel; null when none/all removed. */
   context: QuickContext | null;
-  /** Coding-agent runtime chosen in the launcher (Cetus / Claude Code /
-   *  Codex). Applied to newly-created conversations only. */
+  /** Coding-agent runtime chosen in the launcher . Applied to newly-created conversations only. */
   backend: BackendId;
   /** CLI backends' model override ("" = the CLI's own default). */
   cliModel: string;
@@ -410,11 +308,6 @@ export interface QuickLaunchPayload {
   /** Open the main app after sending; defaults to true. Create more takes precedence. */
   openMain?: boolean;
 }
-
-export const DEFAULT_MODEL_CHOICE: ModelChoice = {
-  model: "flash",
-  reasoning: "high",
-};
 
 // ---- DEV-ONLY eval bridge (devtest Cargo feature) -------------------------
 
@@ -496,29 +389,27 @@ export interface SlashCommandInput {
 }
 
 /** Human-in-the-loop review lifecycle for a conversation. "pending" parks the
- *  card in the board's "Needs review" column (set by the request_review tool);
+ *  card in the board's "Needs review" column (set by `cetus review`);
  *  the board's actions move it to "approved" or back to "none". */
 export type ReviewState = "none" | "pending" | "approved" | "changes_requested";
 
 /** Persisted turn lifecycle for CLI-backend conversations. "interrupted" means
  *  the last turn was cut down without settling (app quit / update restart /
- *  crash) — the chat offers to resume it. pi conversations stay "idle". */
+ *  crash) — the chat offers to resume it. */
 export type RunState = "idle" | "running" | "aborted" | "interrupted";
 
 export interface Conversation {
   id: string;
   title: string;
   sessionFile: string;
-  /** Absolute path used as pi's cwd for this conversation. */
+  /** Absolute path the agent runs in. */
   workspaceDir: string;
-  /** Coding-agent backend: "pi" (default) | "claude-code" | "codex". */
-  backend?: string;
+  backend: BackendId;
   /** Model override for CLI backends (claude --model / codex -m); empty →
-   *  the CLI's own default. Unused for pi. */
+   *  the CLI's own default. */
   cliModel?: string;
   /** Reasoning-effort override for CLI backends; empty → the CLI's default. */
   cliEffort?: string;
-  model: ModelChoice;
   createdAt: number;
   updatedAt: number;
   archivedAt: number | null;
@@ -545,6 +436,8 @@ export interface Conversation {
   /** Human-in-the-loop review state. "pending" → the board's "Needs review"
    *  column; defaults to "none". */
   reviewState: ReviewState;
+  /** What the agent asked the user to check, while a review is pending. */
+  reviewNote?: string | null;
   /** Persisted turn lifecycle; "interrupted" drives the resume banner. */
   runState?: RunState;
   /** Set on chats that live on another paired Mac (see lib/remote-hosts);
@@ -665,7 +558,6 @@ export interface Automation {
   name: string;
   prompt: string;
   workspaceDir: string;
-  model: ModelChoice;
   schedule: AutomationSchedule;
   enabled: boolean;
   createdAt: number;
@@ -676,9 +568,8 @@ export interface Automation {
   lastStatus: string | null;
   lastError: string | null;
   runCount: number;
-  /** Coding-agent runtime fired runs use: "pi" (default) | "claude-code" |
-   *  "codex". */
-  backend?: BackendId;
+  /** Runtime fired runs use. */
+  backend: BackendId;
   /** Model override for CLI backends; empty → the CLI's own default. */
   cliModel?: string;
   /** Reasoning-effort override for CLI backends; empty → the CLI's default. */
@@ -725,7 +616,6 @@ export interface Owner {
   status: OwnerStatus;
   autonomy: OwnerAutonomy;
   maxRunsPerDay: number;
-  model: ModelChoice;
   backend: BackendId;
   cliModel: string;
   cliEffort: string;
@@ -752,7 +642,6 @@ export interface OwnerInput {
   homeDir?: string | null;
   autonomy: OwnerAutonomy;
   maxRunsPerDay: number;
-  model?: ModelChoice;
   backend: BackendId;
   cliModel: string;
   cliEffort: string;
@@ -766,7 +655,6 @@ export type OwnerPatch = Partial<
     | "goal"
     | "autonomy"
     | "maxRunsPerDay"
-    | "model"
     | "backend"
     | "cliModel"
     | "cliEffort"
@@ -837,10 +725,8 @@ export interface AutomationInput {
   name: string;
   prompt: string;
   workspaceDir: string | null;
-  model: ModelChoice;
   schedule: AutomationSchedule;
   enabled: boolean;
-  /** "pi" | "claude-code" | "codex" (defaults to "pi" server-side). */
   backend: BackendId;
   /** Model override for CLI backends; "" → the CLI's own default. */
   cliModel: string;
@@ -849,14 +735,11 @@ export interface AutomationInput {
 }
 
 // Backend lifecycle events (emitted by our Rust code, not pi).
-// `pi_event.event` is forwarded verbatim — could be a PiEvent above or an
-// ExtensionUIRequest (below); discriminate by `type`.
 export type AppEvent =
-  | { type: "pi_ready"; conversationId?: string }
-  | { type: "pi_exited"; conversationId?: string; code: number | null }
   | { type: "pi_error"; conversationId?: string; message: string }
-  | { type: "pi_event"; conversationId?: string; event: PiEvent | ExtensionUIRequest }
-  // Emitted when a conversation row changes out-of-band (async auto-titling).
+  | { type: "pi_event"; conversationId?: string; event: PiEvent }
+  // Emitted when a conversation row changes out-of-band (async auto-titling, a
+  // review request).
   | { type: "conversation_updated"; conversation: Conversation }
   // A conversation was permanently deleted out-of-band (auto-delete sweep over
   // archived chats). Drop it from every list.
@@ -909,26 +792,13 @@ export interface CoordinatorRegistry {
   placement?: Record<string, ConversationPlacement>;
 }
 
-// Extension UI sub-protocol (pi RPC docs: "Extension UI Protocol").
-// pi sends these on stdout to ask the client for user interaction.
-// Dialog methods expect a matching `extension_ui_response`; fire-and-forget
-// methods do not.
-export type ExtensionUIRequest =
-  | { type: "extension_ui_request"; id: string; method: "select"; title: string; options: string[]; timeout?: number }
-  | { type: "extension_ui_request"; id: string; method: "confirm"; title: string; message?: string; timeout?: number }
-  | { type: "extension_ui_request"; id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
-  | { type: "extension_ui_request"; id: string; method: "editor"; title: string; prefill?: string; timeout?: number }
-  | { type: "extension_ui_request"; id: string; method: "notify"; message: string; notifyType?: "info" | "warning" | "error" }
-  | { type: "extension_ui_request"; id: string; method: "setStatus"; statusKey: string; statusText?: string }
-  | { type: "extension_ui_request"; id: string; method: "setWidget"; widgetKey: string; widgetLines?: string[]; widgetPlacement?: "aboveEditor" | "belowEditor" }
-  | { type: "extension_ui_request"; id: string; method: "setTitle"; title: string }
-  | { type: "extension_ui_request"; id: string; method: "set_editor_text"; text: string };
-
-/** Per-method response body (no `type`, no `id` — those are added by Rust). */
-export type ExtensionUIResponseBody =
-  | { value: string } // select / input / editor
-  | { confirmed: boolean } // confirm
-  | { cancelled: true }; // any dialog dismissal
+/** The agent that manages every folder's threads. */
+export interface ThreadManager {
+  backend: BackendId;
+  /** "" = the runtime's own default. */
+  cliModel: string;
+  cliEffort: string;
+}
 
 // Internal render state ----------------------------------------------------
 

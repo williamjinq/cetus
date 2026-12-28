@@ -1,6 +1,6 @@
 // The new-chat runtime choice (backend + CLI model/effort overrides) is sticky
 // across sessions and shared between the main window's hero composer and the
-// quick launcher via localStorage — the same pattern as model-choice.ts. This
+// quick launcher via localStorage. This
 // module is the single owner of the key; callers never touch localStorage
 // directly.
 
@@ -8,7 +8,6 @@ import type { BackendId } from "./types";
 
 const KEY = "cetus:lastBackendChoice";
 const BACKEND_IDS: BackendId[] = [
-  "pi",
   "claude-code",
   "codex",
   "opencode",
@@ -17,7 +16,6 @@ const BACKEND_IDS: BackendId[] = [
   "antigravity",
   "dsh",
 ];
-type CliBackendId = Exclude<BackendId, "pi">;
 
 interface CliTuningChoice {
   model: string;
@@ -26,7 +24,7 @@ interface CliTuningChoice {
 
 interface StoredBackendChoice extends Partial<BackendChoice> {
   /** Model/effort are remembered independently for each vendor runtime. */
-  cliChoices?: Partial<Record<CliBackendId, CliTuningChoice>>;
+  cliChoices?: Partial<Record<BackendId, CliTuningChoice>>;
   /** Set when the selection is a preset row: the top-level cliModel/cliEffort
    * are the preset's fixed tuning, and the runtime's own sticky tuning in
    * `cliChoices` is deliberately left untouched. */
@@ -64,7 +62,7 @@ function validTuning(value: unknown): CliTuningChoice | null {
 /** The last explicit model/effort choice for one CLI runtime. Empty strings
  * mean no override (legacy "Default" row, or the CLI reports no default for
  * that field); the menu migrates them to concrete ids when it can. */
-export function loadCliTuningChoice(backend: CliBackendId): CliTuningChoice {
+export function loadCliTuningChoice(backend: BackendId): CliTuningChoice {
   const stored = readStoredChoice();
   const perBackend = validTuning(stored?.cliChoices?.[backend]);
   if (perBackend) return perBackend;
@@ -87,17 +85,14 @@ export function loadBackendChoice(): BackendChoice | null {
   if (!v?.backend || !BACKEND_IDS.includes(v.backend)) return null;
   // A preset selection restores its fixed tuning from the top-level fields;
   // the runtime's own sticky tuning in cliChoices is not what was selected.
-  if (v.presetId && v.backend !== "pi") {
+  if (v.presetId) {
     return {
       backend: v.backend,
       cliModel: typeof v.cliModel === "string" ? v.cliModel : "",
       cliEffort: typeof v.cliEffort === "string" ? v.cliEffort : "",
     };
   }
-  const tuning =
-    v.backend === "pi"
-      ? { model: "", effort: "" }
-      : loadCliTuningChoice(v.backend);
+  const tuning = loadCliTuningChoice(v.backend);
   return { backend: v.backend, cliModel: tuning.model, cliEffort: tuning.effort };
 }
 
@@ -114,7 +109,6 @@ export function saveBackendChoice(choice: BackendChoice, presetId?: string) {
     // preset selections: their top-level tuning isn't the runtime's own.
     if (
       previous?.backend &&
-      previous.backend !== "pi" &&
       !previous.presetId &&
       !cliChoices[previous.backend]
     ) {
@@ -123,7 +117,7 @@ export function saveBackendChoice(choice: BackendChoice, presetId?: string) {
         effort: typeof previous.cliEffort === "string" ? previous.cliEffort : "",
       };
     }
-    if (choice.backend !== "pi" && !presetId) {
+    if (!presetId) {
       cliChoices[choice.backend] = {
         model: choice.cliModel,
         effort: choice.cliEffort,
@@ -143,7 +137,7 @@ export function saveBackendChoice(choice: BackendChoice, presetId?: string) {
 /** Update one runtime's remembered tuning without changing which runtime (or
  * preset) is selected for the next new conversation. */
 export function saveCliTuningChoice(
-  backend: CliBackendId,
+  backend: BackendId,
   tuning: CliTuningChoice,
 ) {
   try {
@@ -155,9 +149,9 @@ export function saveCliTuningChoice(
   } catch {}
 }
 
-// The runtime picked in a folder's Cetus composer (Threads view). Cetus itself
-// always runs on pi; another runtime there means "start this message as that
-// runtime's thread", and the pick sticks per folder until changed.
+// The runtime picked in a folder's Threads composer, when it isn't the thread
+// manager's own: it means "start this message as that runtime's thread", and
+// the pick sticks per folder until changed.
 const CETUS_KEY = "cetus:threadsRuntimeChoice";
 
 function readCetusChoices(): Record<string, BackendChoice> {
@@ -180,12 +174,15 @@ export function loadCetusRuntimeChoice(dir: string): BackendChoice | null {
   };
 }
 
-export function saveCetusRuntimeChoice(dir: string, choice: BackendChoice) {
+/** `null` = back to talking to the manager. */
+export function saveCetusRuntimeChoice(
+  dir: string,
+  choice: BackendChoice | null,
+) {
   try {
     const all = readCetusChoices();
-    // Back on Cetus is the default — drop the entry rather than store it.
-    if (choice.backend === "pi") delete all[dir];
-    else all[dir] = choice;
+    if (choice) all[dir] = choice;
+    else delete all[dir];
     localStorage.setItem(CETUS_KEY, JSON.stringify(all));
   } catch {}
 }

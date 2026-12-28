@@ -4,6 +4,7 @@
 // keyboard stepping so all three walk the same order.
 
 import { threadTester, userConversations, useCoordinatorStore } from "./coordinator";
+import type { ActivityCounts } from "./session-activity";
 import type { Conversation } from "./types";
 
 export type SessionGroup = "input" | "working" | "recent";
@@ -36,7 +37,23 @@ export function folderSessions(conversations: Conversation[], dir: string): Conv
   return list;
 }
 
-/** Display order: waiting on the user, then running, then the rest by recency. */
+/** The one state a session counts under, or null when it's settled. A session
+ *  waiting on an answer is input, not working; one parked for review stays
+ *  review after it's been opened, until the user approves or replies. */
+export function activityOf(
+  c: Pick<Conversation, "id" | "reviewState">,
+  streamingIds: ReadonlySet<string>,
+  unreadCompletedIds: ReadonlySet<string>,
+  inputIds: ReadonlySet<string>,
+): keyof ActivityCounts | null {
+  if (inputIds.has(c.id)) return "input";
+  if (streamingIds.has(c.id)) return "working";
+  if (c.reviewState === "pending") return "review";
+  return unreadCompletedIds.has(c.id) ? "done" : null;
+}
+
+/** Display order: waiting on the user (a question, or work parked for review),
+ *  then running, then the rest by recency. */
 export function groupSessions(
   sessions: Conversation[],
   inputIds: ReadonlySet<string>,
@@ -48,6 +65,7 @@ export function groupSessions(
   for (const conv of sessions) {
     if (inputIds.has(conv.id)) input.push({ group: "input", conv });
     else if (streamingIds.has(conv.id)) working.push({ group: "working", conv });
+    else if (conv.reviewState === "pending") input.push({ group: "input", conv });
     else recent.push({ group: "recent", conv });
   }
   return [...input, ...working, ...recent];

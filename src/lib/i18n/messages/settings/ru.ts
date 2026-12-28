@@ -3,33 +3,6 @@ export const ru = {
   "search.clear": "Очистить поиск",
   "search.empty": "Настройки не найдены",
 
-  "models.model.reasoningHint":
-    "Включите «Рассуждение» для моделей с параметром усилия и активируйте уровни, которые поддерживает ваш endpoint. Каждый уровень по умолчанию отправляет своё имя; введите токен, чтобы переопределить. В «Формате» выберите форму поля усилия вашего провайдера; отключённые уровни сводятся к ближайшему включённому.",
-  "models.model.format": "Формат",
-  "models.model.reasoning": "Рассуждение",
-  "nav.models": "Модели",
-  "models.title": "Модели",
-  "models.description":
-    "Добавьте собственных провайдеров моделей, совместимых с OpenAI: базовый URL, ключ API и идентификаторы моделей. Модели появятся в списке выбора в чате рядом со встроенными.",
-  "models.empty": "Пользовательских провайдеров пока нет.",
-  "models.add": "Добавить провайдера",
-  "models.noKey": "Нет ключа",
-  "models.footnote":
-    "Фоновые задачи (автозаголовки, заметки встреч) используют DeepSeek, если задан его ключ, иначе — первого пользовательского провайдера.",
-  "models.name.label": "Название",
-  "models.name.placeholder": "OpenRouter, мой сервер vLLM…",
-  "models.baseUrl.label": "Базовый URL",
-  "models.baseUrl.hint": "OpenAI-совместимый endpoint, без /chat/completions.",
-  "models.key.label": "Ключ API",
-  "models.key.placeholder": "sk-… (пусто для локальных endpoint'ов)",
-  "models.key.keepStored": "•••••••• (сохранён — введите, чтобы заменить)",
-  "models.models.label": "Модели",
-  "models.model.idPlaceholder": "id модели",
-  "models.model.namePlaceholder": "отображаемое имя (необязательно)",
-  "models.model.vision": "Зрение",
-  "models.model.visionHint":
-    "Включите «Зрение» для моделей с поддержкой изображений — вложения будут отправляться модели напрямую, без предварительной транскрипции.",
-  "models.model.add": "Добавить модель",
   "page.title": "Настройки",
 
   "group.general": "Основные",
@@ -60,10 +33,6 @@ export const ru = {
   "nav.permissions": "Разрешения",
   "nav.archived": "Архивные чаты",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● сохранён",
-  "apiKeys.unsaved": "● не сохранён",
-  "apiKeys.replace": "Заменить",
 
   "notifications.title": "Уведомления",
   "notifications.description":

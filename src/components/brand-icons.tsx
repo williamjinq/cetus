@@ -26,7 +26,7 @@ function BrandImage({
 
 export function CetusIcon({ className }: { className?: string }) {
   return (
-    <BrandImage src="/brands/cetus.svg" label="Cetus" className={className} />
+    <BrandImage src="/brands/cetus.png" label="Cetus" className={className} />
   );
 }
 

@@ -180,57 +180,6 @@
   translate: 2px 0;
 }
 
-/* Recessed key field (same well as <Input>) with its Save key tucked inside. */
-.onb-field {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  border-radius: calc(var(--radius) - 2px);
-  border: 1px solid var(--input);
-  padding: 0.25rem 0.25rem 0.25rem 0.625rem;
-  background: var(--well);
-  box-shadow: inset 0 1px 2px var(--well-shade);
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-.onb-field:focus-within {
-  border-color: var(--field-focus-border);
-  box-shadow:
-    inset 0 1px 2px var(--well-shade),
-    0 0 0 2px var(--field-focus-halo);
-}
-.onb-field input {
-  min-width: 0;
-  flex: 1;
-  background: transparent;
-  outline: none;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-}
-.onb-field input::placeholder {
-  font-family: var(--font-sans);
-  color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
-}
-
-/* Collapsible region (the optional key field): grid rows animate to auto. */
-.onb-reveal {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.32s var(--onb-ease),
-    opacity 0.24s ease;
-}
-.onb-reveal[data-open="true"] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-.onb-reveal > div {
-  min-height: 0;
-  overflow: hidden;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .onb-root,
   .onb-root * {

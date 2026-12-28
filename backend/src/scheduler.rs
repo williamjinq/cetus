@@ -2,34 +2,29 @@
 //!
 //! Runs as a single long-lived task on the host async runtime. Every tick it
 //! asks the store for automations whose `next_run_at` has arrived, fires each
-//! one (mint a conversation, spawn pi, send the prompt), records the outcome,
+//! one (mint a conversation, dispatch the prompt), records the outcome,
 //! and advances the schedule.
 //!
 //! It deliberately takes a `SchedulerCtx` — a cheap clone of the slice of
 //! `AppState` it needs — rather than borrowing the host-managed `AppState`.
 //! That keeps the task `'static + Send` and lets it own its dependencies across
-//! `.await` points (the pi pool is the same `Arc<Mutex<…>>` AppState holds, so
-//! a conversation fired here is reused when the user later opens its card).
+//! `.await` points.
 
 use crate::app_event::AppEvent;
 use crate::automation::Automation;
 use crate::monitor::Monitor;
-use crate::pi_rpc::PiRpc;
-use crate::secrets;
 use crate::store::{now_ms, Conversation, Store};
 use host::{AppHandle, Emitter};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Mutex;
 use uuid::Uuid;
 
 /// How often the scheduler checks for due automations. Minute-granularity
 /// schedules tolerate a sub-minute slip, so a 20s cadence is plenty.
 const TICK: Duration = Duration::from_secs(20);
 
-type PiPool = Arc<Mutex<HashMap<String, Arc<PiRpc>>>>;
 /// Set of automation ids with a fire currently in flight. A plain std mutex
 /// (held only for set ops, never across an await) so the RAII guard can release
 /// it from `Drop`, including on panic.
@@ -40,13 +35,10 @@ pub type InFlight = Arc<std::sync::Mutex<HashSet<String>>>;
 #[derive(Clone)]
 pub struct SchedulerCtx {
     pub store: Arc<Store>,
-    pub pool: PiPool,
     /// Dedup guard shared with `AppState` so a manual run-now and the scheduler
     /// tick (or overlapping ticks during a slow fire) can't double-fire one id.
     pub inflight: InFlight,
     pub handle: AppHandle,
-    pub pi_bin: PathBuf,
-    pub sessions_dir: PathBuf,
     pub default_workspace: PathBuf,
 }
 
@@ -195,97 +187,7 @@ async fn run_and_record(
         return fire_owner_schedule(ctx, auto, &owner_id, manual, auto.prompt.clone()).await;
     }
 
-    // CLI backends (claude-code / codex) fire through the shared CLI-turn
-    // dispatcher instead of a pi: mint a plain row (no process, no session
-    // file), then dispatch the prompt — history persistence, worktree
-    // isolation, and streaming all ride the same path chat turns use.
-    if cetus_bridge::cli_agent::CliBackend::from_id(&auto.backend).is_some() {
-        return fire_cli(ctx, auto, guard).await;
-    }
-
-    let created = spawn_pi_conversation(ctx, &RunSpec::from_automation(auto)).await;
-    let ran_at = now_ms();
-    match created {
-        Ok((conv, pi)) => {
-            let _ =
-                ctx.store
-                    .record_automation_outcome(&auto.id, ran_at, Some(&conv.id), "ok", None);
-            if let Ok(Some(updated)) = ctx.store.get_automation(&auto.id) {
-                emit(
-                    ctx,
-                    AppEvent::AutomationFired {
-                        automation: Box::new(updated),
-                        conversation: conv.clone(),
-                    },
-                );
-            }
-            // Dispatch the prompt off the critical path. The row and its pi
-            // already exist, so run-now returns *now* and the UI jumps straight
-            // in — the perceived latency matches opening a fresh chat instead of
-            // also waiting on `apply_choice` + `send_prompt`. The in-flight
-            // `guard` rides into the task so the claim isn't released until the
-            // prompt is actually sent; a dispatch failure downgrades the recorded
-            // outcome to "error" and refreshes the card.
-            let ctx = ctx.clone();
-            let auto_id = auto.id.clone();
-            let conv_id = conv.id.clone();
-            let model = conv.model.clone();
-            let prompt = auto.prompt.clone();
-            host::async_runtime::spawn(async move {
-                let _guard = guard;
-                let sent = async {
-                    crate::model_bridge::apply_choice(&pi, &ctx.store, &model)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    pi.send_prompt(&prompt, Vec::new())
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    Ok::<(), String>(())
-                }
-                .await;
-                match sent {
-                    Ok(()) => {
-                        ctx.store.touch(&conv_id, now_ms()).ok();
-                    }
-                    Err(e) => {
-                        tracing::warn!("automation {auto_id} prompt dispatch failed: {e}");
-                        let _ = ctx.store.record_automation_outcome(
-                            &auto_id,
-                            now_ms(),
-                            Some(&conv_id),
-                            "error",
-                            Some(&e),
-                        );
-                        if let Ok(Some(updated)) = ctx.store.get_automation(&auto_id) {
-                            emit(
-                                &ctx,
-                                AppEvent::AutomationUpdated {
-                                    automation: Box::new(updated),
-                                },
-                            );
-                        }
-                    }
-                }
-            });
-            Ok(conv)
-        }
-        Err(e) => {
-            tracing::warn!("automation {} failed to fire: {e}", auto.id);
-            let _ = ctx
-                .store
-                .record_automation_outcome(&auto.id, ran_at, None, "error", Some(&e));
-            if let Ok(Some(updated)) = ctx.store.get_automation(&auto.id) {
-                emit(
-                    ctx,
-                    AppEvent::AutomationUpdated {
-                        automation: Box::new(updated),
-                    },
-                );
-            }
-            // `guard` drops here → claim released.
-            Err(e)
-        }
-    }
+    fire_cli(ctx, auto, guard).await
 }
 
 /// Fire an automation on a CLI backend: insert the conversation row (backend +
@@ -368,7 +270,6 @@ pub struct RunSpec {
     pub title: String,
     /// Empty → the default chat workspace.
     pub workspace_dir: String,
-    pub model: crate::model::ModelChoice,
     pub backend: String,
     pub cli_model: String,
     pub cli_effort: String,
@@ -386,7 +287,6 @@ impl RunSpec {
         Self {
             title: run_title(&auto.name),
             workspace_dir: auto.workspace_dir.clone(),
-            model: auto.model.clone(),
             backend: auto.backend.clone(),
             cli_model: auto.cli_model.clone(),
             cli_effort: auto.cli_effort.clone(),
@@ -400,10 +300,6 @@ impl RunSpec {
         self.conversation_id
             .clone()
             .unwrap_or_else(|| Uuid::new_v4().to_string())
-    }
-
-    fn is_cli(&self) -> bool {
-        cetus_bridge::cli_agent::CliBackend::from_id(&self.backend).is_some()
     }
 }
 
@@ -426,7 +322,6 @@ fn cli_conversation_row(ctx: &SchedulerCtx, spec: &RunSpec) -> Result<Conversati
         title: spec.title.clone(),
         session_file: String::new(),
         workspace_dir: workspace.to_string_lossy().to_string(),
-        model: spec.model.clone(),
         created_at: now,
         updated_at: now,
         archived_at: None,
@@ -435,6 +330,7 @@ fn cli_conversation_row(ctx: &SchedulerCtx, spec: &RunSpec) -> Result<Conversati
         parallel_group_id: None,
         solution_index: None,
         review_state: "none".to_string(),
+        review_note: None,
         backend: spec.backend.clone(),
         cli_model: spec.cli_model.clone(),
         cli_effort: spec.cli_effort.clone(),
@@ -442,75 +338,6 @@ fn cli_conversation_row(ctx: &SchedulerCtx, spec: &RunSpec) -> Result<Conversati
         pinned_at: None,
         owner_id: spec.owner_id.clone(),
     })
-}
-
-/// Mint a conversation: spawn its pi, open a session, register the pi in the
-/// shared pool, and insert the row. Returns the row and its pi so the caller can
-/// dispatch the prompt separately (off the critical path). Mirrors
-/// `commands::new_conversation`, minus auto-titling — the run is titled after the
-/// automation so its board card is recognizable.
-async fn spawn_pi_conversation(
-    ctx: &SchedulerCtx,
-    spec: &RunSpec,
-) -> Result<(Conversation, Arc<PiRpc>), String> {
-    let workspace = resolve_workspace(ctx, &spec.workspace_dir)?;
-
-    let id = spec.conversation_id();
-    let mut env = secrets::load_env();
-    if cetus_bridge::remote::parse_remote_workspace(&workspace.to_string_lossy()).is_none() {
-        use host::Manager as _;
-        let state = ctx.handle.state::<crate::AppState>();
-        env.extend(crate::control::agent_env(&state.app_data_dir, &id));
-    }
-    let runtime_config = crate::prompts::cetus_runtime_config(None);
-    let event_sink = Arc::new(crate::host_bridge::HostEventSink::new(ctx.handle.clone()));
-    let task_spawner = Arc::new(crate::host_bridge::HostTaskSpawner);
-    let pi = Arc::new(
-        PiRpc::spawn(
-            event_sink,
-            task_spawner,
-            &ctx.pi_bin,
-            &ctx.sessions_dir,
-            &workspace,
-            env,
-            Some(id.clone()),
-            runtime_config,
-        )
-        .map_err(|e| e.to_string())?,
-    );
-    let session_file = pi.new_session().await.map_err(|e| e.to_string())?;
-    let now = now_ms();
-    let conv = Conversation {
-        id: id.clone(),
-        title: spec.title.clone(),
-        session_file,
-        workspace_dir: workspace.to_string_lossy().to_string(),
-        model: spec.model.clone(),
-        created_at: now,
-        updated_at: now,
-        archived_at: None,
-        unread_at: None,
-        source_automation_id: spec.source_automation_id.clone(),
-        parallel_group_id: None,
-        solution_index: None,
-        review_state: "none".to_string(),
-        backend: crate::store::default_backend(),
-        cli_model: String::new(),
-        cli_effort: String::new(),
-        run_state: "idle".to_string(),
-        pinned_at: None,
-        owner_id: spec.owner_id.clone(),
-    };
-    // Register the pi in the shared pool BEFORE the row becomes visible, so a
-    // concurrent pi_for() reuses this process rather than spawning a second one
-    // on the same session file. (switch_conversation reads the row first, so an
-    // open can only resolve once this pool entry is already in place.)
-    ctx.pool.lock().await.insert(id.clone(), pi.clone());
-    if let Err(e) = ctx.store.insert(&conv) {
-        ctx.pool.lock().await.remove(&id); // undo registration; pi drops → child killed
-        return Err(e.to_string());
-    }
-    Ok((conv, pi))
 }
 
 /// Launch a run with no automation bookkeeping: mint the conversation on the
@@ -521,35 +348,9 @@ pub async fn launch(
     spec: &RunSpec,
     prompt: &str,
 ) -> Result<Conversation, String> {
-    if spec.is_cli() {
-        let conv = cli_conversation_row(ctx, spec)?;
-        ctx.store.insert(&conv).map_err(|e| e.to_string())?;
-        crate::cli_backend::dispatch_turn(&ctx.handle, &conv, prompt, Vec::new())?;
-        return Ok(conv);
-    }
-    let (conv, pi) = spawn_pi_conversation(ctx, spec).await?;
-    let store = ctx.store.clone();
-    let conv_id = conv.id.clone();
-    let model = conv.model.clone();
-    let prompt = prompt.to_string();
-    host::async_runtime::spawn(async move {
-        let sent = async {
-            crate::model_bridge::apply_choice(&pi, &store, &model)
-                .await
-                .map_err(|e| e.to_string())?;
-            pi.send_prompt(&prompt, Vec::new())
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok::<(), String>(())
-        }
-        .await;
-        match sent {
-            Ok(()) => {
-                store.touch(&conv_id, now_ms()).ok();
-            }
-            Err(e) => tracing::warn!("run {conv_id} prompt dispatch failed: {e}"),
-        }
-    });
+    let conv = cli_conversation_row(ctx, spec)?;
+    ctx.store.insert(&conv).map_err(|e| e.to_string())?;
+    crate::cli_backend::dispatch_turn(&ctx.handle, &conv, prompt, Vec::new())?;
     Ok(conv)
 }
 

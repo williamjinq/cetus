@@ -2,8 +2,8 @@ use super::{
     auth_expired_hint, claude_stdin_lines, is_turn_activity, is_usage_limit, usage_limit_hint,
     CliBackend, CliRunOpts, CliTurnOutcome, EventTranslator,
 };
+use crate::bridge::EventSink;
 use crate::bridge::RuntimeEvent;
-use crate::pi_rpc::EventSink;
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::path::Path;

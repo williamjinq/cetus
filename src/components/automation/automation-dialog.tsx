@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ModelPicker } from "@/components/chat/model-picker";
 import { WorkspacePicker } from "@/components/chat/workspace-picker";
 import {
   BACKENDS,
@@ -35,12 +34,10 @@ import { WEEKDAYS } from "@/lib/automation";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
-  DEFAULT_MODEL_CHOICE,
   type Automation,
   type AutomationInput,
   type AutomationSchedule,
   type BackendId,
-  type ModelChoice,
 } from "@/lib/types";
 
 interface Props {
@@ -48,7 +45,6 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** null → create; otherwise edit this automation. */
   automation: Automation | null;
-  defaultModel: ModelChoice;
   defaultWorkspace: string;
   onSubmit: (input: AutomationInput, id: string | null) => Promise<void>;
 }
@@ -92,7 +88,6 @@ export function AutomationDialog({
   open,
   onOpenChange,
   automation,
-  defaultModel,
   defaultWorkspace,
   onSubmit,
 }: Props) {
@@ -102,10 +97,9 @@ export function AutomationDialog({
     useRuntimeCatalog();
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [model, setModel] = useState<ModelChoice>(defaultModel ?? DEFAULT_MODEL_CHOICE);
   // Which agent runtime scheduled runs use and the tunable CLI backends'
   // optional model override.
-  const [backend, setBackend] = useState<BackendId>("pi");
+  const [backend, setBackend] = useState<BackendId>(defaultBackend);
   const availableBackends = orderedBackends.filter(
     (candidate) =>
       enabledBackendIds.has(candidate.id) ||
@@ -163,8 +157,7 @@ export function AutomationDialog({
     if (automation) {
       setName(automation.name);
       setPrompt(automation.prompt);
-      setModel(automation.model);
-      setBackend(automation.backend ?? "pi");
+      setBackend(automation.backend);
       setCliModel(automation.cliModel ?? "");
       setCliEffort(automation.cliEffort ?? "");
       setWorkspaceDir(automation.workspaceDir || null);
@@ -186,8 +179,7 @@ export function AutomationDialog({
     } else {
       setName("");
       setPrompt("");
-      setModel(defaultModel ?? DEFAULT_MODEL_CHOICE);
-      setBackend("pi");
+      setBackend(defaultBackend);
       setCliModel("");
       setCliEffort("");
       setWorkspaceDir(null);
@@ -200,9 +192,8 @@ export function AutomationDialog({
       setOnceAt(toLocalInput(Date.now() + 60 * 60 * 1000));
       setCronExpr("0 9 * * *");
     }
-    // defaultModel is intentionally omitted: re-running this reset when the
-    // parent's model changes while the dialog is open would wipe in-progress
-    // edits. It's read fresh on each open / automation transition.
+    // defaultBackend is intentionally omitted: re-running this reset while the
+    // dialog is open would wipe in-progress edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, automation]);
 
@@ -257,12 +248,11 @@ export function AutomationDialog({
           name: finalName,
           prompt: trimmedPrompt,
           workspaceDir,
-          model,
           schedule,
           enabled,
           backend,
-          cliModel: backend === "pi" ? "" : cliModel,
-          cliEffort: backend === "pi" ? "" : cliEffort,
+          cliModel,
+          cliEffort,
         },
         automation?.id ?? null,
       );
@@ -511,9 +501,7 @@ export function AutomationDialog({
                 })}
               </SelectContent>
             </Select>
-            {backend === "pi" ? (
-              <ModelPicker value={model} onChange={setModel} />
-            ) : backendSupportsTuning(backend) ? (
+            {backendSupportsTuning(backend) ? (
               <CliTuningMenu
                 backend={backend}
                 model={cliModel}

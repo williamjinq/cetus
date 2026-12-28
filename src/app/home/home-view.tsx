@@ -45,7 +45,6 @@ import {
 } from "@/lib/coordinator";
 import { stepThreadId, threadWalkOrder } from "@/lib/folder-sessions";
 import { ArtifactsDialog } from "@/components/board/artifacts-dialog";
-import { DialogHost } from "@/components/extension-ui/dialog-host";
 import { ZoomHud } from "@/components/zoom-hud";
 import { TestHook } from "@/components/devtest/test-hook";
 import { ScreenHistoryPage } from "@/components/screen-history/screen-history-page";
@@ -64,7 +63,6 @@ import {
   type Automation,
   type AutomationInput,
   type Conversation,
-  type ModelChoice,
   type BackendId,
 } from "@/lib/types";
 import { type RuntimeSwitchTarget } from "@/components/chat/backend-picker";
@@ -105,13 +103,11 @@ export function renderHome({
   setPaletteOpen,
   conversations,
   activeId,
-  modelChoice,
   setView,
   onSelect,
   onSettingsConversationsChanged,
   conversationsRef,
   setNewTaskOpen,
-  onModelChange,
   setSettingsOpen,
   setHistoryQuery,
   setHistoryFrame,
@@ -119,8 +115,6 @@ export function renderHome({
   detailId,
   setDetailId,
   detailLoading,
-  detailModelChoice,
-  onDetailModelChange,
   detailWorkspaceDir,
   defaultWorkspace,
   onDetailWorkspaceChange,
@@ -157,8 +151,6 @@ export function renderHome({
   settingsEverOpened,
   settingsOpen,
   closeSettings,
-  storedProviders,
-  onSettingsSaved,
   openHistoryFromSettings,
   historyOpen,
   historyQuery,
@@ -237,13 +229,11 @@ export function renderHome({
   setPaletteOpen: Dispatch<SetStateAction<boolean>>;
   conversations: Conversation[];
   activeId: string | null;
-  modelChoice: ModelChoice;
   setView: Dispatch<SetStateAction<SidebarView>>;
   onSelect: (id: string) => Promise<void>;
   onSettingsConversationsChanged: (restored?: Conversation) => void;
   conversationsRef: RefObject<Conversation[]>;
   setNewTaskOpen: Dispatch<SetStateAction<boolean>>;
-  onModelChange: (next: ModelChoice) => Promise<void>;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setHistoryQuery: Dispatch<SetStateAction<string>>;
   setHistoryFrame: Dispatch<SetStateAction<Screenshot | null>>;
@@ -251,8 +241,6 @@ export function renderHome({
   detailId: string | null;
   setDetailId: Dispatch<SetStateAction<string | null>>;
   detailLoading: boolean;
-  detailModelChoice: ModelChoice;
-  onDetailModelChange: (next: ModelChoice) => Promise<void>;
   detailWorkspaceDir: string | null;
   defaultWorkspace: string;
   onDetailWorkspaceChange: (dir: string) => Promise<void>;
@@ -313,8 +301,6 @@ export function renderHome({
   settingsEverOpened: boolean;
   settingsOpen: boolean;
   closeSettings: () => void;
-  storedProviders: string[];
-  onSettingsSaved: () => void;
   openHistoryFromSettings: () => void;
   historyOpen: boolean;
   historyQuery: string;
@@ -412,8 +398,6 @@ export function renderHome({
       onSelect(id);
     },
     loading: detailLoading,
-    modelChoice: detailModelChoice,
-    onModelChange: onDetailModelChange,
     workspaceDir: detailWorkspaceDir,
     defaultWorkspace,
     onWorkspaceChange: onDetailWorkspaceChange,
@@ -464,8 +448,6 @@ export function renderHome({
       backend={activeConvBackend ?? pendingBackend}
       opticalCenter={opticalCenter}
       draftKey={activeId ? `chat:${activeId}` : "chat:new"}
-      modelChoice={modelChoice}
-      onModelChange={onModelChange}
       workspaceDir={workspaceDir}
       defaultWorkspace={defaultWorkspace}
       onWorkspaceChange={onWorkspaceChange}
@@ -518,7 +500,6 @@ export function renderHome({
       open={sidebarOpen}
       onOpenChange={setSidebarOpen}
     >
-      <DialogHost />
       <ZoomHud />
       <Onboarding />
       {/* DEV-ONLY eval bridge — no-ops unless NEXT_PUBLIC_CETUS_DEVTEST === "1"
@@ -544,7 +525,6 @@ export function renderHome({
           onOpenChange={setPaletteOpen}
           conversations={conversations.filter((c) => !c.ownerId)}
           activeId={activeId}
-          modelChoice={modelChoice}
           onSelectConversation={(id) => {
             setPaletteOpen(false);
             onSelectChat(id);
@@ -572,10 +552,6 @@ export function renderHome({
           onNewTask={() => {
             setPaletteOpen(false);
             setNewTaskOpen(true);
-          }}
-          onModelChange={(m) => {
-            setPaletteOpen(false);
-            onModelChange(m);
           }}
           onOpenSettings={() => {
             setPaletteOpen(false);
@@ -612,8 +588,6 @@ export function renderHome({
       <CreateTaskDialog
         open={newTaskOpen}
         onOpenChange={setNewTaskOpen}
-        modelChoice={modelChoice}
-        onModelChange={onModelChange}
         workspaceDir={workspaceDir}
         defaultWorkspace={defaultWorkspace}
         onWorkspaceChange={onWorkspaceChange}
@@ -630,7 +604,6 @@ export function renderHome({
         open={automationDialogOpen}
         onOpenChange={setAutomationDialogOpen}
         automation={editingAutomation}
-        defaultModel={modelChoice}
         defaultWorkspace={defaultWorkspace}
         onSubmit={onSaveAutomation}
       />
@@ -638,8 +611,6 @@ export function renderHome({
         <SettingsPage
           open={settingsOpen}
           onClose={closeSettings}
-          storedProviders={storedProviders}
-          onSaved={onSettingsSaved}
           onConversationsChanged={onSettingsConversationsChanged}
           onOpenHistory={openHistoryFromSettings}
           updateBadge={updateBadgeVersion != null}
@@ -923,8 +894,6 @@ export function renderHome({
                     draftKey={activeId ? `chat:${activeId}` : "chat:new"}
                     disabled={!piReady}
                     streaming={isStreaming}
-                    modelChoice={modelChoice}
-                    onModelChange={onModelChange}
                     conversationId={activeId}
                     workspaceDir={workspaceDir}
                     defaultWorkspace={defaultWorkspace}

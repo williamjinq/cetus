@@ -367,7 +367,9 @@ pub(crate) async fn sync_codex_archive_state(
     conversation: &Conversation,
     archive: bool,
 ) -> anyhow::Result<()> {
-    if conversation.backend != "codex" || conversation.session_file.trim().is_empty() {
+    let is_remote =
+        cetus_bridge::remote::parse_remote_workspace(&conversation.workspace_dir).is_some();
+    if is_remote || conversation.backend != "codex" || conversation.session_file.trim().is_empty() {
         return Ok(());
     }
 
@@ -398,7 +400,7 @@ pub(crate) async fn sync_codex_archive_state(
     anyhow::bail!("`codex {action}` failed: {detail}")
 }
 
-fn executable_on_path(name: &str) -> bool {
+pub(super) fn executable_on_path(name: &str) -> bool {
     crate::diagnostics::resolve_on_path(name).is_some()
 }
 

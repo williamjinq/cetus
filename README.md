@@ -80,7 +80,7 @@ Everything else shortens your part of the loop.
 
 ### Threads: all your sessions at once
 
-A workspace feed where every message starts its own session, on whichever runtime you `@mention`. Open any thread docked beside the feed, and follow the activity badges to the next session that needs you.
+One agent takes your messages for a folder. It answers quick questions itself and starts a separate thread for bigger work, on any runtime you have installed. You choose which agent and model does the managing. Open any thread beside the feed, and follow the activity badges to the next one that needs you.
 
 ![Cetus Threads view](docs/screenshot-threads.png)
 

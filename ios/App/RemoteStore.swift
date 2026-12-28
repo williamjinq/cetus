@@ -782,15 +782,10 @@ final class RemoteStore {
         tunings[backend] = RuntimeTuning(j)
     }
 
-    /// Request fields that set a chat's model and effort. The built-in runtime
-    /// takes a concrete pair, the CLI runtimes take "" for their own default.
+    /// Request fields that set a chat's model and effort; "" = the runtime's
+    /// own default.
     func tuningParams(_ choice: TuningChoice, backend: String) -> [String: JSON] {
         guard let tuning = tunings[backend], !tuning.isEmpty else { return [:] }
-        if backend == Runtime.pi.rawValue {
-            guard let model = tuning.model(for: choice.model),
-                  let effort = tuning.effort(for: choice.effort, model: choice.model) else { return [:] }
-            return ["model": ["model": .string(model.id), "reasoning": .string(effort.id)]]
-        }
         return ["cliModel": .string(choice.model), "cliEffort": .string(choice.effort)]
     }
 

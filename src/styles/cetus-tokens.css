@@ -10,7 +10,6 @@
   --brand: #827be6;
   --diff-added: #52a450;
   --diff-removed: #c94446;
-  --runtime-pi: var(--brand);
   --runtime-claude: #d97757;
   --runtime-codex: #10a37f;
   --runtime-opencode: #7f7f7f;

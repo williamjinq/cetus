@@ -1,4 +1,4 @@
-use super::{err, AppState, CmdResult, Path, PathBuf, Serialize, State};
+use super::{err, AppState, CmdResult, Serialize, State};
 
 /// Backend full-text search over conversation titles + prose (see
 /// search_index.rs). `archived`: true = archived only, false = active only,
@@ -41,18 +41,7 @@ pub async fn export_conversation_transcript(
         .get(&id)
         .map_err(err)?
         .ok_or_else(|| "conversation not found".to_string())?;
-    let messages = if cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend).is_some() {
-        state.store.list_cli_messages(&id).map_err(err)?
-    } else {
-        let mut path = PathBuf::from(&conv.session_file);
-        if conv.session_file.is_empty() {
-            return Err("conversation has no transcript yet".to_string());
-        }
-        if path.is_relative() {
-            path = state.app_data_dir.join("sessions").join(&path);
-        }
-        read_pi_session_messages(&path)?
-    };
+    let messages = state.store.list_cli_messages(&id).map_err(err)?;
     let dir = state.app_data_dir.join("mention-exports");
     std::fs::create_dir_all(&dir).map_err(err)?;
     let out = dir.join(format!("{}.md", conv.id));
@@ -62,16 +51,6 @@ pub async fn export_conversation_transcript(
         path: out.to_string_lossy().to_string(),
         message_count,
     })
-}
-
-pub(crate) fn read_pi_session_messages(path: &Path) -> CmdResult<Vec<serde_json::Value>> {
-    let raw = std::fs::read_to_string(path).map_err(err)?;
-    Ok(raw
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .filter(|entry| entry.get("type").and_then(|t| t.as_str()) == Some("message"))
-        .filter_map(|entry| entry.get("message").cloned())
-        .collect())
 }
 
 /// Markdown transcript: user + assistant prose, tool calls as one-line markers.
@@ -96,11 +75,7 @@ fn render_transcript_markdown(
 
 ",
         conv.id,
-        if conv.backend.is_empty() {
-            "pi"
-        } else {
-            conv.backend.as_str()
-        },
+        conv.backend,
         conv.workspace_dir,
         chrono::DateTime::<chrono::Utc>::from_timestamp_millis(conv.updated_at)
             .map(|t| t.to_rfc3339())

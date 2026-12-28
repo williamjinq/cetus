@@ -204,7 +204,6 @@ public struct ThreadCard: Sendable, Hashable {
     public var isStart: Bool
     public var id: String
     public var title: String
-    /// A runtime id as the phone knows it ("pi" for the built-in one).
     public var runtime: String
     public var message: String
 }
@@ -221,10 +220,9 @@ extension ChatBlock {
               reply["ok"].bool == true, let id = reply["thread_id"].string else { return nil }
         let args = arguments.parsedArguments
         func pick(_ values: JSON...) -> String { values.compactMap(\.string).first { !$0.isEmpty } ?? "" }
-        let runtime = reply["runtime"].string ?? ""
         return ThreadCard(
             isStart: name == "thread_start", id: id, title: pick(reply["title"], args["title"]),
-            runtime: runtime == "cetus" ? "pi" : runtime, message: pick(args["message"], args["task"]))
+            runtime: reply["runtime"].string ?? "", message: pick(args["message"], args["task"]))
     }
 }
 

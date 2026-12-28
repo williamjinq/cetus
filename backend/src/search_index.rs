@@ -18,7 +18,6 @@ use crate::store::{Conversation, Store};
 use crate::AppState;
 use host::{AppHandle, Manager};
 use serde::Serialize;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -106,28 +105,9 @@ fn join_capped(messages: &[serde_json::Value]) -> String {
     out
 }
 
-/// The searchable body for a conversation. CLI runtimes persist their
-/// transcript in `cli_messages`; pi keeps it in the session JSONL under
-/// `<app_data>/sessions`. A conversation that switched runtime can have both,
-/// so both are read when present. `app_data_dir` = None skips the pi file.
-pub fn conversation_body(
-    store: &Store,
-    app_data_dir: Option<&Path>,
-    conv: &Conversation,
-) -> String {
-    let mut messages = store.list_cli_messages(&conv.id).unwrap_or_default();
-    let is_cli = cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend).is_some();
-    if !is_cli && !conv.session_file.is_empty() {
-        if let Some(root) = app_data_dir {
-            let mut path = PathBuf::from(&conv.session_file);
-            if path.is_relative() {
-                path = root.join("sessions").join(&path);
-            }
-            if let Ok(pi) = crate::commands::read_pi_session_messages(&path) {
-                messages.extend(pi);
-            }
-        }
-    }
+/// The searchable body for a conversation.
+pub fn conversation_body(store: &Store, conv: &Conversation) -> String {
+    let messages = store.list_cli_messages(&conv.id).unwrap_or_default();
     join_capped(&messages)
 }
 
@@ -136,22 +116,10 @@ pub fn conversation_body(
 /// cached render of. Same sources as [`conversation_body`].
 pub fn prompt_and_reply(
     store: &Store,
-    app_data_dir: &Path,
     conv: &Conversation,
     max_chars: usize,
 ) -> (Option<String>, Option<String>) {
-    let mut messages = store.list_cli_messages(&conv.id).unwrap_or_default();
-    let is_cli = cetus_bridge::cli_agent::CliBackend::from_id(&conv.backend).is_some();
-    if !is_cli && !conv.session_file.is_empty() {
-        let mut path = PathBuf::from(&conv.session_file);
-        if path.is_relative() {
-            path = app_data_dir.join("sessions").join(&path);
-        }
-        if let Ok(pi) = crate::commands::read_pi_session_messages(&path) {
-            // A runtime switch can leave both; pi history came first.
-            messages.splice(0..0, pi);
-        }
-    }
+    let messages = store.list_cli_messages(&conv.id).unwrap_or_default();
     let role_is =
         |m: &&serde_json::Value, role: &str| m.get("role").and_then(|r| r.as_str()) == Some(role);
     let cut = |t: String| t.chars().take(max_chars).collect::<String>();
@@ -170,18 +138,17 @@ pub fn prompt_and_reply(
 }
 
 /// Rebuild one conversation's index row from its current transcript.
-pub fn reindex(store: &Store, app_data_dir: Option<&Path>, conv: &Conversation) {
-    let body = conversation_body(store, app_data_dir, conv);
+pub fn reindex(store: &Store, conv: &Conversation) {
+    let body = conversation_body(store, conv);
     if let Err(e) = store.upsert_conversation_index(&conv.id, &conv.title, &body, conv.updated_at) {
         tracing::warn!("search index: reindex {} failed: {e}", conv.id);
     }
 }
 
-/// Reindex by id — the post-turn hook for CLI runtimes (no pi file to read, so
-/// no app_data_dir needed). Unknown ids are a no-op.
+/// Reindex by id — the post-turn hook. Unknown ids are a no-op.
 pub fn reindex_cli(store: &Store, conv_id: &str) {
     if let Ok(Some(conv)) = store.get(conv_id) {
-        reindex(store, None, &conv);
+        reindex(store, &conv);
     }
 }
 
@@ -195,7 +162,6 @@ pub fn spawn_indexer(handle: AppHandle) {
         loop {
             let state = handle.state::<AppState>();
             let store: Arc<Store> = state.store.clone();
-            let app_data_dir = state.app_data_dir.clone();
             let done = host::async_runtime::spawn_blocking(move || -> usize {
                 let stale = match store.stale_index_conversations(BATCH) {
                     Ok(rows) => rows,
@@ -205,7 +171,7 @@ pub fn spawn_indexer(handle: AppHandle) {
                     }
                 };
                 for conv in &stale {
-                    reindex(&store, Some(&app_data_dir), conv);
+                    reindex(&store, conv);
                 }
                 stale.len()
             })

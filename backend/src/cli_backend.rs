@@ -45,10 +45,8 @@ pub struct CliAgentSettings {
     /// as grey text in an empty composer (Tab accepts). Defaults ON; read when
     /// a conversation's claude process spawns.
     pub prompt_suggestions: bool,
-    /// Expose each runtime in the pickers. The built-in Cetus agent (`pi`) can
-    /// be switched off like any other; [`normalize_runtime_order`] keeps at
-    /// least one runtime on.
-    pub pi_enabled: bool,
+    /// Expose each runtime in the pickers; [`normalize_runtime_order`] keeps at
+    /// least one on.
     pub claude_code_enabled: bool,
     pub codex_enabled: bool,
     pub opencode_enabled: bool,
@@ -82,7 +80,6 @@ impl Default for CliAgentSettings {
             bypass_approvals: true,
             isolate_in_worktree: false,
             prompt_suggestions: true,
-            pi_enabled: true,
             claude_code_enabled: true,
             codex_enabled: true,
             opencode_enabled: true,
@@ -91,7 +88,6 @@ impl Default for CliAgentSettings {
             antigravity_enabled: true,
             dsh_enabled: true,
             runtime_order: vec![
-                "pi".into(),
                 "claude-code".into(),
                 "codex".into(),
                 "opencode".into(),
@@ -110,7 +106,6 @@ impl CliAgentSettings {
     /// are not this setting's to veto.
     pub fn runtime_enabled(&self, backend: &str) -> bool {
         match backend {
-            "pi" => self.pi_enabled,
             "claude-code" => self.claude_code_enabled,
             "codex" => self.codex_enabled,
             "opencode" => self.opencode_enabled,
@@ -123,9 +118,39 @@ impl CliAgentSettings {
     }
 }
 
+/// The runtime new work gets when nobody picked one: the first one in the
+/// user's order that is switched on and installed.
+pub fn default_runtime(store: &Store) -> String {
+    let settings = load_settings(store);
+    settings
+        .runtime_order
+        .iter()
+        .filter(|id| settings.runtime_enabled(id))
+        .filter_map(|id| cetus_bridge::cli_agent::CliBackend::from_id(id))
+        .find(|b| executable_on_path(b.default_bin()))
+        .unwrap_or(cetus_bridge::cli_agent::CliBackend::ClaudeCode)
+        .as_str()
+        .to_string()
+}
+
+#[host::command]
+pub async fn get_default_runtime(state: State<'_, AppState>) -> Result<String, String> {
+    Ok(default_runtime(&state.store))
+}
+
+/// A runtime id from outside (dialog, CLI, phone) as its stored form. Empty
+/// means the default.
+pub fn resolve_runtime(store: &Store, id: &str) -> Result<String, String> {
+    match id.trim() {
+        "" => Ok(default_runtime(store)),
+        id => cetus_bridge::cli_agent::CliBackend::from_id(id)
+            .map(|b| b.as_str().to_string())
+            .ok_or_else(|| format!("unknown runtime: {id}")),
+    }
+}
+
 const SETTINGS_KEY: &str = "cli_agents";
-const RUNTIME_IDS: [&str; 8] = [
-    "pi",
+const RUNTIME_IDS: [&str; 7] = [
     "claude-code",
     "codex",
     "opencode",
@@ -147,13 +172,11 @@ pub fn load_settings(store: &Store) -> CliAgentSettings {
 }
 
 fn normalize_runtime_order(settings: &mut CliAgentSettings) {
-    // Presets must reference a real (non-pi) runtime and carry a usable id;
+    // Presets must reference a real runtime and carry a usable id;
     // anything else is dropped before the order references it.
-    settings.runtime_presets.retain(|preset| {
-        !preset.id.is_empty()
-            && preset.backend != "pi"
-            && RUNTIME_IDS.contains(&preset.backend.as_str())
-    });
+    settings
+        .runtime_presets
+        .retain(|preset| !preset.id.is_empty() && RUNTIME_IDS.contains(&preset.backend.as_str()));
     let preset_ids: Vec<&str> = settings
         .runtime_presets
         .iter()
@@ -175,9 +198,9 @@ fn normalize_runtime_order(settings: &mut CliAgentSettings) {
     }
     settings.runtime_order = normalized;
     // Pickers fall back to the first enabled runtime, so one must exist. A
-    // blob with everything off gets the built-in agent back.
+    // blob with everything off gets Claude Code back.
     if !RUNTIME_IDS.iter().any(|id| settings.runtime_enabled(id)) {
-        settings.pi_enabled = true;
+        settings.claude_code_enabled = true;
     }
 }
 

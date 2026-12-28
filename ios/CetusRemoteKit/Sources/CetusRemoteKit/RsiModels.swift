@@ -26,7 +26,7 @@ public struct RsiProject: Identifiable, Hashable, Sendable {
         name = j["name"].string ?? ""
         goal = j["goal"].string ?? ""
         status = j["status"].string ?? "active"
-        backend = j["backend"].string ?? "pi"
+        backend = j["backend"].string ?? Runtime.claudeCode.rawValue
         stalled = j["stalled"].bool ?? false
         runsToday = j["runsToday"].int ?? 0
         maxRunsPerDay = j["maxRunsPerDay"].int ?? 0

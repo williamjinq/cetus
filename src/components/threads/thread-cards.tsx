@@ -40,11 +40,8 @@ export function threadCardInfo(block: RenderedBlock) {
   };
 }
 
-const RUNTIME_TO_BACKEND: Record<string, string> = { cetus: "pi" };
-
 function RuntimeIcon({ runtime }: { runtime: string }) {
-  const id = RUNTIME_TO_BACKEND[runtime] ?? runtime;
-  const Icon = BACKENDS.find((b) => b.id === id)?.icon;
+  const Icon = BACKENDS.find((b) => b.id === runtime)?.icon;
   return Icon ? <Icon className="size-3.5 shrink-0" /> : null;
 }
 
@@ -135,7 +132,7 @@ export function plainPreview(md: string): string {
  *  they picked: their words, on the user side, with where they went. */
 export function StartedThreadCard({ report }: { report: ParsedReport }) {
   const { t } = useTranslation("board");
-  const backend = RUNTIME_TO_BACKEND[report.runtime] ?? report.runtime;
+  const backend = report.runtime;
   const label = BACKENDS.find((b) => b.id === backend)?.label ?? report.runtime;
   return (
     <button

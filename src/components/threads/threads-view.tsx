@@ -5,7 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
 import { workspaceName } from "@/lib/paths";
-import { folderSessions, groupSessions } from "@/lib/folder-sessions";
+import { activityOf, folderSessions, groupSessions } from "@/lib/folder-sessions";
 import {
   countActivity,
   useInputIds,
@@ -13,7 +13,7 @@ import {
 } from "@/lib/session-activity";
 import type { Conversation } from "@/lib/types";
 import { ActivityBadges } from "./activity-badges";
-import { CoordinatorInstructionsButton } from "./coordinator-instructions";
+import { ThreadManagerButton } from "./thread-manager";
 import { SessionsPanel } from "./sessions-panel";
 import { SessionTimelineProvider, type SessionTimeline } from "./session-timeline";
 import { threadsOf, useCoordinatorStore } from "@/lib/coordinator";
@@ -86,16 +86,11 @@ export const ThreadsView = memo(function ThreadsView({
   // walk through the unread ones.
   function jumpTo(k: keyof ActivityCounts) {
     const order = groupSessions(sessions, inputIds, streamingIds).map((s) => s.conv);
-    const matches = (id: string) =>
-      k === "input"
-        ? inputIds.has(id)
-        : !inputIds.has(id) &&
-          (k === "working"
-            ? streamingIds.has(id)
-            : !streamingIds.has(id) && unreadCompletedIds.has(id));
+    const matches = (c: Conversation) =>
+      activityOf(c, streamingIds, unreadCompletedIds, inputIds) === k;
     const from = selectedId ? order.findIndex((c) => c.id === selectedId) : -1;
-    let idx = order.findIndex((c, i) => i > from && matches(c.id));
-    if (idx < 0) idx = order.findIndex((c) => matches(c.id));
+    let idx = order.findIndex((c, i) => i > from && matches(c));
+    if (idx < 0) idx = order.findIndex((c) => matches(c));
     if (idx >= 0) onSelect(order[idx].id);
   }
 
@@ -148,7 +143,7 @@ export const ThreadsView = memo(function ThreadsView({
           <span className="min-w-0 truncate text-sm font-medium text-foreground">
             {isDefault ? t("card.defaultWorkspace") : workspaceName(dir)}
           </span>
-          <CoordinatorInstructionsButton />
+          <ThreadManagerButton />
           <ActivityBadges
             counts={activity}
             labels

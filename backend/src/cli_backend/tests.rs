@@ -10,7 +10,6 @@ fn legacy_cli_settings_enable_and_order_every_runtime_by_default() {
     .unwrap();
     assert!(!settings.bypass_approvals);
     assert!(settings.isolate_in_worktree);
-    assert!(settings.pi_enabled);
     assert!(settings.claude_code_enabled);
     assert!(settings.codex_enabled);
     assert!(settings.opencode_enabled);
@@ -21,7 +20,6 @@ fn legacy_cli_settings_enable_and_order_every_runtime_by_default() {
     assert_eq!(
         settings.runtime_order,
         [
-            "pi",
             "claude-code",
             "codex",
             "opencode",
@@ -36,7 +34,7 @@ fn legacy_cli_settings_enable_and_order_every_runtime_by_default() {
 #[test]
 fn runtime_order_deduplicates_discards_unknown_and_appends_new_entries() {
     let mut settings = CliAgentSettings {
-        runtime_order: vec!["kimi".into(), "unknown".into(), "pi".into(), "kimi".into()],
+        runtime_order: vec!["kimi".into(), "pi".into(), "kimi".into()],
         ..Default::default()
     };
     normalize_runtime_order(&mut settings);
@@ -44,7 +42,6 @@ fn runtime_order_deduplicates_discards_unknown_and_appends_new_entries() {
         settings.runtime_order,
         [
             "kimi",
-            "pi",
             "claude-code",
             "codex",
             "opencode",
@@ -93,7 +90,6 @@ fn runtime_order_keeps_presets_interleaved_and_drops_invalid_ones() {
         settings.runtime_order,
         [
             "preset-a",
-            "pi",
             "claude-code",
             "codex",
             "opencode",
@@ -240,18 +236,17 @@ fn handoff_preamble_spends_budget_from_the_tail() {
 }
 
 #[test]
-fn cetus_can_be_disabled_but_one_runtime_always_stays_on() {
+fn one_runtime_always_stays_on() {
     let mut settings = CliAgentSettings {
-        pi_enabled: false,
+        claude_code_enabled: false,
         ..Default::default()
     };
     normalize_runtime_order(&mut settings);
-    assert!(!settings.pi_enabled);
-    assert!(!settings.runtime_enabled("pi"));
+    assert!(!settings.claude_code_enabled);
+    assert!(!settings.runtime_enabled("claude-code"));
     assert!(settings.runtime_enabled("codex"));
 
     let mut none = CliAgentSettings {
-        pi_enabled: false,
         claude_code_enabled: false,
         codex_enabled: false,
         opencode_enabled: false,
@@ -262,7 +257,7 @@ fn cetus_can_be_disabled_but_one_runtime_always_stays_on() {
         ..Default::default()
     };
     normalize_runtime_order(&mut none);
-    assert!(none.pi_enabled);
+    assert!(none.claude_code_enabled);
 }
 
 #[test]

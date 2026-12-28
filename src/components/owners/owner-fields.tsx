@@ -1,7 +1,6 @@
 "use client";
 // Fields shared by the New Owner dialog and the owner's Settings tab.
 
-import { ModelPicker } from "@/components/chat/model-picker";
 import {
   BACKENDS,
   backendSupportsTuning,
@@ -16,7 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { useTranslation } from "@/lib/i18n";
-import type { BackendId, ModelChoice, OwnerAutonomy } from "@/lib/types";
+import type { BackendId, OwnerAutonomy } from "@/lib/types";
 
 const AUTONOMY: OwnerAutonomy[] = ["draft", "ask", "auto"];
 
@@ -56,20 +55,16 @@ export function AutonomyPicker({
 /** Which runtime the owner's runs use, plus its model / tuning. */
 export function RuntimeField({
   backend,
-  model,
   cliModel,
   cliEffort,
   onBackend,
-  onModel,
   onCliModel,
   onCliEffort,
 }: {
   backend: BackendId;
-  model: ModelChoice;
   cliModel: string;
   cliEffort: string;
   onBackend: (b: BackendId) => void;
-  onModel: (m: ModelChoice) => void;
   onCliModel: (m: string) => void;
   onCliEffort: (e: string) => void;
 }) {
@@ -98,9 +93,7 @@ export function RuntimeField({
           })}
         </SelectContent>
       </Select>
-      {backend === "pi" ? (
-        <ModelPicker value={model} onChange={onModel} />
-      ) : backendSupportsTuning(backend) ? (
+      {backendSupportsTuning(backend) ? (
         <CliTuningMenu
           backend={backend}
           model={cliModel}

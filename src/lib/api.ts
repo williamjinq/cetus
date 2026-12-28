@@ -25,11 +25,8 @@ import type {
   BashResult,
   Conversation,
   ConversationPlacement,
+  ThreadManager,
   CoordinatorRegistry,
-  CustomProvider,
-  CustomProviderView,
-  ExtensionUIResponseBody,
-  ModelChoice,
   PiEvent,
   PiMessage,
   SlashCommand,
@@ -52,8 +49,6 @@ import type {
 } from "./types";
 
 // --- Screen-context collection (Rewind-like) types -------------------------
-
-export type { CustomProvider, CustomProviderView } from "@/lib/types";
 
 export interface CaptureSettings {
   enabled: boolean;
@@ -168,12 +163,11 @@ export const api = {
     ]);
     return remote.length ? [...local, ...remote] : local;
   },
-  newConversation: (workspaceDir?: string, model?: ModelChoice) =>
+  newConversation: (workspaceDir?: string) =>
     isRemote(workspaceDir)
       ? remoteApi.create(workspaceDir!)
       : invoke<Conversation>("new_conversation", {
           workspaceDir: workspaceDir ?? null,
-          model: model ?? null,
         }),
   forkConversation: (id: string, messageId?: string | null, messageIndex?: number | null) =>
     isRemote(id)
@@ -235,8 +229,7 @@ export const api = {
     isRemote(id)
       ? remoteApi.get(id)
       : invoke<Conversation | null>("get_conversation", { id }),
-  /** Switch the coding-agent backend for a conversation:
-   *  "pi" | "claude-code" | "codex". The next send_prompt routes accordingly. */
+  /** Switch the runtime a conversation continues on, from its next message. */
   setConversationBackend: (id: string, backend: string) =>
     isRemote(id)
       ? remoteApi.update(id, { backend }).then(() => {})
@@ -450,22 +443,6 @@ export const api = {
     isRemote(id) || isRemote(workspaceDir)
       ? remoteUnsupported()
       : invoke<Conversation>("set_workspace", { id, workspaceDir }),
-  getModelChoice: (id: string) =>
-    isRemote(id)
-      ? remoteApi.get(id).then((c) => c!.model)
-      : invoke<ModelChoice>("get_model_choice", { id }),
-  setModelChoice: (id: string, choice: ModelChoice) =>
-    isRemote(id)
-      ? remoteApi.update(id, { model: choice })
-      : invoke<Conversation>("set_model_choice", { id, choice }),
-  extensionUiRespond: (
-    conversationId: string,
-    id: string,
-    payload: ExtensionUIResponseBody,
-  ) =>
-    isRemote(conversationId)
-      ? remoteApi.extensionRespond(conversationId, id, payload)
-      : invoke<void>("extension_ui_respond", { conversationId, id, payload }),
   coordinatorRegistry: () =>
     invoke<CoordinatorRegistry>("coordinator_registry"),
   coordinatorRegister: (workspaceDir: string, conversationId: string) =>
@@ -473,6 +450,10 @@ export const api = {
       workspaceDir,
       conversationId,
     }),
+  getThreadManager: () => invoke<ThreadManager>("get_thread_manager"),
+  /** Applies to every folder; returns the stored value. */
+  setThreadManager: (manager: ThreadManager) =>
+    invoke<ThreadManager>("set_thread_manager", { manager }),
   coordinatorInstructions: () => invoke<string>("coordinator_instructions"),
   setCoordinatorInstructions: (text: string) =>
     invoke<void>("set_coordinator_instructions", { text }),
@@ -491,7 +472,8 @@ export const api = {
       conversationId,
       placement,
     }),
-  listApiKeys: () => invoke<string[]>("list_api_keys"),
+  /** The first runtime in the user's order that is on and installed. */
+  getDefaultRuntime: () => invoke<BackendId>("get_default_runtime"),
   getCliRuntimeStatus: () =>
     invoke<{
       claudeCode: boolean;
@@ -506,17 +488,6 @@ export const api = {
     }>("get_cli_runtime_status"),
   /** Sanitized bug-report text: versions, PATH, runtime auth, log tail. */
   exportDiagnostics: () => invoke<string>("export_diagnostics"),
-  listApiKeysMasked: () => invoke<Record<string, string>>("list_api_keys_masked"),
-  revealApiKey: (provider: string) =>
-    invoke<string | null>("reveal_api_key", { provider }),
-  setApiKey: (provider: string, key: string) =>
-    invoke<void>("set_api_key", { provider, key }),
-  deleteApiKey: (provider: string) =>
-    invoke<void>("delete_api_key", { provider }),
-  /** Custom DeepSeek base URL ("" = stock api.deepseek.com). */
-  getDeepseekBaseUrl: () => invoke<string>("get_deepseek_base_url"),
-  setDeepseekBaseUrl: (url: string) =>
-    invoke<void>("set_deepseek_base_url_cmd", { url }),
 
   // Automations ------------------------------------------------------------
   listAutomations: () => invoke<Automation[]>("list_automations"),
@@ -581,19 +552,6 @@ export const api = {
     invoke<string>("read_owner_file", { id, name }),
   writeOwnerFile: (id: string, name: string, text: string) =>
     invoke<void>("write_owner_file", { id, name, text }),
-
-  // Mirror the resolved UI locale into the backend so it can anchor the
-  // conversation system prompt to a concrete reply language. Fire-and-forget.
-  setUiLocale: (locale: string) => invoke<void>("set_ui_locale", { locale }),
-
-  // Custom model providers (Settings -> Models) ----------------------------
-  listCustomProviders: () =>
-    invoke<CustomProviderView[]>("list_custom_providers"),
-  /** apiKey: undefined = keep stored key; "" = delete it; else replace. */
-  upsertCustomProvider: (provider: CustomProvider, apiKey?: string) =>
-    invoke<CustomProvider>("upsert_custom_provider", { provider, apiKey }),
-  deleteCustomProvider: (id: string) =>
-    invoke<void>("delete_custom_provider", { id }),
 
   // Auto-archive (idle-time conversation archiving) -----------------------
   getAutoArchiveSettings: () =>
@@ -834,8 +792,8 @@ export async function onUpdateDownloadProgress(
 
 export async function onPiEvent(handler: (e: PiEvent) => void): Promise<UnlistenFn> {
   return onAppEvent((evt) => {
-    if (evt.type === "pi_event" && evt.event.type !== "extension_ui_request") {
-      handler(evt.event as PiEvent);
+    if (evt.type === "pi_event") {
+      handler(evt.event);
     }
   });
 }

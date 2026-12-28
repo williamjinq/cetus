@@ -3,38 +3,6 @@ export const ja = {
   "search.clear": "検索をクリア",
   "search.empty": "一致する設定はありません",
 
-  "models.model.reasoningHint":
-    "推論の強度パラメーターを持つモデルでは「推論」をオンにし、エンドポイントが対応するレベルを有効にしてください。各レベルは既定でレベル名をそのまま送信し、トークンを入力すると上書きできます。「形式」はベンダーが期待する effort フィールドの形を選択します。無効なレベルは最も近い有効レベルに丸められます。",
-  "models.model.format": "形式",
-  "models.model.reasoning": "推論",
-  "nav.models": "モデル",
-  "models.title": "モデル",
-  "models.description":
-    "OpenAI 互換のモデルプロバイダーを追加できます。Base URL、API キー、モデル ID を設定すると、チャットのモデルピッカーに内蔵モデルと並んで表示されます。",
-  "models.empty": "カスタムプロバイダーはまだありません。",
-  "models.add": "プロバイダーを追加",
-  "models.noKey": "キー未設定",
-  "models.footnote":
-    "バックグラウンドタスク（自動タイトル、会議メモ)は DeepSeek キーがあれば DeepSeek を、なければ最初のカスタムプロバイダーを使います。",
-  "models.name.label": "名前",
-  "models.name.placeholder": "OpenRouter、自前の vLLM など",
-  "models.baseUrl.label": "Base URL",
-  "models.baseUrl.hint":
-    "OpenAI 互換エンドポイント（/chat/completions は不要)。",
-  "models.key.label": "API キー",
-  "models.key.placeholder": "sk-…（ローカルエンドポイントは空欄可）",
-  "models.key.keepStored": "••••••••（保存済み — 入力で置き換え）",
-  "models.models.label": "モデル",
-  "models.model.idPlaceholder": "モデル ID",
-  "models.model.namePlaceholder": "表示名（任意）",
-  "models.model.vision": "ビジョン",
-  "models.model.visionHint":
-    "画像入力に対応するモデルではビジョンをオンにしてください。添付画像が文字起こしされずに直接モデルへ送られます。",
-  "models.model.pricingLabel": "単価（$/1M tok、任意）",
-  "models.model.inputPrice": "入力",
-  "models.model.outputPrice": "出力",
-  "models.model.cacheReadPrice": "キャッシュ読取",
-  "models.model.add": "モデルを追加",
   "page.title": "設定",
 
   "group.general": "一般",
@@ -65,13 +33,6 @@ export const ja = {
   "nav.permissions": "権限",
   "nav.archived": "アーカイブ済みチャット",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● 保存済み",
-  "apiKeys.unsaved": "● 未保存",
-  "apiKeys.replace": "差し替え",
-  "apiKeys.deepseekUrl.label": "DeepSeek API URL",
-  "apiKeys.deepseekUrl.hint":
-    "任意。すべての DeepSeek 通信（エージェント本体に加え、タイトル生成・議事録）を、カスタムの OpenAI 互換ベース URL（プロキシ／セルフホスト）経由にします。空欄ならデフォルトの api.deepseek.com を使用します。",
 
   "notifications.title": "通知",
   "notifications.description":

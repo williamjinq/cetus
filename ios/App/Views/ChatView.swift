@@ -199,10 +199,10 @@ private struct ChatContent: View {
                         onSend: model.send,
                         onStop: { Task { await model.abort() } }
                     ) {
-                        RuntimeMenu(selected: model.conversation?.backend ?? "pi") { r in
+                        RuntimeMenu(selected: model.conversation?.backend ?? "") { r in
                             Task { try? await store.update(model.conversationId, ["backend": .string(r.rawValue)]) }
                         } label: {
-                            RuntimeChip(backend: model.conversation?.backend ?? "pi")
+                            RuntimeChip(backend: model.conversation?.backend ?? "")
                         }
                         if let c = model.conversation, let tuning = store.tunings[c.backend], !tuning.isEmpty,
                            let summary = tuning.summary(model: c.model, effort: c.effort)
@@ -263,7 +263,7 @@ private struct ChatContent: View {
                         newTitle = model.conversation?.title ?? ""
                         renaming = true
                     }
-                    RuntimeMenu(selected: model.conversation?.backend ?? "pi") { r in
+                    RuntimeMenu(selected: model.conversation?.backend ?? "") { r in
                         Task { try? await store.update(model.conversationId, ["backend": .string(r.rawValue)]) }
                     } label: {
                         Label("Switch Runtime", systemImage: "arrow.left.arrow.right")

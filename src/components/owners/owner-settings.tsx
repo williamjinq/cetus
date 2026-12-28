@@ -28,7 +28,6 @@ export function OwnerSettings({ owner }: { owner: Owner }) {
   const [autonomy, setAutonomy] = useState<OwnerAutonomy>(owner.autonomy);
   const [maxRuns, setMaxRuns] = useState(owner.maxRunsPerDay);
   const [backend, setBackend] = useState(owner.backend);
-  const [model, setModel] = useState(owner.model);
   const [cliModel, setCliModel] = useState(owner.cliModel);
   const [cliEffort, setCliEffort] = useState(owner.cliEffort);
   const [saving, setSaving] = useState(false);
@@ -38,7 +37,6 @@ export function OwnerSettings({ owner }: { owner: Owner }) {
     autonomy !== owner.autonomy ||
     maxRuns !== owner.maxRunsPerDay ||
     backend !== owner.backend ||
-    JSON.stringify(model) !== JSON.stringify(owner.model) ||
     cliModel !== owner.cliModel ||
     cliEffort !== owner.cliEffort;
 
@@ -51,9 +49,8 @@ export function OwnerSettings({ owner }: { owner: Owner }) {
         autonomy,
         maxRunsPerDay: maxRuns,
         backend,
-        model,
-        cliModel: backend === "pi" ? "" : cliModel,
-        cliEffort: backend === "pi" ? "" : cliEffort,
+        cliModel,
+        cliEffort,
       });
       toast.success(t("settings.saved"));
     } catch (e) {
@@ -101,7 +98,6 @@ export function OwnerSettings({ owner }: { owner: Owner }) {
               <Label>{t("field.runtime")}</Label>
               <RuntimeField
                 backend={backend}
-                model={model}
                 cliModel={cliModel}
                 cliEffort={cliEffort}
                 onBackend={(b) => {
@@ -109,7 +105,6 @@ export function OwnerSettings({ owner }: { owner: Owner }) {
                   setCliModel("");
                   setCliEffort("");
                 }}
-                onModel={setModel}
                 onCliModel={setCliModel}
                 onCliEffort={setCliEffort}
               />

@@ -8,8 +8,6 @@
   - allow-jit / allow-unsigned-executable-memory: V8 JITs in every Electron process.
   - disable-library-validation: the main process dlopen()s the Rust backend addon
                                 (native/cetus.node) and other non-system libraries.
-  The bun-compiled `pi` sidecar runs as a SEPARATE process with its own entitlements —
-  see entitlements-pi.plist.
 -->
 <plist version="1.0">
 <dict>

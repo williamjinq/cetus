@@ -7,12 +7,10 @@ import { formatTimestamp } from "@/lib/format";
 import {
   computeArtifactCount,
   computeLastReplyPreview,
-  computeLatestReviewRequest,
   loadCachedPreviews,
   useChatStore,
 } from "@/lib/chat-store";
 import type { ChatState } from "@/lib/chat-state";
-import type { ReviewRequestDetails } from "@/lib/review";
 import { ArtifactsDialog } from "@/components/board/artifacts-dialog";
 import { useTranslation } from "@/lib/i18n";
 import { workspaceName } from "@/lib/paths";
@@ -33,8 +31,8 @@ interface Props {
   onRequestChanges: (c: Conversation) => void;
 }
 
-// Cards land in "Needs review" when a conversation's agent called the
-// `request_review` tool (reviewState === "pending") — the human-in-the-loop
+// Cards land in "Needs review" when a conversation's agent ran
+// `cetus review` (reviewState === "pending") — the human-in-the-loop
 // handoff.
 type ColumnId = "in_progress" | "needs_review" | "done";
 const COLUMNS: {
@@ -209,7 +207,6 @@ const Card = memo(function Card({
   // Only the resting (non-streaming) pending state gets the review affordance —
   // while the agent is still streaming feedback back, the card sits in progress.
   const pendingReview = conversation.reviewState === "pending" && !streaming;
-  const review = useLatestReviewRequest(conversation.id);
   return (
     <div
       role="button"
@@ -256,23 +253,10 @@ const Card = memo(function Card({
             <MessageCircleQuestion className="size-3.5 shrink-0" />
             {t("card.needsYourReview")}
           </div>
-          {review?.summary && (
-            <p className="mt-1 line-clamp-3 text-xs leading-snug text-muted-foreground">
-              {review.summary}
+          {conversation.reviewNote && (
+            <p className="mt-1 line-clamp-5 whitespace-pre-line text-xs leading-snug text-muted-foreground">
+              {conversation.reviewNote}
             </p>
-          )}
-          {review?.questions && review.questions.length > 0 && (
-            <ul className="mt-1 space-y-0.5">
-              {review.questions.map((q, i) => (
-                <li
-                  key={i}
-                  className="flex gap-1 text-xs leading-snug text-muted-foreground"
-                >
-                  <span className="text-info">•</span>
-                  <span className="line-clamp-2">{q}</span>
-                </li>
-              ))}
-            </ul>
           )}
           <div className="mt-2 flex gap-1.5">
             <Button
@@ -370,14 +354,12 @@ const Card = memo(function Card({
 
 const previewCache = new WeakMap<ChatState, string | null>();
 const artifactCountCache = new WeakMap<ChatState, number>();
-const reviewCache = new WeakMap<ChatState, ReviewRequestDetails | null>();
 
 // Derivations shared with the persistence layer (chat-store computes the same
 // values into each conversation's `cetus:preview:*` record); here they run
 // against live ChatState for resident conversations only.
 const deriveLastReply = (c: ChatState) => computeLastReplyPreview(c.messages);
 const deriveArtifactCount = (c: ChatState) => computeArtifactCount(c.messages);
-const deriveReview = (c: ChatState) => computeLatestReviewRequest(c.messages);
 
 function cachedDerive<T>(
   cache: WeakMap<ChatState, T>,
@@ -415,19 +397,6 @@ function useArtifactCount(convId: string): number {
     const c = s.chats[convId];
     if (c) return cachedDerive(artifactCountCache, c, deriveArtifactCount);
     return s.previews[convId]?.artifactCount ?? 0;
-  });
-}
-
-/** Latest request_review tool payload for a conversation (summary + questions),
- *  or null. Drives the "Needs your review" banner on the card. Falls back to
- *  the warmed preview record for non-resident conversations. The WeakMap cache
- *  (and the identity-stable preview record) keeps the returned object stable
- *  across ticks, so a plain selector (no useShallow) suffices. */
-function useLatestReviewRequest(convId: string): ReviewRequestDetails | null {
-  return useChatStore((s) => {
-    const c = s.chats[convId];
-    if (c) return cachedDerive(reviewCache, c, deriveReview);
-    return s.previews[convId]?.review ?? null;
   });
 }
 

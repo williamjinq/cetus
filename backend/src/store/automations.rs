@@ -8,18 +8,16 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT INTO automations
-                (id, name, prompt, workspace_dir, ds_model, reasoning, schedule_json,
+                (id, name, prompt, workspace_dir, schedule_json,
                  enabled, created_at, updated_at, next_run_at, last_run_at,
                  last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort,
                  owner_id, run_kind, monitor_json)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)",
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
             params![
                 a.id,
                 a.name,
                 a.prompt,
                 a.workspace_dir,
-                a.model.model.to_persist(),
-                a.model.reasoning.as_str(),
                 serde_json::to_string(&a.schedule)?,
                 a.enabled as i64,
                 a.created_at,
@@ -47,19 +45,16 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "UPDATE automations SET
-                name=?2, prompt=?3, workspace_dir=?4, ds_model=?5, reasoning=?6,
-                schedule_json=?7, enabled=?8, updated_at=?9, next_run_at=?10,
-                last_run_at=?11, last_conversation_id=?12, last_status=?13,
-                last_error=?14, run_count=?15, backend=?16, cli_model=?17, cli_effort=?18,
-                owner_id=?19, run_kind=?20, monitor_json=?21
+                name=?2, prompt=?3, workspace_dir=?4, schedule_json=?5, enabled=?6,
+                updated_at=?7, next_run_at=?8, last_run_at=?9, last_conversation_id=?10,
+                last_status=?11, last_error=?12, run_count=?13, backend=?14, cli_model=?15,
+                cli_effort=?16, owner_id=?17, run_kind=?18, monitor_json=?19
              WHERE id=?1",
             params![
                 a.id,
                 a.name,
                 a.prompt,
                 a.workspace_dir,
-                a.model.model.to_persist(),
-                a.model.reasoning.as_str(),
                 serde_json::to_string(&a.schedule)?,
                 a.enabled as i64,
                 a.updated_at,

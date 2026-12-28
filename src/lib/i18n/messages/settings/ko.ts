@@ -3,33 +3,6 @@ export const ko = {
   "search.clear": "검색 지우기",
   "search.empty": "일치하는 설정이 없습니다",
 
-  "models.model.reasoningHint":
-    "추론 강도 파라미터가 있는 모델은 '추론'을 켜고 엔드포인트가 지원하는 레벨을 활성화하세요. 각 레벨은 기본적으로 레벨 이름을 그대로 보내며, 토큰을 입력해 재정의할 수 있습니다. '형식'은 공급자가 기대하는 effort 필드 형태를 선택합니다. 비활성 레벨은 가장 가까운 활성 레벨로 조정됩니다.",
-  "models.model.format": "형식",
-  "models.model.reasoning": "추론",
-  "nav.models": "모델",
-  "models.title": "모델",
-  "models.description":
-    "OpenAI 호환 모델 제공자를 직접 추가하세요. Base URL, API 키, 모델 ID를 입력하면 채팅 모델 선택기에 기본 모델과 함께 표시됩니다.",
-  "models.empty": "아직 사용자 지정 제공자가 없습니다.",
-  "models.add": "제공자 추가",
-  "models.noKey": "키 없음",
-  "models.footnote":
-    "백그라운드 작업(자동 제목, 회의 노트)은 DeepSeek 키가 있으면 DeepSeek을, 없으면 첫 번째 사용자 지정 제공자를 사용합니다.",
-  "models.name.label": "이름",
-  "models.name.placeholder": "OpenRouter, 내 vLLM 서버 등",
-  "models.baseUrl.label": "Base URL",
-  "models.baseUrl.hint": "OpenAI 호환 엔드포인트(/chat/completions 제외).",
-  "models.key.label": "API 키",
-  "models.key.placeholder": "sk-… (로컬 엔드포인트는 비워도 됨)",
-  "models.key.keepStored": "•••••••• (저장됨 — 입력하면 교체)",
-  "models.models.label": "모델",
-  "models.model.idPlaceholder": "모델 ID",
-  "models.model.namePlaceholder": "표시 이름(선택)",
-  "models.model.vision": "비전",
-  "models.model.visionHint":
-    "이미지 입력을 지원하는 모델은 비전을 켜세요. 첨부 이미지가 텍스트로 변환되지 않고 모델로 바로 전송됩니다.",
-  "models.model.add": "모델 추가",
   "page.title": "설정",
 
   "group.general": "일반",
@@ -60,10 +33,6 @@ export const ko = {
   "nav.permissions": "권한",
   "nav.archived": "보관된 대화",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● 저장됨",
-  "apiKeys.unsaved": "● 저장 안 됨",
-  "apiKeys.replace": "교체",
 
   "notifications.title": "알림",
   "notifications.description":

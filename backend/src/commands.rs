@@ -23,8 +23,6 @@ pub(crate) use repo_icon::*;
 mod browser;
 pub(crate) use browser::*;
 
-use crate::model::ModelChoice;
-use crate::secrets;
 use crate::store::{now_ms, Conversation};
 use crate::AppState;
 #[cfg(not(target_os = "macos"))]
@@ -38,7 +36,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 use uuid::Uuid;
 

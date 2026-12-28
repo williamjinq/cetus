@@ -2,19 +2,16 @@
 //! DDL lives in `sql/0001_owners.sql` and is applied additively at open.
 
 use super::{params, OptionalExtension, Result, Store};
-use crate::model::{ModelChoice, ModelRef, ReasoningLevel};
 use crate::owner::{Owner, OwnerInboxItem, OwnerReport, OwnerRun, OwnerWorkspace};
 
 pub(super) const OWNERS_SQL: &str = include_str!("sql/0001_owners.sql");
 
 const OWNER_COLS: &str = "id, name, goal, home_dir, status, autonomy, max_runs_per_day, \
-    ds_model, reasoning, backend, cli_model, cli_effort, created_at, updated_at, activated_at, \
+    backend, cli_model, cli_effort, created_at, updated_at, activated_at, \
     last_run_at, last_conversation_id, run_count, stall_count, last_report_json";
 
 fn row_to_owner(r: &rusqlite::Row<'_>) -> rusqlite::Result<Owner> {
-    let model_str: String = r.get(7)?;
-    let reasoning_str: String = r.get(8)?;
-    let report_json: Option<String> = r.get(19)?;
+    let report_json: Option<String> = r.get(17)?;
     Ok(Owner {
         id: r.get(0)?,
         name: r.get(1)?,
@@ -23,20 +20,16 @@ fn row_to_owner(r: &rusqlite::Row<'_>) -> rusqlite::Result<Owner> {
         status: r.get(4)?,
         autonomy: r.get(5)?,
         max_runs_per_day: r.get(6)?,
-        model: ModelChoice {
-            model: ModelRef::parse(&model_str).unwrap_or_default(),
-            reasoning: ReasoningLevel::parse(&reasoning_str).unwrap_or(ReasoningLevel::High),
-        },
-        backend: r.get(9)?,
-        cli_model: r.get(10)?,
-        cli_effort: r.get(11)?,
-        created_at: r.get(12)?,
-        updated_at: r.get(13)?,
-        activated_at: r.get(14)?,
-        last_run_at: r.get(15)?,
-        last_conversation_id: r.get(16)?,
-        run_count: r.get(17)?,
-        stall_count: r.get(18)?,
+        backend: r.get(7)?,
+        cli_model: r.get(8)?,
+        cli_effort: r.get(9)?,
+        created_at: r.get(10)?,
+        updated_at: r.get(11)?,
+        activated_at: r.get(12)?,
+        last_run_at: r.get(13)?,
+        last_conversation_id: r.get(14)?,
+        run_count: r.get(15)?,
+        stall_count: r.get(16)?,
         last_report: report_json.and_then(|j| serde_json::from_str::<OwnerReport>(&j).ok()),
     })
 }
@@ -83,7 +76,7 @@ impl Store {
         conn.execute(
             &format!(
                 "INSERT INTO owners ({OWNER_COLS}) VALUES \
-                 (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)"
+                 (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)"
             ),
             params![
                 o.id,
@@ -93,8 +86,6 @@ impl Store {
                 o.status,
                 o.autonomy,
                 o.max_runs_per_day,
-                o.model.model.to_persist(),
-                o.model.reasoning.as_str(),
                 o.backend,
                 o.cli_model,
                 o.cli_effort,
@@ -117,8 +108,8 @@ impl Store {
     pub fn update_owner_config(&self, o: &Owner) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "UPDATE owners SET name=?2, goal=?3, autonomy=?4, max_runs_per_day=?5, ds_model=?6,
-                reasoning=?7, backend=?8, cli_model=?9, cli_effort=?10, updated_at=?11
+            "UPDATE owners SET name=?2, goal=?3, autonomy=?4, max_runs_per_day=?5, backend=?6,
+                cli_model=?7, cli_effort=?8, updated_at=?9
              WHERE id=?1",
             params![
                 o.id,
@@ -126,8 +117,6 @@ impl Store {
                 o.goal,
                 o.autonomy,
                 o.max_runs_per_day,
-                o.model.model.to_persist(),
-                o.model.reasoning.as_str(),
                 o.backend,
                 o.cli_model,
                 o.cli_effort,

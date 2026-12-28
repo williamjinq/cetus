@@ -5,7 +5,6 @@ import type { BackendId } from "./types";
  * borders/backgrounds from the solid color instead of maintaining their own
  * Tailwind palettes. */
 export const RUNTIME_THEME: Record<BackendId, { color: string }> = {
-  pi: { color: "var(--runtime-pi)" },
   "claude-code": { color: "var(--runtime-claude)" },
   codex: { color: "var(--runtime-codex)" },
   opencode: { color: "var(--runtime-opencode)" },
@@ -20,5 +19,8 @@ export type RuntimeThemeStyle = CSSProperties & {
 };
 
 export function runtimeThemeStyle(backend: BackendId): RuntimeThemeStyle {
-  return { "--runtime-color": RUNTIME_THEME[backend].color };
+  // Old transcripts can name a runtime that no longer exists.
+  return {
+    "--runtime-color": RUNTIME_THEME[backend]?.color ?? "var(--foreground)",
+  };
 }

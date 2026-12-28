@@ -248,8 +248,7 @@ pub async fn create(
         },
         autonomy: input.autonomy,
         max_runs_per_day: input.max_runs_per_day.clamp(1, 48),
-        model: input.model,
-        backend: input.backend,
+        backend: crate::cli_backend::resolve_runtime(&state.store, &input.backend)?,
         cli_model: input.cli_model,
         cli_effort: input.cli_effort,
         created_at: now,
@@ -302,11 +301,8 @@ pub fn update(handle: &AppHandle, id: &str, patch: OwnerPatch) -> Result<OwnerVi
     if let Some(m) = patch.max_runs_per_day {
         o.max_runs_per_day = m.clamp(1, 48);
     }
-    if let Some(m) = patch.model {
-        o.model = m;
-    }
     if let Some(b) = patch.backend {
-        o.backend = b;
+        o.backend = crate::cli_backend::resolve_runtime(&state.store, &b)?;
     }
     if let Some(m) = patch.cli_model {
         o.cli_model = m;
@@ -540,7 +536,6 @@ pub async fn start_run(
     let spec = RunSpec {
         title: format!("{} · {}", o.name, label).chars().take(80).collect(),
         workspace_dir: cwd,
-        model: o.model.clone(),
         backend: o.backend.clone(),
         cli_model: o.cli_model.clone(),
         cli_effort: o.cli_effort.clone(),
@@ -649,7 +644,6 @@ fn schedule_to_input(
                 .map(normalize_dir)
                 .unwrap_or_else(|| o.home_dir.clone()),
         ),
-        model: o.model.clone(),
         schedule: s.schedule.clone(),
         enabled,
         backend: o.backend.clone(),

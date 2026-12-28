@@ -22,22 +22,15 @@ public struct Conversation: Identifiable, Hashable, Sendable {
         self.id = id
         title = j["title"].string ?? ""
         workspaceDir = j["workspaceDir"].string ?? ""
-        backend = j["backend"].string ?? "pi"
+        backend = j["backend"].string ?? Runtime.claudeCode.rawValue
         updatedAt = Date(timeIntervalSince1970: (j["updatedAt"].number ?? 0) / 1000)
         archived = !j["archivedAt"].isNull
         pinned = !j["pinnedAt"].isNull
         unread = !j["unreadAt"].isNull
         runState = j["runState"].string ?? "idle"
         ownerId = j["ownerId"].string
-        // The built-in runtime keeps its choice in `model`, the CLI runtimes
-        // in `cliModel` / `cliEffort`.
-        if backend == Runtime.pi.rawValue {
-            model = j["model"]["model"].string ?? ""
-            effort = j["model"]["reasoning"].string ?? ""
-        } else {
-            model = j["cliModel"].string ?? ""
-            effort = j["cliEffort"].string ?? ""
-        }
+        model = j["cliModel"].string ?? ""
+        effort = j["cliEffort"].string ?? ""
     }
 
     public var displayTitle: String { title.isEmpty ? "Untitled" : title }
@@ -53,10 +46,6 @@ public struct Conversation: Identifiable, Hashable, Sendable {
             model = ""
             effort = ""
         }
-        if let m = patch["model"] {
-            model = m["model"].string ?? model
-            effort = m["reasoning"].string ?? effort
-        }
         if let v = patch["cliModel"]?.string { model = v }
         if let v = patch["cliEffort"]?.string { effort = v }
     }
@@ -69,7 +58,6 @@ public struct Conversation: Identifiable, Hashable, Sendable {
 }
 
 public enum Runtime: String, CaseIterable, Identifiable, Sendable {
-    case pi
     case claudeCode = "claude-code"
     case codex
     case opencode
@@ -81,7 +69,6 @@ public enum Runtime: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .pi: "Cetus"
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .opencode: "OpenCode"

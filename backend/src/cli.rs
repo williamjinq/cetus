@@ -41,6 +41,9 @@ USAGE
   cetus thread list                    Your threads: id, title, runtime, status
   cetus thread read <id>               A thread's task + latest full reply
   cetus thread stop <id>               Interrupt a thread's running turn
+  cetus review <summary…>              Ask the user to check your work or decide
+                                       something: the chat waits in their "Needs
+                                       review" column. End your turn after it
   cetus rsi …                          RSI projects: agents that own a goal
                                        for weeks (see RSI below)
   cetus ping | version | help
@@ -54,6 +57,8 @@ WHEN TO REACH FOR WHAT
   Long or parallel work best done in its own session    → `cetus thread`
   An open-ended goal to keep improving over weeks (grow SEO traffic, iterate
   ASO, keep sourcing candidates) rather than one task   → `cetus rsi create`
+  Another product, repo, or number to grow, even when a
+  similar RSI project already exists                    → `cetus rsi create`
 
 CONTEXT — `now` is a live probe of the user's current window (no collector
 needed): when Cetus itself is frontmost it reads the app the user was in just
@@ -81,8 +86,13 @@ THREAD — a thread is an ordinary Cetus session (shown in the user's Threads
 view) that works on one task. Nothing is reported back to your conversation:
 the user reads each thread's status and reply on its card. It can't see your
 conversation, so `start` must carry everything: the user's request verbatim,
-then the context it needs. Runtime: cetus | claude-code | codex | antigravity (default: the
-user's). --model only for CLI runtimes, and only one the user named.
+then the context it needs. Runtime: claude-code | codex | opencode | grok | kimi | antigravity |
+dsh (default: the user's). --model: only one the user named.
+Pass `-` as the task or message to read it from stdin, so quotes, backticks and
+$ in the user's words survive the shell:
+  cetus thread start --title "Fix login" - <<'CETUS_TASK'
+  …
+  CETUS_TASK
 Don't poll it or narrate its result.
 
 RSI — an RSI project is an agent that owns a goal end to end and improves how it
@@ -91,15 +101,23 @@ across linked repos, keeps its own schedules and monitors, and asks the human th
 inbox. Creating one starts a setup chat where it audits, asks what it needs, and
 files a charter for the human to approve. Before creating, confirm name, goal,
 and repos with the user.
+One project = one goal. A new product, repo, or metric gets its OWN project by
+default, so its memory, experiments, schedules, and run cap stay separate.
+"Add X to Cetus's RSI / my RSI goals" means create a project for X in this app,
+not widen an existing one, even one about Cetus itself. Use `edit` on goal only
+to change that project's own goal (target, deadline, scope), or when the user
+explicitly asks to merge X into a project they name. If you can't tell, ask.
   cetus rsi list
   cetus rsi get [<id>]
   cetus rsi create '{"name":"SEO Growth","goal":"…",
        "workspaces":[{"dir":"/abs/repo","role":"main site"}],
        "autonomy":"draft|ask|auto",           // optional; default auto
        "maxRunsPerDay":6,                     // optional
-       "backend":"pi|claude-code|codex", "cliModel":"…"}'   // optional
+       "backend":"claude-code|codex|…", "cliModel":"…"}'   // optional
   cetus rsi edit <id> '<patch>'        name, goal, autonomy, maxRunsPerDay,
                                        backend, cliModel, cliEffort
+                                       (a goal edit does not rewrite GOAL.md in
+                                       the home folder; update that file too)
   cetus rsi link <id> <dir> [--role <text>] | unlink <id> <dir>
                                        (inside a run: `link - <dir>` links to itself)
   cetus rsi pause <id> | resume <id> | rm <id>     (rm keeps the home folder)
@@ -124,8 +142,8 @@ INPUT JSON — create requires name/prompt/schedule; edit takes any subset:
   {"name":"…","prompt":"…","schedule":<schedule>,
    "workspaceDir":"/abs/path",           // optional; agent cwd default
    "enabled":true,                       // optional; default true
-   "backend":"pi"|"claude-code"|"codex"|"antigravity", // optional; default "pi"
-   "cliModel":"…","cliEffort":"…"}       // optional, CLI backends only
+   "backend":"claude-code",              // optional; default: the user's
+   "cliModel":"…","cliEffort":"…"}       // optional
 
 SCHEDULE (all times local):
   {"kind":"once","atMs":<epoch-ms>}
@@ -174,6 +192,12 @@ fn run_inner(args: &[String]) -> Result<String, String> {
         ["rsi" | "owner"] | ["rsi" | "owner", "help" | "--help" | "-h"] => Ok(HELP.to_string()),
         // `owner` is the old name; schedules and notes written before 0.5.34 use it.
         ["rsi" | "owner", rest @ ..] => owner_cmd(rest),
+        ["review", note @ ..] if !note.is_empty() => request(&json!({
+            "op": "review.request",
+            "conversationId": std::env::var("CETUS_CONVERSATION_ID").unwrap_or_default(),
+            "note": text_arg(note)?,
+        }))
+        .map(|_| "sent to the user for review; end your turn now".to_string()),
         ["ping"] => request(&json!({ "op": "ping" })).map(|_| "ok".to_string()),
         ["version"] => request(&json!({ "op": "version" })).map(pretty),
         ["cron", "list"] => request(&json!({ "op": "automation.list" })).map(pretty),
@@ -318,6 +342,17 @@ fn owner_request(rest: &[&str], conv: &str) -> Result<Value, String> {
     Ok(req)
 }
 
+/// Free text from argv, or from stdin when it is a lone `-`.
+fn text_arg(words: &[&str]) -> Result<String, String> {
+    if words != ["-"] {
+        return Ok(words.join(" "));
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)
+        .map_err(|e| format!("could not read stdin: {e}"))?;
+    Ok(text.trim().to_string())
+}
+
 /// `cetus thread …`: the coordinator's thread tools for any runtime. The app
 /// answers with `{ok, …}`; a refusal (`ok: false`) exits non-zero.
 fn thread_cmd(rest: &[&str]) -> Result<String, String> {
@@ -335,7 +370,7 @@ fn thread_cmd(rest: &[&str]) -> Result<String, String> {
                     }
                     // Before the task starts, a dash word is a mistyped flag,
                     // not the task (`start --runtme codex …`).
-                    other if task.is_empty() && other.starts_with('-') => {
+                    other if task.is_empty() && other.starts_with('-') && other != "-" => {
                         return Err(format!(
                             "unknown flag {other:?} — start takes --title, --runtime, --model"
                         ))
@@ -343,7 +378,7 @@ fn thread_cmd(rest: &[&str]) -> Result<String, String> {
                     other => task.push(other),
                 }
             }
-            let task = task.join(" ");
+            let task = text_arg(&task)?;
             if task.trim().is_empty() {
                 return Err("missing task — usage: cetus thread start [flags] <task…>".into());
             }
@@ -351,7 +386,7 @@ fn thread_cmd(rest: &[&str]) -> Result<String, String> {
             Value::Object(params)
         }
         ["send", id, message @ ..] if !message.is_empty() => {
-            json!({ "op": "send", "thread_id": id, "message": message.join(" ") })
+            json!({ "op": "send", "thread_id": id, "message": text_arg(message)? })
         }
         ["list"] => json!({ "op": "list" }),
         ["read", id] => json!({ "op": "read", "thread_id": id }),
@@ -826,7 +861,7 @@ mod tests {
         let existing = json!({
             "id": "a1", "name": "old", "prompt": "p", "enabled": true,
             "schedule": {"kind": "cron", "expr": "0 9 * * *"},
-            "nextRunAt": 123, "runCount": 7, "backend": "pi",
+            "nextRunAt": 123, "runCount": 7, "backend": "claude-code",
         });
         let merged = merge_patch(&existing, &json!({ "name": "new" })).unwrap();
         assert_eq!(merged["name"], "new");

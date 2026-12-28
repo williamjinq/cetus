@@ -1,4 +1,4 @@
-use super::{dirs_home, Path, PathBuf};
+use super::{Path, PathBuf};
 
 /// The running app's bundle identifier and version, as the Electron host
 /// reported them (`identifier` = `IDENTIFIER` in electron/main.ts, `version` =
@@ -135,4 +135,31 @@ pub(super) fn adopt_login_shell_env() {
         }
     }
     std::env::set_var("PATH", merged.join(":"));
+}
+
+/// The user's home directory (`$HOME`, ignored when empty).
+pub(super) fn dirs_home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Recursively copy `src` into `dst`, creating `dst`. Best-effort helper used
+/// once at startup to carry pre-rename app data (the old `dev.jinqiu.kott` dir)
+/// over to the new identifier's dir. Regular files and directories only —
+/// symlinks are skipped so a stray link can't escape the tree or loop.
+pub(super) fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ft = entry.file_type()?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if ft.is_dir() {
+            copy_dir_recursive(&from, &to)?;
+        } else if ft.is_file() {
+            std::fs::copy(&from, &to)?;
+        }
+    }
+    Ok(())
 }

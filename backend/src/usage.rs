@@ -1,18 +1,16 @@
-//! Unified usage & billing readout across every runtime and model provider the
+//! Unified usage & billing readout across every runtime the
 //! user has enabled and configured in Cetus:
 //!
 //! - **Subscription quotas (`billing = "subscription"`)**:
 //!   Claude Code (OAuth), Codex (ChatGPT OAuth), Antigravity (Google Code
 //!   Assist OAuth when signed in with consumer/workspace quota).
 //! - **Prepaid balances (`billing = "balance"`)**:
-//!   Built-in DeepSeek (`pi`), DeepSeek Harness (`dsh`), and OpenRouter /
-//!   DeepSeek custom providers — live account balance paired with local 1d/7d
-//!   token & cache-hit telemetry. Identical DeepSeek keys share one HTTP fetch.
+//!   DeepSeek Harness (`dsh`) — live account balance paired with local 1d/7d
+//!   token & cache-hit telemetry.
 //! - **Metered / multi-provider (`billing = "metered"`)**:
 //!   OpenCode (read directly from `~/.local/share/opencode/opencode.db`),
 //!   Antigravity on Vertex AI / Gemini API key, API-key-backed Claude/Codex/
-//!   Grok/Kimi, and custom OpenAI-compatible providers (with optional per-1M
-//!   token unit prices). Zero-cost gateway runs surface tokens & cache hit
+//!   Grok/Kimi. Zero-cost gateway runs surface tokens & cache hit
 //!   rates instead of a misleading `$0.00`.
 
 use std::collections::HashMap;
@@ -86,7 +84,7 @@ pub struct ProviderUsage {
     /// `provider` key ("claude" | "codex" | …) stay compatible.
     pub provider: String,
     /// Brand icon selector for the frontend:
-    /// "claude" | "codex" | "opencode" | "cetus" | "dsh" | "antigravity" |
+    /// "claude" | "codex" | "opencode" | "dsh" | "antigravity" |
     /// "grok" | "kimi" | "custom".
     pub kind: &'static str,
     pub name: String,
@@ -193,28 +191,11 @@ pub async fn provider_usage(
         .map_err(|e| e.to_string())?;
 
     let cli_settings = crate::cli_backend::load_settings(&state.store);
-    let custom_providers = crate::custom_models::load(&state.store);
-
-    // Deduplicate DeepSeek balance calls when Cetus (`pi`) and `dsh` (or a
-    // custom DeepSeek provider) share the same API key against official DeepSeek.
-    let pi_ds_key = resolve_pi_deepseek_key();
-    let pi_ds_official = crate::provider::deepseek_base_url(&state.store)
-        .map_or(true, |u| u.contains("api.deepseek.com"));
     let dsh_ds_key = if cli_settings.dsh_enabled {
         resolve_dsh_deepseek_key()
     } else {
         None
     };
-
-    let mut ds_keys_to_fetch: Vec<String> = Vec::new();
-    if let Some(k) = pi_ds_key.as_ref().filter(|_| pi_ds_official) {
-        ds_keys_to_fetch.push(k.clone());
-    }
-    if let Some(k) = dsh_ds_key.as_ref() {
-        if !ds_keys_to_fetch.contains(k) {
-            ds_keys_to_fetch.push(k.clone());
-        }
-    }
 
     // Kick off network-bound probes concurrently.
     let claude_fut = async {
@@ -238,38 +219,20 @@ pub async fn provider_usage(
             None
         }
     };
-    let ds_balances_fut = async {
-        let mut out: HashMap<String, Result<UsageBalance, String>> = HashMap::new();
-        for key in &ds_keys_to_fetch {
-            out.insert(
-                key.clone(),
-                fetch_deepseek_balance(&client, "https://api.deepseek.com", key).await,
-            );
+    let ds_balance_fut = async {
+        match dsh_ds_key.as_deref() {
+            Some(key) => {
+                Some(fetch_deepseek_balance(&client, "https://api.deepseek.com", key).await)
+            }
+            None => None,
         }
-        out
     };
-    let custom_fut = collect_custom_providers(&client, &state.store, &custom_providers);
 
-    let (claude_card, codex_card, agy_card, ds_balances, custom_cards) =
-        tokio::join!(claude_fut, codex_fut, agy_fut, ds_balances_fut, custom_fut);
-
-    let shared_ds_key = match (&pi_ds_key, &dsh_ds_key) {
-        (Some(a), Some(b)) if pi_ds_official && a == b => Some(a.as_str()),
-        _ => None,
-    };
+    let (claude_card, codex_card, agy_card, ds_balance) =
+        tokio::join!(claude_fut, codex_fut, agy_fut, ds_balance_fut);
 
     let mut by_runtime: HashMap<String, ProviderUsage> = HashMap::new();
 
-    if cli_settings.pi_enabled {
-        if let Some(card) = pi_usage(
-            &state.store,
-            pi_ds_key.as_deref(),
-            pi_ds_official,
-            &ds_balances,
-        ) {
-            by_runtime.insert("pi".into(), card);
-        }
-    }
     if let Some(card) = claude_card {
         by_runtime.insert("claude-code".into(), card);
     }
@@ -288,8 +251,7 @@ pub async fn provider_usage(
         if let Some(card) = dsh_usage(
             &state.store,
             dsh_ds_key.as_deref(),
-            shared_ds_key.is_some(),
-            &ds_balances,
+            ds_balance.and_then(Result::ok),
         ) {
             by_runtime.insert("dsh".into(), card);
         }
@@ -319,7 +281,7 @@ pub async fn provider_usage(
         }
     }
 
-    // Assemble in the user's configured runtimeOrder, then append custom providers.
+    // Assemble in the user's configured runtimeOrder.
     let mut configured: Vec<ProviderUsage> = Vec::new();
     let mut signed_out_fallbacks: Vec<ProviderUsage> = Vec::new();
 
@@ -339,7 +301,6 @@ pub async fn provider_usage(
             configured.push(card);
         }
     }
-    configured.extend(custom_cards);
 
     let providers = if configured.is_empty() {
         signed_out_fallbacks
@@ -479,16 +440,7 @@ fn seven_days_ago_local_ms() -> i64 {
     start_of_today_local_ms() - 6 * 86_400_000
 }
 
-// ── DeepSeek balance & built-in Cetus (`pi`) ───────────────────────────────
-
-fn resolve_pi_deepseek_key() -> Option<String> {
-    crate::secrets::get("deepseek")
-        .ok()
-        .flatten()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| non_empty_env("DEEPSEEK_API_KEY"))
-}
+// ── DeepSeek balance ───────────────────────────────
 
 fn parse_deepseek_balance(body: &Value) -> Option<UsageBalance> {
     let infos = body.get("balance_infos")?.as_array()?;
@@ -537,53 +489,6 @@ async fn fetch_deepseek_balance(
         .await
         .map_err(|e| format!("Unreadable DeepSeek balance ({e})"))?;
     parse_deepseek_balance(&body).ok_or_else(|| "No balance field in DeepSeek response".into())
-}
-
-fn pi_usage(
-    store: &Store,
-    api_key: Option<&str>,
-    is_official: bool,
-    ds_balances: &HashMap<String, Result<UsageBalance, String>>,
-) -> Option<ProviderUsage> {
-    let rollup = store.query_usage_rollup("pi").unwrap_or_default();
-    let Some(key) = api_key else {
-        if rollup.is_empty() {
-            return None;
-        }
-        let mut card = ProviderUsage::new("pi", "cetus", "Cetus · DeepSeek", "metered", "ok");
-        card.plan = Some("API".into());
-        card.spend = spend_from_rollup(&rollup);
-        append_top_models(&mut card.details, &rollup.top_models);
-        return Some(card);
-    };
-
-    let balance_res = is_official.then(|| ds_balances.get(key)).flatten();
-    let mut card = match balance_res {
-        Some(Ok(bal)) => {
-            let mut c = ProviderUsage::new("pi", "cetus", "Cetus · DeepSeek", "balance", "ok");
-            c.plan = Some("API".into());
-            c.balance = Some(bal.clone());
-            c
-        }
-        Some(Err(_)) | None => {
-            let mut c = ProviderUsage::new("pi", "cetus", "Cetus · DeepSeek", "metered", "ok");
-            c.plan = Some(
-                if is_official {
-                    "API"
-                } else {
-                    "Custom endpoint"
-                }
-                .into(),
-            );
-            c
-        }
-    };
-    if let Some(custom_url) = crate::provider::deepseek_base_url(store) {
-        card.account = Some(custom_url);
-    }
-    card.spend = spend_from_rollup(&rollup);
-    append_top_models(&mut card.details, &rollup.top_models);
-    Some(card)
 }
 
 // ── Claude Code ────────────────────────────────────────────────────────────
@@ -1356,8 +1261,7 @@ fn scan_dsh_sessions(
 fn dsh_usage(
     store: &Store,
     dsh_key: Option<&str>,
-    shared_with_cetus: bool,
-    ds_balances: &HashMap<String, Result<UsageBalance, String>>,
+    balance: Option<UsageBalance>,
 ) -> Option<ProviderUsage> {
     let dir = dsh_home_dir()?;
     let (mut rollup, session_count) = if dir.join("sessions").is_dir() {
@@ -1377,20 +1281,6 @@ fn dsh_usage(
     if !has_config {
         return None;
     }
-
-    let balance = dsh_key
-        .and_then(|k| ds_balances.get(k))
-        .and_then(|res| res.as_ref().ok())
-        .cloned()
-        .map(|mut bal| {
-            if shared_with_cetus {
-                bal.note = Some(match bal.note {
-                    Some(existing) => format!("{existing} · shared with Cetus"),
-                    None => "Shared with Cetus".into(),
-                });
-            }
-            bal
-        });
 
     let billing = if balance.is_some() {
         "balance"
@@ -1694,160 +1584,6 @@ fn generic_acp_usage(
     Some(card)
 }
 
-// ── Custom Model Providers (Settings → Models) ─────────────────────────────
-
-struct OpenRouterKeyStats {
-    balance: Option<UsageBalance>,
-    today_cost: Option<f64>,
-    week_cost: Option<f64>,
-}
-
-fn parse_openrouter_key(body: &Value) -> Option<OpenRouterKeyStats> {
-    let data = body.get("data")?;
-    let remaining = num(&data["limit_remaining"]);
-    let limit = num(&data["limit"]);
-    let balance = remaining.map(|rem| UsageBalance {
-        amount: format!("${:.2}", rem),
-        note: limit.map(|l| format!("of ${:.2} limit", l)),
-    });
-    let today_cost = num(&data["usage_daily"]).filter(|v| *v > 0.0);
-    let week_cost = num(&data["usage_weekly"]).filter(|v| *v > 0.0);
-    if balance.is_none() && today_cost.is_none() && week_cost.is_none() {
-        return None;
-    }
-    Some(OpenRouterKeyStats {
-        balance,
-        today_cost,
-        week_cost,
-    })
-}
-
-async fn fetch_openrouter_key(
-    client: &reqwest::Client,
-    base_url: &str,
-    api_key: &str,
-) -> Option<OpenRouterKeyStats> {
-    let root = base_url
-        .trim_end_matches('/')
-        .trim_end_matches("/v1")
-        .trim_end_matches("/api");
-    let url = if root.contains("openrouter.ai") {
-        "https://openrouter.ai/api/v1/key".to_string()
-    } else {
-        format!("{root}/api/v1/key")
-    };
-    let res = client
-        .get(url)
-        .bearer_auth(api_key)
-        .header("Accept", "application/json")
-        .send()
-        .await
-        .ok()?;
-    if !res.status().is_success() {
-        return None;
-    }
-    let body: Value = res.json().await.ok()?;
-    parse_openrouter_key(&body)
-}
-
-async fn collect_custom_providers(
-    client: &reqwest::Client,
-    store: &Store,
-    providers: &[crate::custom_models::CustomProvider],
-) -> Vec<ProviderUsage> {
-    let mut out = Vec::new();
-    for p in providers {
-        let scope = format!("custom:{}", p.id);
-        let rollup = store.query_usage_rollup(&scope).unwrap_or_default();
-        let api_key = crate::secrets::get(&crate::custom_models::secret_id(&p.id))
-            .ok()
-            .flatten()
-            .filter(|k| !k.trim().is_empty());
-
-        let is_openrouter = p.base_url.to_ascii_lowercase().contains("openrouter.ai");
-        let is_deepseek = p.base_url.to_ascii_lowercase().contains("api.deepseek.com");
-
-        let mut balance: Option<UsageBalance> = None;
-        let mut spend = spend_from_rollup(&rollup);
-
-        if is_openrouter {
-            if let Some(key) = api_key.as_deref() {
-                if let Some(or_stats) = fetch_openrouter_key(client, &p.base_url, key).await {
-                    balance = or_stats.balance;
-                    if or_stats.today_cost.is_some() || or_stats.week_cost.is_some() {
-                        let base = spend.unwrap_or(UsageSpend {
-                            today_tokens: rollup.today_tokens,
-                            today_cost_usd: None,
-                            week_tokens: rollup.week_tokens,
-                            week_cost_usd: None,
-                            cache_hit_pct: rollup.cache_hit_pct(),
-                        });
-                        spend = Some(UsageSpend {
-                            today_cost_usd: or_stats.today_cost.or(base.today_cost_usd),
-                            week_cost_usd: or_stats.week_cost.or(base.week_cost_usd),
-                            ..base
-                        });
-                    }
-                }
-            }
-        } else if is_deepseek {
-            if let Some(key) = api_key.as_deref() {
-                if let Ok(bal) = fetch_deepseek_balance(client, &p.base_url, key).await {
-                    balance = Some(bal);
-                }
-            }
-        }
-
-        let billing = if balance.is_some() {
-            "balance"
-        } else {
-            "metered"
-        };
-        let has_pricing = p
-            .models
-            .iter()
-            .any(|m| m.input_price.is_some() || m.output_price.is_some());
-        let mut card = ProviderUsage::new(&p.id, "custom", &p.name, billing, "ok");
-        card.plan = Some(
-            if is_openrouter {
-                "OpenRouter"
-            } else if has_pricing {
-                "Priced API"
-            } else {
-                "Custom API"
-            }
-            .into(),
-        );
-        card.account = Some(p.base_url.clone());
-        card.balance = balance;
-        card.spend = spend;
-        if rollup.top_models.is_empty() {
-            let model_names: Vec<String> = p
-                .models
-                .iter()
-                .take(3)
-                .map(|m| {
-                    if m.name.is_empty() {
-                        m.id.clone()
-                    } else {
-                        m.name.clone()
-                    }
-                })
-                .collect();
-            if !model_names.is_empty() {
-                card.details.push(UsageDetail {
-                    label: "Models".into(),
-                    value: model_names.join(", "),
-                });
-            }
-        } else {
-            append_top_models(&mut card.details, &rollup.top_models);
-        }
-        out.push(card);
-    }
-    out
-}
-
 /// 61671.934 → "61,671.93".
 fn format_number(n: f64) -> String {
     let fixed = format!("{:.2}", n.abs());
@@ -1933,22 +1669,6 @@ mod tests {
         let bal = parse_deepseek_balance(&body).unwrap();
         assert_eq!(bal.amount, "¥48.20");
         assert_eq!(bal.note.as_deref(), Some("incl. ¥10.00 granted"));
-    }
-
-    #[test]
-    fn openrouter_key_parses_balance_and_spend() {
-        let body = json!({
-            "data": {
-                "limit": 50.0,
-                "limit_remaining": 31.45,
-                "usage_daily": 1.25,
-                "usage_weekly": 8.9
-            }
-        });
-        let stats = parse_openrouter_key(&body).unwrap();
-        assert_eq!(stats.balance.unwrap().amount, "$31.45");
-        assert_eq!(stats.today_cost, Some(1.25));
-        assert_eq!(stats.week_cost, Some(8.9));
     }
 
     #[test]

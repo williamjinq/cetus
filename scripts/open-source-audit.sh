@@ -32,17 +32,11 @@ check_no_matches \
   'AppEvent|app_event|use host|HostEventSink|HostTaskSpawner|AppHandle|Emitter|host::async_runtime|crate::plugins|handle\.state|crate::automation|crate::store|ModelChoice|DsModel|ReasoningLevel|DeepSeek|/Users/jinqiu' \
   backend/cetus-bridge/src
 
-check_no_matches \
-  "TypeScript bridge protocol has no app/host/private coupling" \
-  'AppEvent|app_event|HostEventSink|HostTaskSpawner|DeepSeek|/Users/jinqiu' \
-  packages/cetus-bridge-protocol/src
-
 section "generated artifacts"
 # Checked against git, not the filesystem: these paths are gitignored build
 # output, so a local `cargo build` / `pnpm build` legitimately creates them.
 # What matters is that they never get committed.
 for path in \
-  packages/cetus-bridge-protocol/dist \
   backend/cetus-bridge/target \
   backend/cetus-bridge/Cargo.lock
 do
@@ -58,15 +52,13 @@ section "full repo sensitive strings"
 tmp="$(mktemp)"
 rg -n \
   'gho_|github_pat_|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|APPLE_PASSWORD=|TAURI_SIGNING_PRIVATE_KEY=|/Users/jinqiu|\bsoku\b|nex-studio|nex\.ad|productlabs' \
-  README.md README.zh-CN.md docs evals packages src backend scripts \
+  README.md README.zh-CN.md docs evals src backend scripts \
   --glob '!backend/target/**' \
   --glob '!backend/*/target/**' \
-  --glob '!backend/pi-install/**' \
   --glob '!evals/**/results/**' \
   --glob '!evals/**/workspaces/**' \
   --glob '!scripts/release.env' \
   --glob '!scripts/signing.env' \
-  --glob '!packages/**/dist/**' \
   >"$tmp" || true
 
 # Allowed documented examples:

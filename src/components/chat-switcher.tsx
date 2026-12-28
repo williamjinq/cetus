@@ -53,8 +53,7 @@ export function ChatSwitcher({
           if (!c) return null;
           const selected = i === state.index;
           const runtime =
-            BACKENDS.find((b) => b.id === c.backend) ??
-            BACKENDS.find((b) => b.id === "pi");
+            BACKENDS.find((b) => b.id === c.backend) ?? BACKENDS[0];
           return (
             <button
               key={id}

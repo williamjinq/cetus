@@ -1,5 +1,4 @@
 //! SQLite-backed metadata for conversations.
-//! Messages themselves live in pi's session jsonl files; we only own the index.
 //!
 //! Schema is reset on major rewrites by bumping SCHEMA_VERSION below. We're in
 //! pre-1.0; users are devs; we don't preserve old data across breaking shape
@@ -10,6 +9,7 @@ mod automations;
 mod conversations;
 mod messages;
 mod owners;
+mod retire_builtin;
 mod screenshots;
 mod search;
 #[cfg(test)]
@@ -19,7 +19,6 @@ pub mod usage;
 pub use messages::PendingFork;
 
 use crate::automation::{Automation, AutomationSchedule};
-use crate::model::{ModelChoice, ModelRef, ReasoningLevel};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -36,7 +35,6 @@ pub struct Conversation {
     pub session_file: String,
     /// Absolute path the agent should treat as its working directory.
     pub workspace_dir: String,
-    pub model: ModelChoice,
     pub created_at: i64,
     pub updated_at: i64,
     pub archived_at: Option<i64>,
@@ -67,19 +65,20 @@ pub struct Conversation {
     /// Which candidate (0-based) this is within its [`parallel_group_id`]. None
     /// for ordinary conversations.
     pub solution_index: Option<i64>,
-    /// Human-in-the-loop review state, set by the `request_review` tool and the
+    /// Human-in-the-loop review state, set by `cetus review` and the
     /// board's approve / send-back actions. "none" (default, normal flow) |
     /// "pending" (agent asked for review → sits in the board's "Needs review"
     /// column) | "approved" | "changes_requested".
     pub review_state: String,
-    /// Which agent runtime backs this conversation: "pi" (default, the built-in
-    /// harness) | "claude-code" | "codex" (headless CLI backends orchestrated via
-    /// [`cetus_bridge::cli_agent`]). Additive; pre-existing rows default to "pi".
-    #[serde(default = "default_backend")]
+    /// What the agent asked the user to look at (`cetus review`), while
+    /// `review_state` is "pending".
+    #[serde(default)]
+    pub review_note: Option<String>,
+    /// Which agent runtime backs this conversation: a
+    /// [`cetus_bridge::cli_agent::CliBackend`] id such as "claude-code".
     pub backend: String,
     /// Model override passed to the CLI backend (`claude --model` / `codex -m`).
-    /// Empty → the CLI's own configured default. Unused for pi (which has the
-    /// typed ds_model/reasoning pair instead).
+    /// Empty → the CLI's own configured default.
     #[serde(default)]
     pub cli_model: String,
     /// Reasoning-effort override for the CLI backend (`claude --effort` /
@@ -101,11 +100,6 @@ pub struct Conversation {
 /// Default run state for rows/payloads that predate the `run_state` column.
 pub fn default_run_state() -> String {
     "idle".to_string()
-}
-
-/// Default backend for rows/payloads that predate the `backend` column.
-pub fn default_backend() -> String {
-    "pi".to_string()
 }
 
 /// One captured screen frame. Heavy pixels stay on disk at `file_path`; this
@@ -500,6 +494,7 @@ impl Store {
         ensure_column(&conn, "automations", "owner_id", "TEXT")?;
         ensure_column(&conn, "automations", "run_kind", "TEXT NOT NULL DEFAULT ''")?;
         ensure_column(&conn, "automations", "monitor_json", "TEXT")?;
+        ensure_column(&conn, "conversations", "review_note", "TEXT")?;
         conn.execute(&format!("PRAGMA user_version = {SCHEMA_VERSION}"), [])?;
         // Open the dedicated read connection after the schema exists. Same file,
         // same WAL pragmas; it never writes, so it can read concurrently with the
@@ -576,79 +571,68 @@ fn row_to_ax_context(r: &rusqlite::Row<'_>) -> rusqlite::Result<AxContextEntry> 
     })
 }
 
-const AUTOMATION_COLS: &str = "id, name, prompt, workspace_dir, ds_model, reasoning, \
+const AUTOMATION_COLS: &str = "id, name, prompt, workspace_dir, \
     schedule_json, enabled, created_at, updated_at, next_run_at, last_run_at, \
     last_conversation_id, last_status, last_error, run_count, backend, cli_model, cli_effort, \
     owner_id, run_kind, monitor_json";
 
 fn row_to_automation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
-    let model_str: String = r.get(4)?;
-    let reasoning_str: String = r.get(5)?;
-    let model = ModelChoice {
-        model: ModelRef::parse(&model_str).unwrap_or_default(),
-        reasoning: ReasoningLevel::parse(&reasoning_str).unwrap_or(ReasoningLevel::High),
-    };
-    let schedule_json: String = r.get(6)?;
+    let schedule_json: String = r.get(4)?;
     let schedule: AutomationSchedule = serde_json::from_str(&schedule_json).map_err(|e| {
-        rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e))
+        rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(e))
     })?;
-    let enabled: i64 = r.get(7)?;
+    let enabled: i64 = r.get(5)?;
     Ok(Automation {
         id: r.get(0)?,
         name: r.get(1)?,
         prompt: r.get(2)?,
         workspace_dir: r.get(3)?,
-        model,
         schedule,
         enabled: enabled != 0,
-        created_at: r.get(8)?,
-        updated_at: r.get(9)?,
-        next_run_at: r.get(10)?,
-        last_run_at: r.get(11)?,
-        last_conversation_id: r.get(12)?,
-        last_status: r.get(13)?,
-        last_error: r.get(14)?,
-        run_count: r.get(15)?,
-        backend: r.get(16)?,
-        cli_model: r.get(17)?,
-        cli_effort: r.get(18)?,
-        owner_id: r.get(19)?,
-        run_kind: r.get(20)?,
+        created_at: r.get(6)?,
+        updated_at: r.get(7)?,
+        next_run_at: r.get(8)?,
+        last_run_at: r.get(9)?,
+        last_conversation_id: r.get(10)?,
+        last_status: r.get(11)?,
+        last_error: r.get(12)?,
+        run_count: r.get(13)?,
+        backend: r.get(14)?,
+        cli_model: r.get(15)?,
+        cli_effort: r.get(16)?,
+        owner_id: r.get(17)?,
+        run_kind: r.get(18)?,
         monitor: r
-            .get::<_, Option<String>>(21)?
+            .get::<_, Option<String>>(19)?
             .and_then(|s| serde_json::from_str(&s).ok()),
     })
 }
 
 /// Column list `row_to_conversation` expects, aliased to `c` for joins.
-const CONVERSATION_COLS: &str = "c.id, c.title, c.session_file, c.workspace_dir, c.ds_model, c.reasoning, c.created_at, c.updated_at, c.archived_at, c.unread_at, c.source_automation_id, c.parallel_group_id, c.solution_index, c.review_state, c.backend, c.cli_model, c.cli_effort, c.run_state, c.pinned_at, (SELECT r.owner_id FROM owner_runs r WHERE r.conversation_id = c.id)";
-const CONVERSATION_COL_COUNT: usize = 20;
+const CONVERSATION_COLS: &str = "c.id, c.title, c.session_file, c.workspace_dir, c.created_at, c.updated_at, c.archived_at, c.unread_at, c.source_automation_id, c.parallel_group_id, c.solution_index, c.review_state, c.backend, c.cli_model, c.cli_effort, c.run_state, c.pinned_at, c.review_note, (SELECT r.owner_id FROM owner_runs r WHERE r.conversation_id = c.id)";
+const CONVERSATION_COL_COUNT: usize = 19;
 
 fn row_to_conversation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation> {
-    let model_str: String = r.get(4)?;
-    let reasoning_str: String = r.get(5)?;
-    let model = ModelRef::parse(&model_str).unwrap_or_default();
-    let reasoning = ReasoningLevel::parse(&reasoning_str).unwrap_or(ReasoningLevel::High);
     Ok(Conversation {
         id: r.get(0)?,
         title: r.get(1)?,
         session_file: r.get(2)?,
         workspace_dir: r.get(3)?,
-        model: ModelChoice { model, reasoning },
-        created_at: r.get(6)?,
-        updated_at: r.get(7)?,
-        archived_at: r.get(8)?,
-        unread_at: r.get(9)?,
-        source_automation_id: r.get(10)?,
-        parallel_group_id: r.get(11)?,
-        solution_index: r.get(12)?,
-        review_state: r.get(13)?,
-        backend: r.get(14)?,
-        cli_model: r.get(15)?,
-        cli_effort: r.get(16)?,
-        run_state: r.get(17)?,
-        pinned_at: r.get(18)?,
-        owner_id: r.get(19)?,
+        created_at: r.get(4)?,
+        updated_at: r.get(5)?,
+        archived_at: r.get(6)?,
+        unread_at: r.get(7)?,
+        source_automation_id: r.get(8)?,
+        parallel_group_id: r.get(9)?,
+        solution_index: r.get(10)?,
+        review_state: r.get(11)?,
+        backend: r.get(12)?,
+        cli_model: r.get(13)?,
+        cli_effort: r.get(14)?,
+        run_state: r.get(15)?,
+        pinned_at: r.get(16)?,
+        review_note: r.get(17)?,
+        owner_id: r.get(18)?,
     })
 }
 

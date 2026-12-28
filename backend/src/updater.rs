@@ -632,7 +632,7 @@ pub fn spawn_idle_restart(_app: AppHandle) {}
 #[cfg(all(not(debug_assertions), target_os = "macos"))]
 async fn busy_reason(app: &AppHandle) -> Option<&'static str> {
     let state = app.state::<AppState>();
-    if state.any_turn_active().await {
+    if state.any_turn_active() {
         return Some("an agent turn is running");
     }
     if app

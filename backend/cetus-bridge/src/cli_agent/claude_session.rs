@@ -2,15 +2,14 @@ use super::{
     auth_expired_hint, claude_stdin_lines, is_continuation_content, ActiveTurn, CliBackend,
     CliRunOpts, CliTurnOutcome, EventTranslator,
 };
+use crate::bridge::EventSink;
 use crate::bridge::RuntimeEvent;
-use crate::pi_rpc::EventSink;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command as TokioCommand;
 
 /// Handle to one conversation-scoped Claude Code stream-json process.
 ///
@@ -100,18 +99,12 @@ pub fn spawn_claude_session(
     // CLI's own session file and vanish from Cetus on restart).
     orphan_messages: Option<tokio::sync::mpsc::UnboundedSender<Vec<Value>>>,
 ) -> Result<ClaudeSessionHandle> {
-    let translator_cwd = cwd.to_path_buf();
     let prompt_suggestions = opts.prompt_suggestions;
     let args = CliBackend::ClaudeCode.turn_args("", &opts);
-    let mut cmd = TokioCommand::new(bin);
-    cmd.args(&args)
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
+    let (mut cmd, translator_cwd) = crate::remote::agent_command(bin, &args, cwd, extra_env);
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (k, v) in extra_env {
-        cmd.env(k, v);
-    }
     if prompt_suggestions {
         cmd.env(super::PROMPT_SUGGESTION_ENV, "1");
     }

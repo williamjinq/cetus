@@ -88,7 +88,11 @@ struct NewChatView: View {
             .disabled(busy)
         }
         .onDisappear(perform: stopWaiting)
-        .onChange(of: runtime, initial: true) { tuningChoice = .load(runtime) }
+        .onChange(of: runtime, initial: true) {
+            // The remembered runtime may be one that's gone.
+            if Runtime(rawValue: runtime) == nil { runtime = Runtime.claudeCode.rawValue }
+            tuningChoice = .load(runtime)
+        }
         .onChange(of: text) {
             let key = DraftStore.key(for: nil)
             // An edit from the Mac is already saved; don't send it back.
@@ -223,7 +227,7 @@ struct NewChatView: View {
     private func create(_ message: String, photos: [OutgoingImage], in dir: String, tuning picked: TuningChoice) async {
         do {
             let c = try await store.createConversation(
-                runtime: Runtime(rawValue: runtime) ?? .pi,
+                runtime: Runtime(rawValue: runtime) ?? .claudeCode,
                 workspaceDir: dir.isEmpty ? nil : dir,
                 tuning: picked)
             let chat = ChatModel(conversationId: c.id, store: store)

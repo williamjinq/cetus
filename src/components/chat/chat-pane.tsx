@@ -23,7 +23,8 @@ import {
 } from "@/lib/chat-store";
 import { useTranslation } from "@/lib/i18n";
 import { flavorHeadline } from "@/lib/chat-flavor";
-import type { BackendId, ModelChoice } from "@/lib/types";
+import { DEFAULT_BACKEND } from "@/lib/runtime-settings";
+import type { BackendId } from "@/lib/types";
 import { MessageList } from "./message-list";
 import {
   BackgroundTasksBar,
@@ -38,8 +39,6 @@ interface Props {
   /** Runtime currently serving this conversation. Drives status semantics and
    *  color only; the normalized turn/task events remain runtime-agnostic. */
   backend?: BackendId;
-  modelChoice: ModelChoice;
-  onModelChange: (next: ModelChoice) => void;
   workspaceDir: string | null;
   defaultWorkspace: string;
   onWorkspaceChange: (dir: string) => void;
@@ -107,9 +106,7 @@ interface Props {
  *  up (so reading older context doesn't fight live updates). */
 export function ChatPane({
   convId,
-  backend = "pi",
-  modelChoice,
-  onModelChange,
+  backend = DEFAULT_BACKEND,
   workspaceDir,
   defaultWorkspace,
   onWorkspaceChange,
@@ -282,9 +279,7 @@ export function ChatPane({
             draftKey={draftKey}
             disabled={disabled}
             streaming={isStreaming}
-            modelChoice={modelChoice}
             conversationId={convId}
-            onModelChange={onModelChange}
             workspaceDir={workspaceDir}
             defaultWorkspace={defaultWorkspace}
             onWorkspaceChange={onWorkspaceChange}
@@ -360,9 +355,7 @@ export function ChatPane({
             draftKey={draftKey}
             disabled={disabled}
             streaming={isStreaming}
-            modelChoice={modelChoice}
             conversationId={convId}
-            onModelChange={onModelChange}
             workspaceDir={workspaceDir}
             defaultWorkspace={defaultWorkspace}
             onWorkspaceChange={onWorkspaceChange}

@@ -1,27 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { BackendId } from "@/lib/types";
 import {
-  DEFAULT_MODEL_CHOICE,
-  type ModelChoice,
-  type BackendId,
-} from "@/lib/types";
-import {
+  DEFAULT_BACKEND,
   matchRuntimePreset,
   useCliAgentSettings,
 } from "@/lib/runtime-settings";
 import { type RuntimeSwitchTarget } from "@/components/chat/backend-picker";
-import { mergeStoredModelChoice } from "@/lib/model-choice";
+import { api } from "@/lib/api";
 import { loadBackendChoice, saveBackendChoice } from "@/lib/backend-choice";
 
 export function usePendingRuntime({ activeId }: { activeId: string | null }) {
-  const [modelChoice, setModelChoice] =
-    useState<ModelChoice>(DEFAULT_MODEL_CHOICE);
   // Backend + CLI model/effort chosen on the hero composer before a
   // conversation exists; applied to the conversation minted on first send.
   // Sticky across sessions (shared with the quick launcher) via
   // "cetus:lastBackendChoice".
-  const [pendingBackend, setPendingBackend] = useState<BackendId>("pi");
+  const [pendingBackend, setPendingBackend] = useState<BackendId>(DEFAULT_BACKEND);
   const [pendingCliModel, setPendingCliModel] = useState("");
   const [pendingCliEffort, setPendingCliEffort] = useState("");
   const onPendingTuningChange = useCallback((model: string, effort: string) => {
@@ -41,16 +36,16 @@ export function usePendingRuntime({ activeId }: { activeId: string | null }) {
     setBackendSwitch({ token: backendSwitchToken.current, ...target });
   }, []);
   useEffect(() => {
-    setModelChoice(mergeStoredModelChoice);
     const savedBackend = loadBackendChoice();
     if (savedBackend) {
       setPendingBackend(savedBackend.backend);
       setPendingCliModel(savedBackend.cliModel);
       setPendingCliEffort(savedBackend.cliEffort);
+    } else {
+      api.getDefaultRuntime().then(setPendingBackend).catch(console.error);
     }
   }, []);
-  // Persist the new-chat runtime choice on every change past hydration (the
-  // same skip-first-run dance as modelChoice below). A selection that matches
+  // Persist the new-chat runtime choice on every change past hydration. A selection that matches
   // a preset is saved as that preset, so it never overwrites the runtime's
   // own sticky tuning — the plain runtime row keeps its separate choice.
   const cliAgentSettings = useCliAgentSettings();
@@ -84,17 +79,8 @@ export function usePendingRuntime({ activeId }: { activeId: string | null }) {
       )?.id,
     );
   }, [pendingBackend, pendingCliModel, pendingCliEffort, cliAgentSettings]);
-  // The sticky new-chat model/reasoning choice ("cetus:lastModelChoice",
-  // shared with the quick launcher) only follows *explicit* picks — the
-  // composer picker (onModelChange) and the launcher's own picker. Opening an
-  // existing conversation adopts that conversation's model into the composer
-  // but must not overwrite the sticky choice, otherwise the last chat the user
-  // happened to look at (or the one restored on launch) would silently become
-  // the default for every new chat. Landing back on the new-chat hero restores
-  // the sticky choice for the same reason.
   useEffect(() => {
     if (activeId !== null) return;
-    setModelChoice(mergeStoredModelChoice(DEFAULT_MODEL_CHOICE));
     // Existing-chat CLI picks update the stored per-runtime tuning. Refresh
     // the hero too, otherwise it keeps the values from before that chat.
     const savedBackend = loadBackendChoice();
@@ -105,9 +91,7 @@ export function usePendingRuntime({ activeId }: { activeId: string | null }) {
     }
   }, [activeId]);
   return {
-    setModelChoice,
     requestBackendSwitch,
-    modelChoice,
     pendingBackend,
     pendingCliModel,
     pendingCliEffort,

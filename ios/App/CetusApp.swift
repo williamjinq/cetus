@@ -92,11 +92,17 @@ struct HomeTabs: View {
     var body: some View {
         TabView(selection: $tab) {
             ConversationListView()
-                .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
+                .tabItem {
+                    Label {
+                        Text("Chats")
+                    } icon: {
+                        Image(uiImage: TabIcon.symbol("bubble.left.and.bubble.right", selected: tab == .chats))
+                    }
+                }
                 .tag(Tab.chats)
             RsiView()
                 .tabItem {
-                    Label { Text("RSI") } icon: { Image("RsiGlyph") }
+                    Label { Text("RSI") } icon: { Image(uiImage: TabIcon.rsi(selected: tab == .rsi)) }
                 }
                 .tag(Tab.rsi)
                 .badge(store.rsi.waitingCount)
@@ -104,6 +110,32 @@ struct HomeTabs: View {
         .tint(Theme.accent)
         .onChange(of: store.pendingOpen, initial: true) { _, id in if id != nil { tab = .chats } }
         .onChange(of: store.pendingRsi, initial: true) { _, id in if id != nil { tab = .rsi } }
+    }
+}
+
+/// Tab bar glyphs. The bar sizes plain SF Symbols itself, and large, but keeps
+/// an image's own size, so these are drawn at a set one. Outline until picked,
+/// filled on the tab you're on.
+@MainActor
+private enum TabIcon {
+    /// 12 pt: the two bubbles are wide, and at this size as tall as the RSI mark.
+    static func symbol(_ name: String, selected: Bool) -> UIImage {
+        let config = UIImage.SymbolConfiguration(pointSize: 12, weight: selected ? .semibold : .regular)
+        return UIImage(systemName: selected ? name + ".fill" : name, withConfiguration: config)?
+            .withRenderingMode(.alwaysTemplate) ?? UIImage()
+    }
+
+    static func rsi(selected: Bool) -> UIImage { selected ? rsiOn : rsiOff }
+
+    private static let rsiOn = draw("RsiGlyphFill")
+    private static let rsiOff = draw("RsiGlyph")
+
+    private static func draw(_ asset: String) -> UIImage {
+        let size = CGSize(width: 18, height: 18)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIImage(named: asset)?.draw(in: CGRect(origin: .zero, size: size))
+        }
+        .withRenderingMode(.alwaysTemplate)
     }
 }
 

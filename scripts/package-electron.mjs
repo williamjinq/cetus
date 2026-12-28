@@ -14,7 +14,6 @@
 //   bin/cetus     the `cetus` CLI agents shell out to
 //   out/          the static Next export, served as app://cetus/
 //   icons/        app icon
-//   pi-install/   the bundled pi runtime (scripts/build-pi-sidecar.sh)
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -37,10 +36,6 @@ function run(cmd, args, opts = {}) {
 }
 
 const backendDir = path.join(root, "backend");
-const piDir = path.join(backendDir, windows ? "target/windows-runtime/pi-install" : "pi-install");
-if (!fs.existsSync(path.join(piDir, windows ? "pi.exe" : "pi"))) {
-  run(path.join(root, "scripts", "build-pi-sidecar.sh"), windows ? ["windows-x64"] : [], { cwd: root });
-}
 const target = "x86_64-pc-windows-gnu";
 const targetArgs = windows ? ["--target", target] : [];
 run("cargo", ["build", "--release", "--lib", ...targetArgs], { cwd: backendDir });
@@ -145,7 +140,6 @@ const [appPath] = await packager({
     ...sounds,
     ...iconAssets,
     path.join(root, "out"),
-    ...(windows ? [] : [piDir]),
   ],
   extendInfo: {
     LSMinimumSystemVersion: "13.0",
@@ -153,15 +147,11 @@ const [appPath] = await packager({
     NSLocalNetworkUsageDescription:
       "Cetus connects directly to your other Macs on this network so their agents respond without going through the relay.",
   },
-  // Signing is done by scripts/macos-sign.sh (nested pi binaries need their
-  // own entitlements, which the packager's signer doesn't know about).
+  // Signing is done by scripts/macos-sign.sh.
   osxSign: undefined,
 });
 
 if (windows) {
-  // The Windows runtime tree must contain regular files, including npm shims.
-  const runtime = path.join(appPath, "resources", "pi-install");
-  fs.cpSync(piDir, runtime, { recursive: true, dereference: true });
   fs.copyFileSync(path.join(root, "docs", "windows.md"), path.join(appPath, "README.md"));
   const archive = path.join(outDir, `Cetus-${pkg.version}-windows-x64.zip`);
   const stagedArchive = path.join(stage, "Cetus.zip");
@@ -174,14 +164,12 @@ if (windows) {
 
 const app = path.join(appPath, "Cetus.app");
 
-// The packager rewrites relative symlinks inside extraResource dirs (e.g.
-// pi-install/node_modules/.bin/*) into absolute paths pointing back at the
+// The packager rewrites relative symlinks inside extraResource dirs into absolute paths pointing back at the
 // source tree; codesign rejects those ("invalid destination for symbolic
 // link in bundle"). Point them back inside the bundle, relatively.
 const bundleRes = path.join(app, "Contents", "Resources");
 const resourceSources = new Map([
   [path.join(root, "out"), path.join(bundleRes, "out")],
-  [path.join(backendDir, "pi-install"), path.join(bundleRes, "pi-install")],
   [native, path.join(bundleRes, "native")],
   [bin, path.join(bundleRes, "bin")],
   [icons, path.join(bundleRes, "icons")],

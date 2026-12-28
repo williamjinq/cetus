@@ -15,7 +15,7 @@ describe("legacy thread reports", () => {
 describe("helpers", () => {
   test("runtime names map to backends; unknown means default", () => {
     expect(runtimeToBackend("Claude Code")).toBe("claude-code");
-    expect(runtimeToBackend("cetus")).toBe("pi");
+    expect(runtimeToBackend("cetus")).toBeNull();
     expect(runtimeToBackend("codex")).toBe("codex");
     expect(runtimeToBackend("")).toBeNull();
     expect(runtimeToBackend(undefined)).toBeNull();

@@ -143,8 +143,8 @@ function useMinuteNow(): number {
  *  the `conversation` ref is stable unless that row actually changed. */
 function normalizedBackend(conversation: Conversation): BackendId {
   return BACKENDS.some((backend) => backend.id === conversation.backend)
-    ? (conversation.backend as BackendId)
-    : "pi";
+    ? conversation.backend
+    : BACKENDS[0].id;
 }
 
 function runtimeIcon(backend: BackendId) {
@@ -153,7 +153,7 @@ function runtimeIcon(backend: BackendId) {
 }
 
 function runtimeLabel(backend: BackendId): string {
-  return BACKENDS.find((runtime) => runtime.id === backend)?.label ?? "Cetus";
+  return BACKENDS.find((runtime) => runtime.id === backend)?.label ?? backend;
 }
 
 function displayModelName(raw: string): string {
@@ -170,27 +170,6 @@ function runtimeTuning(
   conversation: Conversation,
   defaults: CliDefaults | null,
 ): { model: string; effort: string | null } {
-  const backend = normalizedBackend(conversation);
-  if (backend === "pi") {
-    const efforts: Partial<Record<string, string>> = {
-      off: "Quick",
-      minimal: "Minimal",
-      low: "Low",
-      medium: "Medium",
-      high: "High",
-      xhigh: "XHigh",
-      max: "Max",
-    };
-    const m = conversation.model.model;
-    const model =
-      m === "flash"
-        ? "DeepSeek V4 Flash"
-        : m === "pro"
-          ? "DeepSeek V4 Pro"
-          : // Custom "<provider-id>/<model-id>" — show the model id part.
-            m.split("/").slice(1).join("/") || m;
-    return { model, effort: efforts[conversation.model.reasoning] ?? null };
-  }
   const model = conversation.cliModel || defaults?.model || "Default";
   const effort = conversation.cliEffort || defaults?.effort || null;
   return { model: displayModelName(model), effort };
@@ -355,7 +334,7 @@ export const ConversationRow = memo(function ConversationRow({
   const onDetailsOpenChange = useCallback(
     (open: boolean) => {
       setDetailsOpen(open);
-      if (open && backend !== "pi") void cliDefaults.load(backend);
+      if (open) void cliDefaults.load(backend);
     },
     [backend],
   );
@@ -569,7 +548,7 @@ export const ConversationRow = memo(function ConversationRow({
                 {workspaceName(conversation.workspaceDir)}
               </span>
             </div>
-            {backend !== "pi" && context && (
+            {context && (
               <div className="flex min-w-0 items-center gap-1.5 tabular-nums">
                 <Gauge className="size-3 shrink-0 opacity-60" />
                 <span className="truncate">{context}</span>

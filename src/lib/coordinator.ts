@@ -1,8 +1,7 @@
-// A folder's coordinator: one ordinary pi conversation (DeepSeek Flash) that
-// takes the user's stream of work, answers quick questions itself, and runs
-// the rest as threads — ordinary sessions in the same folder on any runtime.
-// Its thread tools (backend/cetus-extensions/coordinator-tools.ts) and
-// `cetus thread …` tunnel here. Nothing is posted back into the coordinator:
+// A folder's coordinator: one ordinary conversation on the runtime the user
+// picked to manage threads. It takes their stream of work, answers quick
+// questions itself, and runs the rest as threads — ordinary sessions in the
+// same folder on any runtime. Its `cetus thread …` calls are answered here. Nothing is posted back into the coordinator:
 // the user reads each thread on its card in the Threads view.
 
 import { create } from "zustand";
@@ -10,13 +9,9 @@ import type {
   BackendId,
   CliControlRequest,
   CoordinatorRegistry,
-  ModelChoice,
   RenderedMessage,
+  ThreadManager,
 } from "./types";
-
-/** Coordinators run DeepSeek Flash (alias `deepseek-flash`, served as the
- *  latest Flash build): routing and relaying are light work. */
-export const COORDINATOR_MODEL: ModelChoice = { model: "flash", reasoning: "high" };
 
 export const COORDINATOR_TITLE = "Cetus";
 
@@ -24,17 +19,19 @@ export const COORDINATOR_TITLE = "Cetus";
  *  carry; still rendered, no longer written. */
 export const STARTED_NOTE_TYPE = "thread_started";
 
-/** Request ids of `cetus thread …` CLI calls (backend/src/coordinator.rs). */
-export const CLI_REQUEST_PREFIX = "cli-";
-
 export type ThreadStatus = "working" | "needs_input" | "error" | "finished" | "idle";
 
 export const useCoordinatorStore = create<{
   registry: CoordinatorRegistry;
   setRegistry: (r: CoordinatorRegistry) => void;
+  /** Who manages threads; null until loaded. */
+  manager: ThreadManager | null;
+  setManager: (m: ThreadManager) => void;
 }>()((set) => ({
   registry: { coordinators: {}, threads: {} },
   setRegistry: (registry) => set({ registry }),
+  manager: null,
+  setManager: (manager) => set({ manager }),
 }));
 
 export function isCoordinatorId(registry: CoordinatorRegistry, id: string): boolean {
@@ -106,7 +103,6 @@ export function threadsOf(registry: CoordinatorRegistry, coordinatorId: string):
 /** The thread tool's `runtime` argument → backend; unknown/blank = default. */
 export function runtimeToBackend(runtime: unknown): BackendId | null {
   const r = typeof runtime === "string" ? runtime.trim().toLowerCase() : "";
-  if (r === "cetus" || r === "pi") return "pi";
   if (r === "claude-code" || r === "claude" || r === "claude code") return "claude-code";
   if (r === "codex") return "codex";
   if (r === "opencode" || r === "grok" || r === "antigravity" || r === "kimi" || r === "dsh") return r;
@@ -162,12 +158,6 @@ export function resolveCliModel(
   if (hit) return { id: hit.id };
   const list = models.map((m) => (m.label && m.label !== m.id ? `${m.id} (${m.label})` : m.id));
   return { error: `unknown model "${requested}"; available: ${list.join(", ")}` };
-}
-
-export function backendLabel(backend: string | undefined): string {
-  if (!backend) return "cetus";
-  if (backend === "pi") return "cetus";
-  return backend;
 }
 
 function textOf(m: RenderedMessage): string {

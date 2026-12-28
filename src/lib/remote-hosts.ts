@@ -327,11 +327,6 @@ export const remoteApi = {
     });
   },
 
-  async extensionRespond(conversationId: string, requestId: string, payload: unknown): Promise<void> {
-    const { hostId, local } = need(conversationId);
-    await rpc(hostId, "extension.respond", { conversationId: local, requestId, payload });
-  },
-
   async retry(id: string): Promise<{ text: string; messages: PiMessage[] }> {
     const { hostId, local } = need(id);
     const { text } = await rpc<{ text: string }>(hostId, "conversations.retry", { id: local });

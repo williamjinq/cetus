@@ -77,7 +77,6 @@ import {
 // =============================================================================
 
 const RUNTIME_COMMANDS: Record<BackendId, string> = {
-  pi: "Built into Cetus",
   "claude-code": "claude --output-format stream-json",
   codex: "codex app-server",
   opencode: "opencode acp",
@@ -203,14 +202,12 @@ export function RuntimesSection() {
   }
 
   const entries = runtimeEntries(settings);
-  // Any runtime can be switched off — the built-in Cetus included — but the
-  // last one left on is locked, so a picker never ends up empty.
+  // Any runtime can be switched off, but the last one left on is locked, so a picker never ends up empty.
   const enabledCount = BACKENDS.filter((backend) =>
     isBackendEnabled(backend.id, settings),
   ).length;
   const byId = new Map(BACKENDS.map((backend) => [backend.id, backend]));
   const isInstalled = (id: BackendId) => {
-    if (id === "pi") return true;
     if (!runtimeStatus) return null;
     if (id === "claude-code") return runtimeStatus.claudeCode;
     return runtimeStatus[id];
@@ -327,9 +324,7 @@ export function RuntimesSection() {
                           {slotKey}
                         </Badge>
                       )}
-                      {id === "pi" ? (
-                        <Badge>{t("runtimes.builtIn")}</Badge>
-                      ) : installed !== null ? (
+                      {installed !== null ? (
                         <Badge variant={installed ? "success" : "default"}>
                           {installed
                             ? t("runtimes.installed")

@@ -13,7 +13,6 @@ import { useChatStore } from "@/lib/chat-store";
 import { INTERRUPTED_RESUME_PROMPT } from "@/lib/continuation-prompts";
 import {
   type Conversation,
-  type ModelChoice,
   type RunState,
   type BackendId,
 } from "@/lib/types";
@@ -33,7 +32,6 @@ export function useMessageActions({
   workspaceDir,
   setActiveId,
   setWorkspaceDir,
-  modelChoice,
   setFocusToken,
   maybeClearReview,
   refreshList,
@@ -49,7 +47,6 @@ export function useMessageActions({
   workspaceDir: string | null;
   setActiveId: Dispatch<SetStateAction<string | null>>;
   setWorkspaceDir: Dispatch<SetStateAction<string | null>>;
-  modelChoice: ModelChoice;
   setFocusToken: Dispatch<SetStateAction<number>>;
   maybeClearReview: (id: string) => void;
   refreshList: () => Promise<Conversation[]>;
@@ -64,7 +61,7 @@ export function useMessageActions({
   async function applyRuntimeSelection(
     convId: string,
     runtime: ComposerRuntimeSelection,
-    fallbackBackend: BackendId = "pi",
+    fallbackBackend: BackendId = runtime.backend,
   ) {
     const conversation = conversationsRef.current.find((c) => c.id === convId);
     const previous =
@@ -84,10 +81,9 @@ export function useMessageActions({
       }
     }
     if (
-      runtime.backend !== "pi" &&
-      (previous !== runtime.backend ||
-        previousModel !== runtime.cliModel ||
-        previousEffort !== runtime.cliEffort)
+      previous !== runtime.backend ||
+      previousModel !== runtime.cliModel ||
+      previousEffort !== runtime.cliEffort
     ) {
       await api.setConversationCliModel(
         convId,
@@ -143,20 +139,17 @@ export function useMessageActions({
     runtime?: ComposerRuntimeSelection,
   ) {
     let id = activeId;
-    let createdBackend: BackendId = "pi";
+    let createdBackend: BackendId | undefined;
     if (!id) {
       const c = await api.newConversation(workspaceDir ?? undefined);
       id = c.id;
-      createdBackend = (c.backend as BackendId | undefined) ?? "pi";
+      createdBackend = c.backend;
       // Insert the freshly-minted row locally instead of refetching the whole
       // list over IPC — we already hold it. The trailing refreshList() after
       // sendPrompt re-sorts by updated_at.
       setConversations((cs) => mergeConversation(cs, c));
       setActiveId(id);
       setWorkspaceDir(c.workspaceDir);
-      // A chat on another Mac keeps that Mac's default model: our pi model
-      // choice may name a provider it doesn't have.
-      if (!isRemote(id)) api.setModelChoice(id, modelChoice).catch(console.error);
     }
     const convId = id;
     if (runtime) {
@@ -203,26 +196,14 @@ export function useMessageActions({
     openTerminalWithCommand(command);
   }
 
-  /** True when `id` runs on any CLI backend (claude-code / codex / the ACP
-   *  runtimes / dsh — everything except pi). Their runner persists a stopped
-   *  turn's partial messages, so an abort keeps what streamed on screen
-   *  instead of dropping the in-flight turn (pi's semantics — see
-   *  end_stream's keepPartial). */
-  function isCliConv(id: string | null): boolean {
-    const b = conversationsRef.current.find((c) => c.id === id)?.backend;
-    return !!b && b !== "pi";
-  }
-
   async function onAbort() {
     if (!activeId) return;
     // Bailing out of the run: drop anything parked for it rather than
     // auto-delivering the queue after the abort lands.
     setQueued((q) => ({ ...q, [activeId]: [] }));
-    // pi.abort() stops the model but emits no agent_end, so end the run locally:
-    // flips isStreaming false → the write-through cache flushes the rendered turn
-    // and the run no longer looks "active" (which would stall get_messages on the
-    // next reopen and leave only the user bubble).
-    chatStore.getState().endStream(activeId, isCliConv(activeId));
+    // End the run locally too, so the write-through cache flushes the rendered
+    // turn right away.
+    chatStore.getState().endStream(activeId);
     await api.abort(activeId);
   }
 
@@ -305,7 +286,6 @@ export function useMessageActions({
     setLocalRunState,
     applyRuntimeSelection,
     maybeRunCodexCommand,
-    isCliConv,
     retryConversation,
     onBash,
     onAbort,

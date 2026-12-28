@@ -2,12 +2,9 @@
 import { useEffect, useMemo, useState, type UIEvent } from "react";
 import {
   Archive,
-  BrainCircuit,
   Check,
   Clock,
   CornerDownLeft,
-  Flame,
-  Gauge,
   LayoutGrid,
   MessageSquare,
   MessagesSquare,
@@ -48,7 +45,7 @@ import {
   type MatchRange,
 } from "@/lib/conversation-search";
 import type { SidebarView } from "@/components/sidebar/view-toggle";
-import type { Conversation, ModelChoice, ReasoningLevel } from "@/lib/types";
+import type { Conversation } from "@/lib/types";
 import { api, type ConversationSearchHit, type Screenshot } from "@/lib/api";
 import { convertFileSrc } from "@/lib/host/core";
 
@@ -57,27 +54,14 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   conversations: Conversation[];
   activeId: string | null;
-  modelChoice: ModelChoice;
   onSelectConversation: (id: string) => void;
   /** An archived hit was chosen: restore it and open it. */
   onSelectArchivedConversation: (conv: Conversation) => void;
   onNewTask: () => void;
-  onModelChange: (next: ModelChoice) => void;
   onOpenSettings: () => void;
   onOpenScreenHistory: (query?: string, frame?: Screenshot) => void;
   onViewChange: (v: SidebarView) => void;
 }
-
-const REASONING: {
-  level: ReasoningLevel;
-  labelKey: string;
-  hintKey: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { level: "off", labelKey: "reasoning.quick.label", hintKey: "reasoning.quick.hint", icon: Gauge },
-  { level: "high", labelKey: "reasoning.think.label", hintKey: "reasoning.think.hint", icon: BrainCircuit },
-  { level: "max", labelKey: "reasoning.max.label", hintKey: "reasoning.max.hint", icon: Flame },
-];
 
 // Cross-invocation content index. The palette is lazy-mounted (page.tsx renders
 // it only while open), so a component-state cache would die on every close.
@@ -166,11 +150,9 @@ export function CommandPalette({
   onOpenChange,
   conversations,
   activeId,
-  modelChoice,
   onSelectConversation,
   onSelectArchivedConversation,
   onNewTask,
-  onModelChange,
   onOpenSettings,
   onOpenScreenHistory,
   onViewChange,
@@ -291,13 +273,6 @@ export function CommandPalette({
     () => actions.filter((a) => commandMatches(`${a.label} ${a.keywords}`, tokens)),
     [actions, tokens],
   );
-  const shownReasoning = useMemo(
-    () =>
-      REASONING.filter((r) =>
-        commandMatches(`${t(r.labelKey)} ${t(r.hintKey)} ${t("reasoning.keywords")}`, tokens),
-      ),
-    [t, tokens],
-  );
 
   const convResults = useMemo(() => {
     if (!tokens.length) {
@@ -360,12 +335,10 @@ export function CommandPalette({
 
   const total =
     shownActions.length +
-    shownReasoning.length +
     convResults.length +
     archivedResults.length +
     screenHits.length;
-  const hasCommands =
-    shownActions.length > 0 || shownReasoning.length > 0;
+  const hasCommands = shownActions.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -536,28 +509,6 @@ export function CommandPalette({
                   </CommandGroup>
                 )}
 
-                {shownReasoning.length > 0 && (
-                  <CommandGroup className={GROUP} heading={t("group.reasoning")}>
-                    {shownReasoning.map(({ level, labelKey, hintKey, icon: Icon }) => {
-                      const current = modelChoice.reasoning === level;
-                      return (
-                        <CommandItem
-                          key={level}
-                          value={`reason-${level}`}
-                          onSelect={() => onModelChange({ ...modelChoice, reasoning: level })}
-                          className={ITEM}
-                        >
-                          <Icon className="size-4" />
-                          <span className="shrink-0 truncate">{t(labelKey)}</span>
-                          <span className="max-w-[45%] truncate text-xs text-muted-foreground/70">
-                            {t(hintKey)}
-                          </span>
-                          {current && <Check className="ml-auto size-3.5 opacity-70" />}
-                        </CommandItem>
-                      );
-                    })}
-                  </CommandGroup>
-                )}
                 {screenHits.length > 0 && (
                   <>
                     {(convResults.length > 0 || archivedResults.length > 0 || hasCommands) && (

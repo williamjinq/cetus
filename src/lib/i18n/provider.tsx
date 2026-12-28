@@ -73,13 +73,6 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     }
   }, [locale]);
 
-  // Mirror the resolved locale to the backend so it anchors the conversation
-  // system prompt to a concrete reply language (otherwise the model guesses the
-  // language from recent context). Fire-and-forget, like the theme sync.
-  useEffect(() => {
-    api.setUiLocale(locale).catch(() => {});
-  }, [locale]);
-
   // Cross-window sync: the Settings picker writes localStorage, which fires a
   // `storage` event in every other same-origin window. Re-read on system-locale
   // following is irrelevant (the OS locale can't change at runtime here).

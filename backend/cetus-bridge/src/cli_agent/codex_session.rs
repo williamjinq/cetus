@@ -1,6 +1,6 @@
 use super::{ActiveTurn, CliBackend, CliRunOpts, CliTurnOutcome, EventTranslator};
+use crate::bridge::EventSink;
 use crate::bridge::RuntimeEvent;
-use crate::pi_rpc::EventSink;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -563,16 +563,11 @@ pub fn spawn_codex_session(
     extra_env: Vec<(String, String)>,
     opts: CliRunOpts,
 ) -> Result<CodexSessionHandle> {
-    let translator_cwd = cwd.to_path_buf();
-    let mut cmd = TokioCommand::new(bin);
-    cmd.args(["app-server", "--listen", "stdio://"])
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
+    let args = ["app-server", "--listen", "stdio://"].map(String::from);
+    let (mut cmd, translator_cwd) = crate::remote::agent_command(bin, &args, cwd, extra_env);
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (k, v) in extra_env {
-        cmd.env(k, v);
-    }
     let mut child = cmd
         .spawn()
         .with_context(|| format!("failed to launch `{bin} app-server`"))?;
@@ -587,7 +582,7 @@ pub fn spawn_codex_session(
     let stderr = child.stderr.take();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = CodexSessionHandle { tx };
-    let cwd_string = cwd.to_string_lossy().into_owned();
+    let cwd_string = translator_cwd.to_string_lossy().into_owned();
 
     tokio::spawn(async move {
         let emit = |sink: &Arc<dyn EventSink>, events: Vec<Value>| {

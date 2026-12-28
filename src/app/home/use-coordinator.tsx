@@ -8,10 +8,7 @@ import { loadCachedMessages, useChatStore } from "@/lib/chat-store";
 import { chatReducer, emptyChatState } from "@/lib/chat-state";
 import { holdsActivity } from "@/lib/turn-notify";
 import {
-  backendLabel,
-  CLI_REQUEST_PREFIX,
   clip,
-  COORDINATOR_MODEL,
   COORDINATOR_TITLE,
   firstUserText,
   isCoordinatorId,
@@ -67,6 +64,7 @@ export function useCoordinator({
   defaultBackendRef: RefObject<BackendId>;
 }) {
   const setRegistry = useCoordinatorStore((s) => s.setRegistry);
+  const setManager = useCoordinatorStore((s) => s.setManager);
   // Latest callbacks for the long-lived listeners below.
   const createThreadRef = useRef(createThread);
   createThreadRef.current = createThread;
@@ -75,7 +73,8 @@ export function useCoordinator({
 
   useEffect(() => {
     api.coordinatorRegistry().then(setRegistry).catch(console.error);
-  }, [setRegistry]);
+    api.getThreadManager().then(setManager).catch(console.error);
+  }, [setRegistry, setManager]);
 
   const conv = (id: string) => conversationsRef.current?.find((c) => c.id === id);
 
@@ -85,9 +84,7 @@ export function useCoordinator({
     const cached = await loadCachedMessages(id);
     if (cached?.length) return cached;
     // Never rendered here (a session opened elsewhere before this client saw
-    // it): CLI transcripts read straight from the store, no process spawned.
-    // A pi session would need its pi spawned, so it stays empty until opened.
-    if ((conv(id)?.backend || "pi") === "pi") return [];
+    // it): transcripts read straight from the store, no process spawned.
     try {
       const { messages } = await api.switchConversation(id);
       return chatReducer(emptyChatState, { type: "reset", messages }).messages;
@@ -120,18 +117,19 @@ export function useCoordinator({
           return existing;
         }
       }
-      const c = await api.newConversation(dir, COORDINATOR_MODEL);
-      // Named before the first send so auto-titling leaves it alone, and
-      // registered before its pi spawns so the pi gets the thread tools.
-      const named = await api.renameConversation(c.id, COORDINATOR_TITLE);
+      const c = await api.newConversation(dir);
+      // Named before the first send so auto-titling leaves it alone.
+      // Registering puts it on the runtime that manages threads.
+      await api.renameConversation(c.id, COORDINATOR_TITLE);
       setRegistry(await api.coordinatorRegister(dir, c.id));
-      setConversations((cs) => mergeConversation(cs, named));
+      const row = (await api.getConversation(c.id)) ?? c;
+      setConversations((cs) => mergeConversation(cs, row));
       return c.id;
     },
     [conversationsRef, setConversations, setRegistry],
   );
 
-  /** The user sent from Cetus's composer with another runtime picked: start
+  /** The user sent from the manager's composer with another runtime picked: start
    *  that runtime's session on their message as-is. Cetus stays out of it (no
    *  link, no note): it's one of the folder's threads, which the timeline
    *  shows as its card. */
@@ -194,14 +192,11 @@ export function useCoordinator({
           if (!task) return { ok: false, error: "task is required" };
           const coordinator = conv(coordId);
           if (!coordinator) return { ok: false, error: "coordinator conversation not found" };
-          const backend = runtimeToBackend(p.runtime) ?? defaultBackendRef.current ?? "pi";
+          const backend = runtimeToBackend(p.runtime) ?? defaultBackendRef.current;
           const title = typeof p.title === "string" ? p.title.trim().slice(0, 60) : "";
           const requested = typeof p.model === "string" ? p.model.trim() : "";
           let cliModel: string | undefined;
-          let note: string | undefined;
-          if (requested && backend === "pi") {
-            note = "model ignored: Cetus threads use the user's selected model";
-          } else if (requested) {
+          if (requested) {
             let { models } = await cliDefaults.load(backend);
             if (models?.length) {
               let r = resolveCliModel(requested, models);
@@ -231,9 +226,8 @@ export function useCoordinator({
             ok: true,
             thread_id: id,
             title: title || conv(id)?.title || "",
-            runtime: backendLabel(backend),
+            runtime: backend,
             ...(cliModel ? { model: cliModel } : {}),
-            ...(note ? { note } : {}),
           };
         }
         case "send": {
@@ -271,7 +265,7 @@ export function useCoordinator({
                 id,
                 yours: own.has(id),
                 title: c.title,
-                runtime: backendLabel(c.backend),
+                runtime: c.backend,
                 status: statusOf(id, msgs),
                 latest_reply: clip(latestReply(msgs).replace(/\s+/g, " "), 240),
               };
@@ -289,7 +283,7 @@ export function useCoordinator({
             ok: true,
             id: threadId,
             title: c?.title ?? "",
-            runtime: backendLabel(c?.backend ?? "pi"),
+            runtime: c?.backend ?? "",
             status,
             task: clip(firstUserText(msgs), 4000),
             latest_reply: clip(latestReply(msgs), READ_CHARS),
@@ -305,8 +299,7 @@ export function useCoordinator({
           if (!chatStore.getState().streamingIds.has(threadId)) {
             return { ok: true, note: "thread was not running" };
           }
-          const backend = conv(threadId)?.backend ?? "pi";
-          chatStore.getState().endStream(threadId, backend !== "pi");
+          chatStore.getState().endStream(threadId);
           await api.abort(threadId);
           return { ok: true, stopped: threadId };
         }
@@ -323,11 +316,7 @@ export function useCoordinator({
       handle(conversationId, e.params ?? {})
         .catch((err): Reply => ({ ok: false, error: String(err) }))
         .then((reply) => {
-          const value = JSON.stringify(reply);
-          // `cetus thread …` from any runtime vs. the pi coordinator's tools.
-          return requestId.startsWith(CLI_REQUEST_PREFIX)
-            ? api.coordinatorCliRespond(requestId, value)
-            : api.extensionUiRespond(conversationId, requestId, { value });
+          return api.coordinatorCliRespond(requestId, JSON.stringify(reply));
         })
         .catch((err) => console.error("[coordinator] reply failed", err));
     }).then((u) => {

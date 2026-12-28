@@ -1,55 +1,7 @@
 // Cetus only opens threads and passes them the user's follow-ups; nothing a
 // thread does is written back into Cetus's conversation (the user reads each
 // thread on its card).
-import { afterAll, describe, expect, mock, test } from "bun:test";
-
-// --- the pi extension: tool set and brief ----------------------------------
-
-mock.module("typebox", () => {
-  const any = () => ({});
-  return { Type: { Object: any, String: any, Optional: any } };
-});
-
-describe("coordinator-tools extension", () => {
-  const prev = process.env.CETUS_COORDINATOR;
-  afterAll(() => {
-    if (prev === undefined) delete process.env.CETUS_COORDINATOR;
-    else process.env.CETUS_COORDINATOR = prev;
-  });
-
-  async function load() {
-    process.env.CETUS_COORDINATOR = "1";
-    const { default: register } = await import(
-      "../../backend/cetus-extensions/coordinator-tools.ts"
-    );
-    const tools = [];
-    const commands = [];
-    const hooks = {};
-    register({
-      registerTool: (t) => tools.push(t.name),
-      registerCommand: (name) => commands.push(name),
-      on: (event, fn) => (hooks[event] = fn),
-    });
-    const { systemPrompt } = await hooks.before_agent_start({ systemPrompt: "" });
-    return { tools, commands, systemPrompt };
-  }
-
-  test("Cetus can only start threads and send them follow-ups", async () => {
-    const { tools, commands } = await load();
-    expect(tools).toEqual(["thread_start", "thread_send"]);
-    expect(commands).toEqual([]);
-  });
-
-  test("the brief never tells Cetus to expect or relay thread results", async () => {
-    const { systemPrompt } = await load();
-    expect(systemPrompt).toContain("thread_start");
-    expect(systemPrompt).toContain("thread_send");
-    expect(systemPrompt).not.toContain("thread-report");
-    expect(systemPrompt).not.toContain("thread_list");
-    expect(systemPrompt).not.toContain("thread_read");
-    expect(systemPrompt).not.toMatch(/report when it'?s done|relay/i);
-  });
-});
+import { describe, expect, mock, test } from "bun:test";
 
 // --- the hook: a thread's turn ending appends nothing to Cetus ---------------
 
@@ -59,7 +11,8 @@ const replies = [];
 mock.module("@/lib/api", () => ({
   api: {
     sendPrompt,
-    extensionUiRespond: async (_cid, _rid, { value }) => replies.push(JSON.parse(value)),
+    coordinatorCliRespond: async (_rid, value) => replies.push(JSON.parse(value)),
+    getThreadManager: async () => ({ backend: "claude-code", cliModel: "", cliEffort: "" }),
     coordinatorRegistry: async () => ({ coordinators: {}, threads: {} }),
     coordinatorLinkThread: async (tid, coordId) => ({
       coordinators: { "/repo": coordId },
@@ -104,7 +57,7 @@ describe("useCoordinator", () => {
       chats: {},
     }));
     const conversations = [
-      { id: "cetus", workspaceDir: "/repo", title: "Cetus", backend: "pi" },
+      { id: "cetus", workspaceDir: "/repo", title: "Cetus", backend: "claude-code" },
     ];
     const enqueueMessage = mock(() => {});
     const createThread = mock(async (_text, _att, _dir, opts) => {
@@ -121,7 +74,7 @@ describe("useCoordinator", () => {
       defaultBackendRef: { current: "codex" },
     });
 
-    // Cetus starts a thread through its tool tunnel.
+    // The manager starts a thread with `cetus thread start`.
     replies.length = 0;
     for (const fn of appListeners) {
       fn({
@@ -171,5 +124,27 @@ describe("useCoordinator", () => {
     });
     await startDirect("cetus", "do it", [], { backend: "codex" });
     expect(placedFirst).toBe(true);
+  });
+
+  test("a folder's new manager is shown on the runtime registering put it on", async () => {
+    const { useCoordinator } = await import("../app/home/use-coordinator.tsx");
+    const { api } = await import("@/lib/api");
+    Object.assign(api, {
+      newConversation: async () => ({ id: "m", backend: "codex" }),
+      renameConversation: async () => {},
+      coordinatorRegister: async (dir, id) => ({ coordinators: { [dir]: id }, threads: {} }),
+      getConversation: async () => ({ id: "m", backend: "opencode" }),
+    });
+    const { mergeConversation } = await import("@/app/home/home-utils");
+    expect(mergeConversation([], {})).toEqual([]);
+    const { ensureCoordinator } = useCoordinator({
+      chatStore: { getState: () => ({}) },
+      conversationsRef: { current: [] },
+      setConversations: () => {},
+      createThread: async () => "",
+      enqueueMessage: () => {},
+      defaultBackendRef: { current: "codex" },
+    });
+    expect(await ensureCoordinator("/new")).toBe("m");
   });
 });

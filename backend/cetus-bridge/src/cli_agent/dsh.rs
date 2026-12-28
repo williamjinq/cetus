@@ -264,8 +264,8 @@ pub(super) fn dsh_config_updates(
 mod dsh_tests {
     use super::super::{spawn_acp_session, CliBackend, CliRunOpts, EventTranslator};
     use super::*;
+    use crate::bridge::EventSink;
     use crate::bridge::RuntimeEvent;
-    use crate::pi_rpc::EventSink;
     use serde_json::json;
     use std::sync::Arc;
 

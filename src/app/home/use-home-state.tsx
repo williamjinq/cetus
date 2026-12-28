@@ -35,10 +35,8 @@ import {
 import { useLocale, useTranslation } from "@/lib/i18n";
 import { flavorHeadline } from "@/lib/chat-flavor";
 import {
-  DEFAULT_MODEL_CHOICE,
   type Automation,
   type Conversation,
-  type ModelChoice,
   type BackendId,
 } from "@/lib/types";
 import {
@@ -174,9 +172,7 @@ export function useHomeState({
     api.setConversationUnread(cid, unread).catch(console.error);
   }, []);
   const {
-    setModelChoice,
     requestBackendSwitch,
-    modelChoice,
     pendingBackend,
     pendingCliModel,
     pendingCliEffort,
@@ -192,7 +188,6 @@ export function useHomeState({
   // Surface it for as long as that workspace has active chats, without changing
   // the user's persisted recent/hidden workspace preferences.
   const [temporaryWorkspaces, setTemporaryWorkspaces] = useState<string[]>([]);
-  const [storedProviders, setStoredProviders] = useState<string[]>([]);
 
   // ---- Smart routing (experimental) ---------------------------------------
   // Roster the entry composers hand to the router: recent conversations plus
@@ -514,8 +509,6 @@ export function useHomeState({
       );
     } catch {}
   }, [view, mode, settingsOpen, historyOpen, detailId, boardWorkspaceFilter]);
-  const [detailModelChoice, setDetailModelChoice] =
-    useState<ModelChoice>(DEFAULT_MODEL_CHOICE);
   const [detailWorkspaceDir, setDetailWorkspaceDir] = useState<string | null>(
     null,
   );
@@ -760,7 +753,6 @@ export function useHomeState({
     activeIdRef,
     setSettingsOpen,
     setConversations,
-    setStoredProviders,
     setDefaultWorkspace,
     setRecentWorkspaces,
     setHiddenWorkspaces,
@@ -791,7 +783,6 @@ export function useHomeState({
     setDetailId,
     activeId,
     setLoadingChatId,
-    setModelChoice,
     view,
     keyboardShortcuts,
     setPaletteOpen,
@@ -818,13 +809,11 @@ export function useHomeState({
     bottomWorkspacePresence,
     workspaceDir,
     onSendRef,
-    modelChoice,
     retryingRef,
     setRetrying,
     pendingBackend,
     pendingCliModel,
     pendingCliEffort,
-    setDetailModelChoice,
     setDetailWorkspaceDir,
     setDetailFocusToken,
     setDetailLoading,
@@ -835,7 +824,6 @@ export function useHomeState({
     sidebarOpen,
     paletteOpen,
     detailLoading,
-    detailModelChoice,
     detailWorkspaceDir,
     detailFocusToken,
     retrying,
@@ -847,7 +835,6 @@ export function useHomeState({
     onPendingTuningChange,
     editingAutomation,
     settingsEverOpened,
-    storedProviders,
     historyQuery,
     historyFrame,
     activityIds,

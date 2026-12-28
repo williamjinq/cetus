@@ -3,34 +3,6 @@ export const es = {
   "search.clear": "Borrar búsqueda",
   "search.empty": "No hay ajustes coincidentes",
 
-  "models.model.reasoningHint":
-    "Activa Razonamiento en los modelos con parámetro de esfuerzo y habilita los niveles que admite tu endpoint. Cada nivel envía su propio nombre por defecto; escribe un token para sobrescribirlo. En «Formato» elige la forma del campo de esfuerzo que espera tu proveedor; los niveles deshabilitados se ajustan al habilitado más cercano.",
-  "models.model.format": "Formato",
-  "models.model.reasoning": "Razonamiento",
-  "nav.models": "Modelos",
-  "models.title": "Modelos",
-  "models.description":
-    "Añade tus propios proveedores de modelos compatibles con OpenAI: una URL base, una clave API e ids de modelo. Sus modelos aparecerán en el selector del chat junto a los integrados.",
-  "models.empty": "Aún no hay proveedores personalizados.",
-  "models.add": "Añadir proveedor",
-  "models.noKey": "Sin clave",
-  "models.footnote":
-    "Las tareas en segundo plano (títulos automáticos, notas de reuniones) usan DeepSeek si su clave está configurada; si no, tu primer proveedor personalizado.",
-  "models.name.label": "Nombre",
-  "models.name.placeholder": "OpenRouter, mi servidor vLLM…",
-  "models.baseUrl.label": "URL base",
-  "models.baseUrl.hint":
-    "Endpoint compatible con OpenAI, sin /chat/completions.",
-  "models.key.label": "Clave API",
-  "models.key.placeholder": "sk-… (vacío para endpoints locales)",
-  "models.key.keepStored": "•••••••• (guardada — escribe para reemplazar)",
-  "models.models.label": "Modelos",
-  "models.model.idPlaceholder": "id del modelo",
-  "models.model.namePlaceholder": "nombre visible (opcional)",
-  "models.model.vision": "Visión",
-  "models.model.visionHint":
-    "Activa Visión en los modelos que aceptan imágenes: los adjuntos se envían directamente al modelo en lugar de transcribirse antes.",
-  "models.model.add": "Añadir modelo",
   "page.title": "Ajustes",
 
   "group.general": "General",
@@ -61,10 +33,6 @@ export const es = {
   "nav.permissions": "Permisos",
   "nav.archived": "Chats archivados",
 
-  "providers.deepseek": "DeepSeek",
-  "apiKeys.stored": "● guardada",
-  "apiKeys.unsaved": "● sin guardar",
-  "apiKeys.replace": "Reemplazar",
 
   "notifications.title": "Notificaciones",
   "notifications.description":

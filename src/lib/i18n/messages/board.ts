@@ -17,9 +17,13 @@ export const board = {
     "coordinator.report.started": "Started by you",
     "coordinator.sentTo": "Sent to",
     "coordinator.openThread": "Open thread",
-    "coordinator.instructions": "Instructions for Cetus",
+    "manager.tooltip": "Agent that manages threads",
+    "manager.title": "Thread manager",
+    "manager.hint":
+      "This agent takes your messages in every folder, answers quick questions, and starts threads for the rest. Changes apply from its next reply.",
+    "coordinator.instructions": "Instructions",
     "coordinator.instructions.hint":
-      "Standing instructions for Cetus in every folder, such as which runtime and model each kind of thread should use. Applied from its next reply.",
+      "Always followed, such as which runtime and model each kind of thread should use.",
     "coordinator.instructions.placeholder":
       "Start threads on Claude Code with Claude Opus 5.5 by default.\nAnything involving computer use (driving apps, clicking around the screen) goes to Codex.",
     "coordinator.instructions.save": "Save",
@@ -107,9 +111,13 @@ export const board = {
     "coordinator.report.started": "由你发起",
     "coordinator.sentTo": "已发给",
     "coordinator.openThread": "打开 thread",
-    "coordinator.instructions": "给 Cetus 的指令",
+    "manager.tooltip": "管理 thread 的智能体",
+    "manager.title": "Thread 管理者",
+    "manager.hint":
+      "它在每个文件夹里接收你的消息，直接回答简单问题，其余的开 thread 去做。改动从下一次回复起生效。",
+    "coordinator.instructions": "指令",
     "coordinator.instructions.hint":
-      "对所有文件夹里的 Cetus 生效的常驻指令，比如哪类 thread 用哪个运行时和模型。下一次回复起生效。",
+      "始终遵守的常驻指令，比如哪类 thread 用哪个运行时和模型。",
     "coordinator.instructions.placeholder":
       "默认用 Claude Code + Claude Opus 5.5 开 thread。\n涉及 computer use（操作应用、点屏幕）的交给 Codex。",
     "coordinator.instructions.save": "保存",

@@ -932,7 +932,7 @@ fn router(state: WebState) -> Router {
         .route("/app.css", get(css))
         .route("/app.js", get(js))
         .route("/manifest.webmanifest", get(manifest))
-        .route("/remote-icon.svg", get(icon))
+        .route("/remote-icon.png", get(icon))
         .route("/pair", get(pair))
         .route("/api/status", get(api_status))
         .route("/api/events", get(events))
@@ -982,8 +982,8 @@ async fn manifest() -> impl IntoResponse {
 }
 async fn icon() -> impl IntoResponse {
     (
-        [(header::CONTENT_TYPE, "image/svg+xml")],
-        include_str!("../remote/icon.svg"),
+        [(header::CONTENT_TYPE, "image/png")],
+        include_bytes!("../remote/icon.png").as_slice(),
     )
 }
 
@@ -1278,11 +1278,10 @@ async fn new_conversation(
         .workspace_dir
         .map(|d| d.trim().to_string())
         .filter(|d| !d.is_empty());
-    let conversation =
-        commands::new_conversation(web.app.clone(), web.app.state(), workspace_dir, None)
-            .await
-            .map_err(json_error)?;
-    if let Some(backend) = body.backend.filter(|b| b != "pi") {
+    let conversation = commands::new_conversation(web.app.clone(), web.app.state(), workspace_dir)
+        .await
+        .map_err(json_error)?;
+    if let Some(backend) = body.backend {
         commands::set_conversation_backend(web.app.state(), conversation.id.clone(), backend)
             .await
             .map_err(json_error)?;
@@ -1532,50 +1531,13 @@ async fn fetch_avatar(url: &str) -> Option<Vec<u8>> {
 /// `model` / `effort` are what runs when a conversation carries no override;
 /// a model's own `efforts` narrows the list for that model. Runtimes without
 /// tuning return empty lists. The static tables mirror the desktop picker
-/// (CLI_MODELS / CLI_EFFORTS in backend-picker.tsx, model-picker.tsx for pi)
+/// (CLI_MODELS / CLI_EFFORTS in backend-picker.tsx)
 /// and live here so a phone build doesn't go stale when they change.
-async fn phone_tuning(state: &AppState, backend: &str) -> Value {
+async fn phone_tuning(backend: &str) -> Value {
     fn options(rows: &[(&str, &str)]) -> Vec<Value> {
         rows.iter()
             .map(|(id, label)| json!({ "id": id, "label": label }))
             .collect()
-    }
-    if backend == "pi" {
-        const LEVELS: [(&str, &str); 7] = [
-            ("off", "Off"),
-            ("minimal", "Minimal"),
-            ("low", "Low"),
-            ("medium", "Medium"),
-            ("high", "High"),
-            ("xhigh", "XHigh"),
-            ("max", "Max"),
-        ];
-        let mut models = vec![json!({
-            "id": "flash",
-            "label": "DeepSeek V4.1 Flash",
-            "efforts": ["off", "low", "high", "max"],
-        })];
-        for provider in crate::custom_models::load(&state.store) {
-            for m in &provider.models {
-                let efforts: Vec<&str> = LEVELS
-                    .iter()
-                    .map(|(id, _)| *id)
-                    .filter(|id| m.reasoning && m.thinking_levels.contains_key(*id))
-                    .collect();
-                models.push(json!({
-                    "id": format!("{}/{}", provider.id, m.id),
-                    "label": if m.name.is_empty() { &m.id } else { &m.name },
-                    "efforts": efforts,
-                }));
-            }
-        }
-        let default = crate::model::ModelChoice::default();
-        return json!({
-            "models": models,
-            "efforts": options(&LEVELS),
-            "model": default.model,
-            "effort": default.reasoning,
-        });
     }
     if matches!(backend, "antigravity" | "opencode") {
         let defaults = crate::cli_backend::get_cli_defaults(backend.into())
@@ -1682,20 +1644,17 @@ async fn phone_tuning(state: &AppState, backend: &str) -> Value {
 /// [`phone_tuning`], remembered for a few minutes per runtime: reading a
 /// CLI's catalog can mean starting the CLI, and the phone asks on every
 /// screen that shows the picker.
-async fn phone_tuning_cached(state: &AppState, backend: &str) -> Value {
+async fn phone_tuning_cached(backend: &str) -> Value {
     type Cache = Mutex<HashMap<String, (std::time::Instant, Value)>>;
     static CACHE: std::sync::OnceLock<Cache> = std::sync::OnceLock::new();
     const TTL: std::time::Duration = std::time::Duration::from_secs(300);
     let cache = CACHE.get_or_init(Default::default);
-    // pi's list is a settings read and should follow Settings → Models at once.
-    if backend != "pi" {
-        if let Some((at, value)) = cache.lock().unwrap().get(backend) {
-            if at.elapsed() < TTL {
-                return value.clone();
-            }
+    if let Some((at, value)) = cache.lock().unwrap().get(backend) {
+        if at.elapsed() < TTL {
+            return value.clone();
         }
     }
-    let value = phone_tuning(state, backend).await;
+    let value = phone_tuning(backend).await;
     cache.lock().unwrap().insert(
         backend.to_string(),
         (std::time::Instant::now(), value.clone()),
@@ -1703,15 +1662,9 @@ async fn phone_tuning_cached(state: &AppState, backend: &str) -> Value {
     value
 }
 
-/// Apply the model / effort fields of a phone request to a conversation:
-/// `model: { model, reasoning }` for the built-in runtime, `cliModel` +
-/// `cliEffort` (always sent together; "" = the CLI's default) for the others.
+/// Apply the `cliModel` + `cliEffort` of a phone request to a conversation
+/// (always sent together; "" = the CLI's default).
 async fn apply_phone_tuning(app: &AppHandle, id: &str, params: &Value) -> Result<(), String> {
-    if let Some(choice) = params.get("model").filter(|v| !v.is_null()) {
-        let choice =
-            serde_json::from_value(choice.clone()).map_err(|e| format!("bad model: {e}"))?;
-        commands::set_model_choice(app.state(), id.to_string(), choice).await?;
-    }
     if params.get("cliModel").is_some() || params.get("cliEffort").is_some() {
         commands::set_conversation_cli_model(
             app.state(),
@@ -1766,10 +1719,9 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 app.clone(),
                 app.state(),
                 param_str(&params, "workspaceDir"),
-                None,
             )
             .await?;
-            if let Some(backend) = param_str(&params, "backend").filter(|b| b != "pi") {
+            if let Some(backend) = param_str(&params, "backend") {
                 commands::set_conversation_backend(app.state(), conversation.id.clone(), backend)
                     .await?;
             }
@@ -1898,18 +1850,6 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
                 commands::conversation_summaries(app.state(), ids).await?
             ))
         }
-        // A pi extension dialog (select / confirm / input) answered on
-        // another device.
-        "extension.respond" => {
-            commands::extension_ui_respond(
-                app.state(),
-                require_str(&params, "conversationId")?,
-                require_str(&params, "requestId")?,
-                params.get("payload").cloned().unwrap_or(Value::Null),
-            )
-            .await?;
-            Ok(Value::Null)
-        }
         "host.info" => {
             let state = app.state::<AppState>();
             Ok(json!({
@@ -1955,7 +1895,7 @@ pub(crate) async fn rpc(web: &WebState, method: &str, params: Value) -> Result<V
         }
         "runtimes.tuning" => {
             let backend = require_str(&params, "backend")?;
-            Ok(phone_tuning_cached(&app.state::<AppState>(), &backend).await)
+            Ok(phone_tuning_cached(&backend).await)
         }
         "workspaces.list" => Ok(load_sidebar(&app.state::<AppState>())),
         // dir → { v, url? } for every folder that has a repo icon.
@@ -2572,7 +2512,6 @@ mod tests {
                 status: "active".into(),
                 autonomy: "ask".into(),
                 max_runs_per_day: 6,
-                model: Default::default(),
                 backend: "codex".into(),
                 cli_model: String::new(),
                 cli_effort: String::new(),
@@ -2757,7 +2696,6 @@ mod tests {
             title: id.into(),
             session_file: String::new(),
             workspace_dir: workspace_dir.into(),
-            model: crate::model::ModelChoice::default(),
             created_at: 1,
             updated_at: 1,
             archived_at: None,
@@ -2768,7 +2706,8 @@ mod tests {
             parallel_group_id: None,
             solution_index: None,
             review_state: "none".into(),
-            backend: "pi".into(),
+            review_note: None,
+            backend: "claude-code".into(),
             cli_model: String::new(),
             cli_effort: String::new(),
             run_state: "idle".into(),
@@ -2781,7 +2720,6 @@ mod tests {
             name: id.into(),
             prompt: "ping".into(),
             workspace_dir: workspace_dir.into(),
-            model: crate::model::ModelChoice::default(),
             schedule: crate::automation::AutomationSchedule::Cron {
                 expr: "0 9 * * *".into(),
             },
@@ -2794,7 +2732,7 @@ mod tests {
             last_status: None,
             last_error: None,
             run_count: 0,
-            backend: "pi".into(),
+            backend: "claude-code".into(),
             cli_model: String::new(),
             cli_effort: String::new(),
             owner_id: None,

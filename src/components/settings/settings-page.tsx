@@ -11,7 +11,6 @@ import {
   Archive,
   ArrowLeft,
   Bell,
-  Bot,
   ChevronRight,
   Command,
   Keyboard,
@@ -36,7 +35,6 @@ import { OPEN_RUNTIME_SETTINGS_EVENT } from "@/lib/runtime-settings";
 import { GeneralSection } from "./sections/general";
 import { RuntimesSection } from "./sections/runtimes";
 import { RemoteSection } from "./sections/remote";
-import { ModelsSection } from "./sections/models";
 import { SlashCommandsSection } from "./sections/slash-commands";
 import { NotificationsSection } from "./sections/notifications";
 import { PermissionsSection } from "./sections/permissions";
@@ -51,7 +49,6 @@ type SectionId =
   | "general"
   | "runtimes"
   | "remote"
-  | "models"
   | "slash-commands"
   | "notifications"
   | "permissions"
@@ -77,7 +74,6 @@ const SECTION_ICONS: Record<SectionId, LucideIcon> = {
   "keyboard-shortcuts": Keyboard,
   notifications: Bell,
   permissions: ShieldCheck,
-  models: Bot,
   "slash-commands": SquareSlash,
   launcher: Command,
   screen: Monitor,
@@ -103,7 +99,6 @@ const SECTION_GROUPS: { labelKey: string; sections: Section[] }[] = [
   {
     labelKey: "group.intelligence",
     sections: [
-      { id: "models", labelKey: "nav.models" },
       { id: "slash-commands", labelKey: "nav.slash-commands" },
     ],
   },
@@ -124,7 +119,6 @@ const SECTION_GROUPS: { labelKey: string; sections: Section[] }[] = [
 const SEARCH_PREFIXES: Partial<Record<SectionId, string[]>> = {
   general: ["general.", "update.", "diagnostics.", "launcher.startup."],
   runtimes: ["runtimes.", "general.cli"],
-  models: ["models.", "apiKeys."],
   "slash-commands": ["slashCmd."],
   "keyboard-shortcuts": ["keyboard."],
   screen: ["screen.", "ambient."],
@@ -154,9 +148,6 @@ function readSettingsSection(): SectionId {
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** Providers that already have a key stored — fetched from the keychain. */
-  storedProviders: string[];
-  onSaved: () => void;
   /** Open the full-screen Screen history viewer (closes settings first). */
   onOpenHistory: () => void;
   /** Called after archived chats are deleted/restored so the sidebar refreshes.
@@ -173,8 +164,6 @@ type Props = {
 export const SettingsPage = memo(function SettingsPage({
   open,
   onClose,
-  storedProviders,
-  onSaved,
   onOpenHistory,
   onConversationsChanged,
   updateBadge,
@@ -362,12 +351,6 @@ export const SettingsPage = memo(function SettingsPage({
               <RuntimesSection />
             ) : section === "remote" ? (
               <RemoteSection />
-            ) : section === "models" ? (
-              <ModelsSection
-                open={open}
-                storedProviders={storedProviders}
-                onSaved={onSaved}
-              />
             ) : section === "slash-commands" ? (
               <SlashCommandsSection open={open} />
             ) : section === "notifications" ? (

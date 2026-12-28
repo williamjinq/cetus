@@ -3,7 +3,7 @@
 ## Releases
 
 - `package.json` `version` is the single source of the app version (the
-  Electron bundle, the updater feed and the pi sidecar stamp all read it).
+  Electron bundle and the updater feed read it).
   Before publishing a new release, increment it there.
 - A release must use a version newer than the version currently published in
   `release/latest.json`.

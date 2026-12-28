@@ -8,13 +8,11 @@ import {
   type RuntimeSwitchTarget,
 } from "@/components/chat/backend-picker";
 import { useTranslation } from "@/lib/i18n";
-import type { BackendId, ModelChoice } from "@/lib/types";
+import type { BackendId } from "@/lib/types";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  modelChoice: ModelChoice;
-  onModelChange: (next: ModelChoice) => void;
   workspaceDir: string | null;
   defaultWorkspace: string;
   onWorkspaceChange: (dir: string) => void;
@@ -42,8 +40,6 @@ interface Props {
 export function CreateTaskDialog({
   open,
   onOpenChange,
-  modelChoice,
-  onModelChange,
   workspaceDir,
   defaultWorkspace,
   onWorkspaceChange,
@@ -124,8 +120,6 @@ export function CreateTaskDialog({
           focusToken={focusToken}
           streaming={false}
           placeholder={t("create.placeholder")}
-          modelChoice={modelChoice}
-          onModelChange={onModelChange}
           conversationId={null}
           workspaceDir={workspaceDir}
           defaultWorkspace={defaultWorkspace}
