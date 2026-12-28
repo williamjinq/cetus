@@ -61,9 +61,7 @@ struct ActivityGroupView: View {
                 withAnimation(.snappy(duration: 0.2)) { open.toggle() }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "wrench.adjustable")
-                        .font(.system(size: 12))
-                        .frame(width: 14)
+                    LucideIcon("wrench", size: 14)
                     Text((turnEnded ? "Turn ended · " : "") + AssistantSegment.summary(steps))
                         .font(Theme.label)
                         .lineLimit(1)

@@ -46,8 +46,9 @@ pub(crate) const NOISE_MAX: usize = 65_535;
 /// our 1-byte flags header.
 const CHUNK: usize = NOISE_MAX - 16 - 1;
 /// Reassembled JSON messages larger than this are dropped (abuse guard; the
-/// phone sends prompts and the odd image, not bulk data).
-pub(crate) const MAX_MESSAGE: usize = 32 << 20;
+/// phone sends prompts and the odd image, not bulk data). Has to hold the
+/// largest file `artifacts.read` hands out: 24 MB, a third more as base64.
+pub(crate) const MAX_MESSAGE: usize = 36 << 20;
 const COMPRESS_OVER: usize = 1024;
 pub(crate) const FLAG_LAST: u8 = 1;
 pub(crate) const FLAG_DEFLATE: u8 = 2;

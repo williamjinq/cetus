@@ -1,5 +1,6 @@
 "use client";
 
+import { onMachine, useMachineFolders } from "@/lib/remote-hosts";
 import { cn } from "@/lib/utils";
 import type {
   ComponentProps,
@@ -94,6 +95,8 @@ const Onboarding = dynamic(
   { ssr: false },
 );
 
+const NO_DIRS: string[] = [];
+
 export function renderHome({
   chatSwitcher,
   closeChatSwitcher,
@@ -182,6 +185,7 @@ export function renderHome({
   openInThreads,
   onRename,
   openSettings,
+  onSelectMachine,
   updateReadyVersion,
   updateBadgeVersion,
   onRestartToUpdate,
@@ -333,6 +337,7 @@ export function renderHome({
   openInThreads: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => Promise<void>;
   openSettings: () => void;
+  onSelectMachine: (hostId: string | null) => void;
   updateReadyVersion: string | null;
   updateBadgeVersion: string | null;
   onRestartToUpdate: () => void;
@@ -382,6 +387,7 @@ export function renderHome({
     conversations.find((c) => c.id === detailId) ?? null;
   // One session surface, two hosts: the Kanban detail dialog and the Threads
   // view's side pane. Both drive the same detailId state.
+  const shown = useMachineFolders(defaultWorkspace, NO_DIRS);
   const detailProps: Omit<
     ComponentProps<typeof SessionDetailDialog>,
     "open" | "onOpenChange"
@@ -399,7 +405,7 @@ export function renderHome({
     },
     loading: detailLoading,
     workspaceDir: detailWorkspaceDir,
-    defaultWorkspace,
+    defaultWorkspace: shown.defaultWorkspace,
     onWorkspaceChange: onDetailWorkspaceChange,
     onSend: onDetailSend,
     onAbort: onDetailAbort,
@@ -449,7 +455,7 @@ export function renderHome({
       opticalCenter={opticalCenter}
       draftKey={activeId ? `chat:${activeId}` : "chat:new"}
       workspaceDir={workspaceDir}
-      defaultWorkspace={defaultWorkspace}
+      defaultWorkspace={shown.defaultWorkspace}
       onWorkspaceChange={onWorkspaceChange}
       onSend={onSend}
       onBash={onBash}
@@ -589,7 +595,7 @@ export function renderHome({
         open={newTaskOpen}
         onOpenChange={setNewTaskOpen}
         workspaceDir={workspaceDir}
-        defaultWorkspace={defaultWorkspace}
+        defaultWorkspace={shown.defaultWorkspace}
         onWorkspaceChange={onWorkspaceChange}
         pendingBackend={pendingBackend}
         onPendingBackendChange={setPendingBackend}
@@ -659,6 +665,7 @@ export function renderHome({
         onHandToCetus={onHandToCetus}
         onRename={onRename}
         onOpenSettings={openSettings}
+        onSelectMachine={onSelectMachine}
         updateReadyVersion={updateReadyVersion}
         onRestartToUpdate={onRestartToUpdate}
       />
@@ -861,9 +868,11 @@ export function renderHome({
               />
             ) : view === "board" ? (
               <BoardView
-                conversations={userConversations(conversations, registry)}
+                conversations={userConversations(conversations, registry).filter(
+                  (c) => onMachine(c.id, shown.machine),
+                )}
                 workspaceFilter={boardWorkspaceFilter}
-                defaultWorkspace={defaultWorkspace}
+                defaultWorkspace={shown.defaultWorkspace}
                 streamingIds={activityIds}
                 onOpen={onOpenDetail}
                 onArchive={onArchive}
@@ -896,7 +905,7 @@ export function renderHome({
                     streaming={isStreaming}
                     conversationId={activeId}
                     workspaceDir={workspaceDir}
-                    defaultWorkspace={defaultWorkspace}
+                    defaultWorkspace={shown.defaultWorkspace}
                     onWorkspaceChange={onWorkspaceChange}
                     onSend={onSend}
                     onBash={onBash}

@@ -13,9 +13,11 @@ const THUMBNAIL_EDGE: u32 = 768;
 
 #[host::command]
 pub async fn get_artifact_thumbnail(
+    app: host::AppHandle,
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
+    let path = crate::remote_hosts::local_file(&app, path, false).await?;
     let source = PathBuf::from(path);
     let metadata = std::fs::metadata(&source).map_err(|e| e.to_string())?;
     if !metadata.is_file() {

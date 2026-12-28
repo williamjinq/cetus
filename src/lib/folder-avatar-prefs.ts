@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { api } from "@/lib/api";
 import { convertFileSrc } from "@/lib/host/core";
+import { isRemote, onRemoteResync, parseRemote, remoteApi, useRemoteHosts } from "@/lib/remote-hosts";
 
 /** Per-folder avatar overrides, keyed by workspace dir. A folder without an
  *  entry shows its repo's icon if it is a git repo that has one, else the same
@@ -59,7 +60,13 @@ function init() {
 
 export function useFolderAvatarStyle(dir: string): FolderAvatarStyle | undefined {
   useEffect(init, []);
-  return useStore((s) => s.styles[dir]);
+  const own = useStore((s) => s.styles[dir]);
+  // A folder on another Mac wears what was picked there.
+  const theirs = useRemoteHosts((s) => {
+    const hostId = parseRemote(dir)?.hostId;
+    return hostId ? s.layouts[hostId]?.avatars?.[dir] : undefined;
+  });
+  return own ?? theirs;
 }
 
 /** Every folder's override; the phone app is sent these to draw the same. */
@@ -99,15 +106,20 @@ export function autoFolderColor(name: string): string {
 /** dir → image src; null = looked up, none. Absent = not looked up yet. */
 const useRepoIcons = create<Record<string, string | null>>(() => ({}));
 const repoIconLoading = new Set<string>();
+/** Folders on other Macs in view: asked again when their Mac comes online. */
+const remoteIconDirs = new Set<string>();
 let repoIconsWatching = false;
 
 function loadRepoIcon(dir: string) {
   if (repoIconLoading.has(dir)) return;
   repoIconLoading.add(dir);
-  api
-    .workspaceRepoIcon(dir)
-    .then((icon) => {
-      const src = icon?.path ? convertFileSrc(icon.path) : (icon?.url ?? null);
+  const lookup = isRemote(dir)
+    ? remoteApi.repoIcon(dir)
+    : api
+        .workspaceRepoIcon(dir)
+        .then((icon) => (icon?.path ? convertFileSrc(icon.path) : (icon?.url ?? null)));
+  lookup
+    .then((src) => {
       if (useRepoIcons.getState()[dir] !== src) useRepoIcons.setState({ [dir]: src });
     })
     .catch(() => {})
@@ -118,11 +130,16 @@ function loadRepoIcon(dir: string) {
 export function useRepoIcon(dir: string): string | null {
   useEffect(() => {
     if (!dir) return;
+    if (isRemote(dir)) remoteIconDirs.add(dir);
     if (!(dir in useRepoIcons.getState())) loadRepoIcon(dir);
     if (repoIconsWatching) return;
     repoIconsWatching = true;
     window.addEventListener("focus", () => {
-      for (const d of Object.keys(useRepoIcons.getState())) loadRepoIcon(d);
+      // Another Mac's icons travel over the network; its resync is enough.
+      for (const d of Object.keys(useRepoIcons.getState())) if (!isRemote(d)) loadRepoIcon(d);
+    });
+    onRemoteResync((hostId) => {
+      for (const d of remoteIconDirs) if (parseRemote(d)?.hostId === hostId) loadRepoIcon(d);
     });
   }, [dir]);
   return useRepoIcons((s) => s[dir] ?? null);

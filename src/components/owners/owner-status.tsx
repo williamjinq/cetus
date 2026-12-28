@@ -24,12 +24,11 @@ export function ownerDisplayState(o: Owner, liveAsks: number): OwnerDisplayState
   return "active";
 }
 
-const DOT: Record<OwnerDisplayState, string> = {
-  active: "bg-emerald-500",
+/** Running as it should, or paused by the user: nothing to point at. */
+const DOT: Partial<Record<OwnerDisplayState, string>> = {
   onboarding: "bg-sky-500",
   waiting: "bg-amber-500",
   stalled: "bg-red-500",
-  paused: "bg-muted-foreground/40",
 };
 
 export function StatusDot({
@@ -39,34 +38,32 @@ export function StatusDot({
   state: OwnerDisplayState;
   className?: string;
 }) {
+  if (!DOT[state]) return null;
   return (
     <span
       aria-hidden
-      className={cn("inline-block size-2 shrink-0 rounded-full", DOT[state], className)}
+      className={cn("inline-block size-1.5 shrink-0 rounded-full", DOT[state], className)}
     />
   );
 }
 
 const BADGE: Record<
   OwnerDisplayState,
-  "success" | "info" | "warning" | "destructive" | "default"
+  "info" | "warning" | "destructive" | "default"
 > = {
-  active: "success",
+  active: "default",
   onboarding: "info",
   waiting: "warning",
   stalled: "destructive",
   paused: "default",
 };
 
-/** Dot + label: state is never color alone. */
+/** The state in words; color only backs it up. */
 export function StatusPill({ owner, liveAsks }: { owner: Owner; liveAsks: number }) {
   const { t } = useTranslation("owners");
   const state = ownerDisplayState(owner, liveAsks);
   return (
-    <Badge variant={BADGE[state]} className="gap-1.5">
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
-      {t(`state.${state}`)}
-    </Badge>
+    <Badge variant={BADGE[state]}>{t(`state.${state}`)}</Badge>
   );
 }
 

@@ -775,14 +775,13 @@ const host = {
 // Renderer bridge
 // ---------------------------------------------------------------------------
 
-ipcMain.handle("cetus:invoke", (e, cmd: string, argsJson: string) => {
-  const label = labelByContents.get(e.sender.id) ?? "main";
+function invokeNative(label: string, cmd: string, argsJson: string): Promise<{ ok: boolean; value: unknown }> {
   const id = nextInvoke++;
   return new Promise((resolve) => {
     pendingInvokes.set(id, resolve);
     let env: string | null;
     try {
-      env = native.invoke(id, label, cmd, argsJson || "{}");
+      env = native.invoke(id, label, cmd, argsJson);
     } catch (err) {
       pendingInvokes.delete(id);
       resolve({ ok: false, value: String(err) });
@@ -793,7 +792,11 @@ ipcMain.handle("cetus:invoke", (e, cmd: string, argsJson: string) => {
       resolve(JSON.parse(env));
     }
   });
-});
+}
+
+ipcMain.handle("cetus:invoke", (e, cmd: string, argsJson: string) =>
+  invokeNative(labelByContents.get(e.sender.id) ?? "main", cmd, argsJson || "{}"),
+);
 
 // First launch after the move from Tauri: hand the old WebKit localStorage
 // (preferences, drafts, sidebar state) to the main window's preload once.
@@ -910,10 +913,19 @@ function serveFile(file: string, req: Request): Response {
 function registerProtocols() {
   // `asset://localhost/<encodeURIComponent(absolutePath)>` — local file
   // previews (convertFileSrc).
-  protocol.handle("asset", (req) => {
+  // A file on another Mac (`rh:<host>:<path>`) is fetched into a local copy
+  // first; `?preview` asks for a small version of an image.
+  protocol.handle("asset", async (req) => {
     const u = new URL(req.url);
     const file = decodeURIComponent(u.pathname.replace(/^\//, ""));
-    return serveFile(file, req);
+    if (!file.startsWith("rh:")) return serveFile(file, req);
+    const copy = await invokeNative(
+      "main",
+      "remote_hosts_file",
+      JSON.stringify({ path: file, preview: u.searchParams.has("preview") }),
+    );
+    if (!copy.ok) return new Response(String(copy.value), { status: 404 });
+    return serveFile(String(copy.value), req);
   });
   // `app://cetus/…` — the static frontend export in packaged builds.
   protocol.handle("app", (req) => {

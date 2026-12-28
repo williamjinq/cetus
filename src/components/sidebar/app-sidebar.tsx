@@ -88,8 +88,8 @@ import {
   threadWorkspaceOrder,
 } from "./workspace-grouping";
 import { visibleConversationIds } from "@/lib/collapsed-workspaces";
-import { isRemote, parseRemote, useRemoteHosts } from "@/lib/remote-hosts";
-import { hostCollapseKey, RemoteHostSection } from "./remote-host-section";
+import { onMachine, useMachineFolders } from "@/lib/remote-hosts";
+import { MachineSelect } from "./machine-select";
 import { ChatSlotHintsProvider, useChatSlotHints } from "./chat-slot-hints";
 import {
   WorkspaceFilterButton,
@@ -137,6 +137,8 @@ interface Props {
   onHandToCetus: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
   onOpenSettings: () => void;
+  /** Show another paired Mac's chats, or this one's (null). */
+  onSelectMachine: (hostId: string | null) => void;
   /** Version of a downloaded-but-not-yet-applied update, or null. When set, a
    *  "Restart to update" button appears above Settings. */
   updateReadyVersion?: string | null;
@@ -148,11 +150,11 @@ export const AppSidebar = memo(function AppSidebar({
   activeId,
   streamingIds,
   unreadCompletedIds,
-  workspaceDirs,
+  workspaceDirs: localWorkspaceDirs,
   hiddenWorkspaceDirs,
   collapsedWorkspaceDirs,
   expandedWorkspaceDirs,
-  defaultWorkspace,
+  defaultWorkspace: localDefaultWorkspace,
   view,
   mode,
   onViewChange,
@@ -172,6 +174,7 @@ export const AppSidebar = memo(function AppSidebar({
   onHandToCetus,
   onRename,
   onOpenSettings,
+  onSelectMachine,
   updateReadyVersion,
   onRestartToUpdate,
 }: Props) {
@@ -206,12 +209,20 @@ export const AppSidebar = memo(function AppSidebar({
   // view. The folder lists of Kanban and Threads cover every folder with a
   // session of either kind.
   const registry = useCoordinatorStore((s) => s.registry);
+  // One Mac at a time, picked at the bottom: its folders, in its own order.
+  const {
+    machine,
+    defaultWorkspace,
+    dirs: workspaceDirs,
+  } = useMachineFolders(localDefaultWorkspace, localWorkspaceDirs);
+  const remote = machine !== null;
   const listed = useMemo(
     () =>
-      mode === "chat"
+      (mode === "chat"
         ? listedConversations(conversations, registry)
-        : userConversations(conversations, registry),
-    [mode, conversations, registry],
+        : userConversations(conversations, registry)
+      ).filter((c) => onMachine(c.id, machine)),
+    [mode, conversations, registry, machine],
   );
   // The sessions the mode's page shows: badges and "archive all" count these.
   const pageSessions = useMemo(() => {
@@ -223,23 +234,11 @@ export const AppSidebar = memo(function AppSidebar({
     () => new Set(pageSessions.map((c) => c.workspaceDir)),
     [pageSessions],
   );
-  // Paired Macs: their folders (in their own order) join the list after
-  // ours, so an empty folder over there can still start a chat.
-  const remoteHostList = useRemoteHosts((s) => s.hosts);
-  const remoteLayouts = useRemoteHosts((s) => s.layouts);
-  const allWorkspaceDirs = useMemo(() => {
-    const extra = remoteHostList.flatMap((h) => {
-      const layout = remoteLayouts[h.id];
-      if (!layout) return [];
-      return [layout.defaultWorkspace, ...layout.dirs].filter(Boolean);
-    });
-    return extra.length ? [...workspaceDirs, ...extra] : workspaceDirs;
-  }, [workspaceDirs, remoteHostList, remoteLayouts]);
   const groups = useMemo(
     () =>
       groupByWorkspace(
         listed,
-        allWorkspaceDirs,
+        workspaceDirs,
         hiddenWorkspaceDirs,
         defaultWorkspace,
         autoSortConversations,
@@ -247,7 +246,7 @@ export const AppSidebar = memo(function AppSidebar({
       ),
     [
       listed,
-      allWorkspaceDirs,
+      workspaceDirs,
       hiddenWorkspaceDirs,
       defaultWorkspace,
       autoSortConversations,
@@ -282,25 +281,9 @@ export const AppSidebar = memo(function AppSidebar({
       groups.filter(
         (g) =>
           g.dir !== defaultWorkspace &&
-          g.dir !== PINNED_GROUP_DIR &&
-          !isRemote(g.dir),
+          g.dir !== PINNED_GROUP_DIR,
       ),
     [groups, defaultWorkspace],
-  );
-  // One block per paired Mac: its "Chat" section first, then its folders.
-  const remoteSections = useMemo(
-    () =>
-      remoteHostList.map((host) => {
-        const layout = remoteLayouts[host.id];
-        const own = groups.filter((g) => parseRemote(g.dir)?.hostId === host.id);
-        const def = own.find((g) => g.dir === layout?.defaultWorkspace);
-        return {
-          host,
-          defaultDir: layout?.defaultWorkspace ?? "",
-          groups: def ? [def, ...own.filter((g) => g !== def)] : own,
-        };
-      }),
-    [remoteHostList, remoteLayouts, groups],
   );
   // Same visual order the ⌘1…⌘9 handler walks (see use-home-state).
   const visibleChatIds = useMemo(
@@ -601,6 +584,7 @@ export const AppSidebar = memo(function AppSidebar({
                         if (Date.now() - lastDragEndAtRef.current < 250) return;
                         onWorkspaceFilterChange(g.dir);
                       }}
+                      remote={remote}
                       menu={
                         <WorkspaceFilterMenu
                           dir={g.dir}
@@ -675,6 +659,7 @@ export const AppSidebar = memo(function AppSidebar({
                   unreadCompletedIds={unreadCompletedIds}
                   inputIds={inputIds}
                   archiveShortcut={shortcutLabels.archiveChat}
+                  remote={remote}
                   firstRun={listed.length === 0}
                   newChatShortcut={shortcutLabels.newChat}
                   onNew={onNew}
@@ -696,6 +681,7 @@ export const AppSidebar = memo(function AppSidebar({
                   <SortableWorkspaceGroup
                     key={g.dir}
                     group={g}
+                    remote={remote}
                     label={workspaceName(g.dir)}
                     collapsed={collapsedWorkspaceDirs.has(g.dir)}
                     onToggleCollapse={toggleCollapsed}
@@ -718,47 +704,6 @@ export const AppSidebar = memo(function AppSidebar({
                   />
                 ))}
               </SortableContext>
-              {remoteSections.map(({ host, defaultDir, groups: hostGroups }) => (
-                <RemoteHostSection
-                  key={host.id}
-                  host={host}
-                  collapsed={collapsedWorkspaceDirs.has(hostCollapseKey(host.id))}
-                  onToggleCollapse={toggleCollapsed}
-                >
-                  {hostGroups.map((g) => (
-                    <SidebarGroup key={g.dir} className="py-1">
-                      <WorkspaceGroupView
-                        group={g}
-                        label={
-                          g.dir === defaultDir
-                            ? t("workspace.default")
-                            : workspaceName(g.dir)
-                        }
-                        isDefault={g.dir === defaultDir}
-                        remote
-                        collapsed={collapsedWorkspaceDirs.has(g.dir)}
-                        onToggleCollapse={toggleCollapsed}
-                        expanded={expandedWorkspaceDirs.has(g.dir)}
-                        onToggleExpanded={onToggleWorkspaceExpanded}
-                        activeId={activeId}
-                        streamingIds={streamingIds}
-                        unreadCompletedIds={unreadCompletedIds}
-                        inputIds={inputIds}
-                        archiveShortcut={shortcutLabels.archiveChat}
-                        onNew={onNew}
-                        onSelect={onSelect}
-                        onArchive={onArchive}
-                        onTogglePin={onTogglePin}
-                    onHandToCetus={onHandToCetus}
-                        onRename={onRename}
-                        onRevealWorkspace={onRevealWorkspace}
-                        onArchiveWorkspaceChats={onArchiveWorkspaceChats}
-                        onRemoveWorkspace={onRemoveWorkspace}
-                      />
-                    </SidebarGroup>
-                  ))}
-                </RemoteHostSection>
-              ))}
               {typeof document !== "undefined" &&
                 createPortal(
                   <DragOverlay dropAnimation={null}>
@@ -793,6 +738,9 @@ export const AppSidebar = memo(function AppSidebar({
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}
+          <SidebarMenuItem>
+            <MachineSelect onChange={onSelectMachine} />
+          </SidebarMenuItem>
           <SidebarMenuItem className="flex items-center gap-1">
             <SidebarMenuButton
               onClick={onOpenSettings}

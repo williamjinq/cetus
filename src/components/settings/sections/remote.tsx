@@ -135,16 +135,14 @@ export function RemoteSection() {
               <div className="min-w-0 space-y-3">
                 <div className="text-sm font-medium">{t("remote.app.title")}</div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span
-                    className={cn(
-                      "size-2 shrink-0 rounded-full",
-                      remote.relay.connected
-                        ? "bg-emerald-500"
-                        : remote.relay.error
-                          ? "bg-destructive"
-                          : "bg-amber-500",
-                    )}
-                  />
+                  {!remote.relay.connected && (
+                    <span
+                      className={cn(
+                        "size-1.5 shrink-0 rounded-full",
+                        remote.relay.error ? "bg-destructive" : "bg-amber-500",
+                      )}
+                    />
+                  )}
                   <span className="truncate">
                     {remote.relay.connected
                       ? t("remote.relay.connected")
@@ -186,15 +184,11 @@ export function RemoteSection() {
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm">{d.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          {d.online ? (
-                            <span className="text-emerald-600 dark:text-emerald-500">
-                              {t("remote.devices.online")}
-                            </span>
-                          ) : (
-                            t("remote.devices.lastSeen", {
-                              when: new Date(d.lastSeenAt).toLocaleString(),
-                            })
-                          )}
+                          {d.online
+                            ? t("remote.devices.online")
+                            : t("remote.devices.lastSeen", {
+                                when: new Date(d.lastSeenAt).toLocaleString(),
+                              })}
                         </div>
                       </div>
                       <Button
@@ -227,12 +221,9 @@ export function RemoteSection() {
                   />
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex items-center gap-2 text-xs font-medium">
-                      <span
-                        className={cn(
-                          "size-2 rounded-full",
-                          remote.tailscaleReady ? "bg-emerald-500" : "bg-amber-500",
-                        )}
-                      />
+                      {!remote.tailscaleReady && (
+                        <span className="size-1.5 rounded-full bg-amber-500" />
+                      )}
                       {remote.tailscaleReady ? t("remote.ready") : t("remote.localOnly")}
                     </div>
                     <p className="truncate font-mono text-xs text-foreground/80">

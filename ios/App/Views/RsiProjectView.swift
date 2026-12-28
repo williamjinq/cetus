@@ -125,13 +125,13 @@ struct RsiProjectView: View {
         if blocked != nil || !items.isEmpty {
             VStack(spacing: 0) {
                 if let run = blocked {
-                    ask("Answer it so the run can go on", icon: "exclamationmark", color: Theme.danger, divided: false) { open(.chat(run)) }
+                    ask("Answer it so the run can go on", icon: "message-circle-question", color: Theme.danger, divided: false) { open(.chat(run)) }
                 }
                 ForEach(items) { item in
                     ask(item.title, icon: item.icon, color: item.color, divided: blocked != nil || item.id != items.first?.id) { open(.rsiReview(item.id)) }
                 }
             }
-            .background(Theme.warning.opacity(0.1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Theme.warning.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -153,7 +153,7 @@ struct RsiProjectView: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+        LucideIcon("chevron-right", size: 16).foregroundStyle(Theme.faint).accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -185,7 +185,7 @@ struct RsiProjectView: View {
             }
         }
         .padding(14)
-        .rsiCard(16)
+        .rsiCard()
         .accessibilityElement(children: .combine)
     }
 
@@ -246,7 +246,7 @@ struct RsiProjectView: View {
                     more(monitors, id: "monitors", first: 3) { i, wake in
                         let failing = wake.monitor?.failing ?? false
                         row(
-                            icon: failing ? "exclamationmark" : "eye", color: failing ? Theme.warning : Theme.accent, title: wake.name,
+                            icon: failing ? "triangle-alert" : "eye", color: failing ? Theme.warning : Theme.accent, title: wake.name,
                             detail: failing ? "The latest check didn’t run" : "Looks \(wake.when.prefix(1).lowercased() + wake.when.dropFirst())", divided: i > 0
                         ) {
                             if let at = wake.monitor?.wokeAt { Text("Woke \(at.shortAgo)") } else if wake.monitor?.checkedAt != nil { Text("All quiet") }
@@ -374,8 +374,8 @@ struct RsiProjectView: View {
 
     private func change(_ i: Int, _ c: RsiMethod.Change) -> some View {
         let mark: (icon: String, color: Color) = switch c.outcome {
-        case .kept: ("checkmark", Theme.success)
-        case .reverted: ("arrow.uturn.backward", Theme.danger)
+        case .kept: ("check", Theme.success)
+        case .reverted: ("undo-2", Theme.danger)
         case .extended: ("clock", Theme.muted)
         }
         return record(icon: mark.icon, color: mark.color, title: c.rule, detail: c.evidence, divided: i > 0) {
@@ -429,9 +429,9 @@ struct RsiProjectView: View {
                 VStack(spacing: 0) {
                     ForEach(items) { item in
                         let mark: (icon: String, color: Color) = switch item.status {
-                        case "approved": ("checkmark", Theme.success)
-                        case "rejected": ("xmark", Theme.danger)
-                        case "answered": ("text.bubble", Theme.info)
+                        case "approved": ("check", Theme.success)
+                        case "rejected": ("x", Theme.danger)
+                        case "answered": ("message-square", Theme.info)
                         default: ("minus", Theme.muted)
                         }
                         record(icon: mark.icon, color: mark.color, title: item.title, detail: item.response, divided: item.id != items.first?.id) {

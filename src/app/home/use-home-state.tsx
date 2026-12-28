@@ -1,6 +1,6 @@
 "use client";
 
-import { isRemote } from "@/lib/remote-hosts";
+import { isRemote, onMachine, useMachineFolders } from "@/lib/remote-hosts";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -30,7 +30,7 @@ import {
   useHasMessages,
   useActivityIds,
   useStreamingIds,
-  loadLastActive,
+  loadRestorableChat,
 } from "@/lib/chat-store";
 import { useLocale, useTranslation } from "@/lib/i18n";
 import { flavorHeadline } from "@/lib/chat-flavor";
@@ -114,7 +114,7 @@ export function useHomeState({
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationsLoaded, setConversationsLoaded] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(() =>
-    initialViewState.view === "chat" ? loadLastActive() : null,
+    initialViewState.view === "chat" ? loadRestorableChat() : null,
   );
   // A selected conversation can be absent from the in-memory LRU and need an
   // IndexedDB/backend round-trip before its messages exist. Keep that distinct
@@ -571,23 +571,28 @@ export function useHomeState({
   // handler both skip rows hidden by a folded workspace.
   // Same list the sidebar draws, so the Cetus sessions it hides don't take
   // ⌘1…⌘9 slots here.
+  const localDirs = useMemo(
+    () => [...recentWorkspaces, ...temporaryWorkspaces],
+    [recentWorkspaces, temporaryWorkspaces],
+  );
+  const shown = useMachineFolders(defaultWorkspace, localDirs);
   const workspaceGroups = useMemo(
     () =>
       groupByWorkspace(
-        listedConversations(conversations, coordinatorRegistry),
-        [...recentWorkspaces, ...temporaryWorkspaces],
+        listedConversations(conversations, coordinatorRegistry).filter((c) =>
+          onMachine(c.id, shown.machine),
+        ),
+        shown.dirs,
         effectiveHiddenWorkspaces,
-        defaultWorkspace,
+        shown.defaultWorkspace,
         autoSortConversations,
         coordinatorRegistry.threads,
       ),
     [
       conversations,
       coordinatorRegistry,
-      recentWorkspaces,
       effectiveHiddenWorkspaces,
-      temporaryWorkspaces,
-      defaultWorkspace,
+      shown,
       autoSortConversations,
     ],
   );
@@ -688,8 +693,13 @@ export function useHomeState({
   const orderedWorkspaceDirsRef = useRef<string[]>([]);
   orderedWorkspaceDirsRef.current = useMemo(
     () =>
-      threadWorkspaceOrder(allWorkspaceDirs, defaultWorkspace),
-    [allWorkspaceDirs, defaultWorkspace],
+      threadWorkspaceOrder(
+        [...new Set([...shown.dirs, ...allWorkspaceDirs])].filter((d) =>
+          onMachine(d, shown.machine),
+        ),
+        shown.defaultWorkspace,
+      ),
+    [allWorkspaceDirs, shown],
   );
   const selectChatRef = useRef<(id: string) => void>(() => {});
 

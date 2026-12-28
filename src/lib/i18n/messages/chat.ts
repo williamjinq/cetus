@@ -330,6 +330,7 @@ export const chat = {
     "artifact.kind.document": "Document",
     "artifact.kind.presentation": "Presentation",
     "artifact.fileMissing": "File was moved or deleted",
+    "artifact.remoteFailed": "Couldn't load this from {name}",
     "artifact.originalMissing": "Original file was moved or deleted",
 
     // Artifacts panel
@@ -636,6 +637,7 @@ export const chat = {
     "artifact.kind.document": "文档",
     "artifact.kind.presentation": "演示文稿",
     "artifact.fileMissing": "文件已被移动或删除",
+    "artifact.remoteFailed": "无法从 {name} 加载",
     "artifact.originalMissing": "原文件已被移动或删除",
 
     "artifacts.title": "产物",

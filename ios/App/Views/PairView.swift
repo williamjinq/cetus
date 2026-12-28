@@ -17,10 +17,7 @@ struct PairView: View {
         ScrollView {
             VStack(spacing: 28) {
                 VStack(spacing: 14) {
-                    Image("Logo")
-                        .resizable()
-                        .frame(width: 72, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    GlyphGlow().padding(.bottom, 14)
                     Text("Cetus on iPhone")
                         .font(.title2.weight(.semibold))
                     Text("Keep an eye on your agents and reply from anywhere. Everything stays end-to-end encrypted between this iPhone and your Mac.")

@@ -349,31 +349,35 @@ export function ChatPane({
             onEdit={onRemoveQueued && !queuedDraft ? editQueued : undefined}
             onRemove={onRemoveQueued}
           />
-          <Composer
-            variant="docked"
-            focusToken={focusToken}
-            draftKey={draftKey}
-            disabled={disabled}
-            streaming={isStreaming}
-            conversationId={convId}
-            workspaceDir={workspaceDir}
-            defaultWorkspace={defaultWorkspace}
-            onWorkspaceChange={onWorkspaceChange}
-            onSend={sendFromComposer}
-            onQueue={onQueue ? queueFromComposer : undefined}
-            placeholder={runningPlaceholder}
-            onSendFirstQueued={
-              queued?.[0] && onSteerQueued
-                ? () => onSteerQueued(queued[0].id)
-                : undefined
-            }
-            onBash={onBash}
-            onAbort={onAbort}
-            draftRequest={queuedDraft?.request}
-            quoteRequest={quoteRequest}
-            backendSwitch={backendSwitch}
-            onRequestBackendSwitch={onRequestBackendSwitch}
-          />
+          {/* A control that can't draw this chat's runtime must not take the
+              window down with it. */}
+          <MessageListBoundary key={convId ?? "new"}>
+            <Composer
+              variant="docked"
+              focusToken={focusToken}
+              draftKey={draftKey}
+              disabled={disabled}
+              streaming={isStreaming}
+              conversationId={convId}
+              workspaceDir={workspaceDir}
+              defaultWorkspace={defaultWorkspace}
+              onWorkspaceChange={onWorkspaceChange}
+              onSend={sendFromComposer}
+              onQueue={onQueue ? queueFromComposer : undefined}
+              placeholder={runningPlaceholder}
+              onSendFirstQueued={
+                queued?.[0] && onSteerQueued
+                  ? () => onSteerQueued(queued[0].id)
+                  : undefined
+              }
+              onBash={onBash}
+              onAbort={onAbort}
+              draftRequest={queuedDraft?.request}
+              quoteRequest={quoteRequest}
+              backendSwitch={backendSwitch}
+              onRequestBackendSwitch={onRequestBackendSwitch}
+            />
+          </MessageListBoundary>
         </div>
       </div>
     </WallpaperFrame>

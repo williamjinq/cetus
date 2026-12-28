@@ -23,7 +23,7 @@ struct RsiTrend: View {
                         p.addLine(to: CGPoint(x: first.x, y: geo.size.height))
                         p.closeSubpath()
                     }
-                    .fill(LinearGradient(colors: [Theme.accent.opacity(0.22), Theme.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: [Theme.accent.opacity(0.14), Theme.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
                 }
                 path.stroke(Theme.accent, style: .init(lineWidth: line, lineCap: .round, lineJoin: .round))
                 Circle().fill(Theme.accent).frame(width: line * 3.4, height: line * 3.4).position(last)
@@ -140,7 +140,7 @@ struct RsiMark: View {
             }
             .rotationEffect(.degrees(turning ? time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 5) * -72 : 0))
         }
-        .background(color.opacity(0.12), in: Circle())
+        .background(Theme.text.opacity(0.05), in: Circle())
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
@@ -356,9 +356,11 @@ extension RsiInboxItem {
 }
 
 extension View {
-    /// A group of related things on the RSI screens.
-    func rsiCard(_ radius: CGFloat = 20) -> some View {
-        background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    /// A group of related things on the RSI screens, edged with a hairline.
+    func rsiCard(_ radius: CGFloat = 14) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Theme.card, in: shape)
+            .overlay { shape.strokeBorder(Theme.text.opacity(0.06), lineWidth: 1).allowsHitTesting(false) }
     }
 
     /// Behind controls at the bottom: the page fades out under them instead of
@@ -385,7 +387,7 @@ struct RsiSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Text(title).font(Theme.label.weight(.medium)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 Text(aside).font(Theme.label.monospacedDigit()).foregroundStyle(Theme.muted)
             }
@@ -410,11 +412,10 @@ struct RsiBadge: View {
     var size: CGFloat = 32
 
     var body: some View {
-        Image(systemName: icon)
-            .font(.system(size: size * 0.42, weight: .semibold))
+        LucideIcon(icon, size: size * 0.5)
             .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(color.opacity(0.13), in: Circle())
+            .background(color.opacity(0.12), in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -422,10 +423,10 @@ struct RsiBadge: View {
 extension RsiInboxItem {
     var icon: String {
         switch kind {
-        case "charter": "doc.text"
-        case "approval": "hand.raised.fill"
-        case "blocker": "exclamationmark"
-        default: "questionmark"
+        case "charter": "file-text"
+        case "approval": "hand"
+        case "blocker": "octagon-alert"
+        default: "message-circle-question"
         }
     }
 

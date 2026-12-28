@@ -104,6 +104,7 @@ export type ChatAction =
   // reloads from disk. pi aborts keep the default drop (a partial protocol
   // message would poison pi's next request).
   | { type: "end_stream" }
+  | { type: "resume_run" }
   // Local `!` bash-mode command: append a running breadcrumb (bash_start) then
   // settle it with the captured output (bash_done). The key is minted by the
   // caller so the two phases address the same message.
@@ -388,6 +389,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         aborted: true,
       };
     }
+    case "resume_run":
+      return resumeRun(state);
     case "bash_start": {
       const msg: RenderedMessage = {
         key: action.key,
@@ -468,6 +471,34 @@ function stopTurnStreams(original: RenderedMessage[]): RenderedMessage[] {
     messages[i] = { ...m, blocks: m.blocks.map((b) => "streaming" in b ? { ...b, streaming: false } : b) };
   }
   return messages;
+}
+
+/** Rejoin a run that was already going when this render was restored from cache
+ *  (the window reloaded mid-turn). Its `agent_start` and `message_start` are not
+ *  sent again, so reopen the slot they would have: the cached tail of the turn,
+ *  whose block indexes the coming deltas continue. */
+function resumeRun(state: ChatState): ChatState {
+  if (state.isStreaming || state.messages.length === 0) return state;
+  let messages = state.messages;
+  if (messages[messages.length - 1].role !== "assistant") {
+    messages = [...messages, { key: genKey("asst"), role: "assistant", blocks: [], createdAt: nowMs() }];
+  }
+  // Tools still running report by call id.
+  const toolIndex = { ...state.toolIndex };
+  for (let i = messages.length - 1; i >= 0 && messages[i].role !== "user"; i--) {
+    messages[i].blocks.forEach((b, blockIdx) => {
+      if (b.kind === "tool_use" && b.id) toolIndex[b.id] = { messageIdx: i, blockIdx };
+    });
+  }
+  return {
+    ...state,
+    messages,
+    toolIndex,
+    isStreaming: true,
+    awaitingAssistant: false,
+    activeAssistantIdx: messages.length - 1,
+    aborted: false,
+  };
 }
 
 /** Settle the active run and surface a recoverable hint for an empty answer.

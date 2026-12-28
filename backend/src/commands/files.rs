@@ -120,7 +120,8 @@ pub async fn read_dropped_file(path: String, max_bytes: u64) -> CmdResult<Droppe
 }
 
 #[host::command]
-pub async fn read_text_file(path: String) -> CmdResult<String> {
+pub async fn read_text_file(app: host::AppHandle, path: String) -> CmdResult<String> {
+    let path = crate::remote_hosts::local_file(&app, path, false).await?;
     // Allow self-contained HTML with embedded images/fonts while bounding IPC payloads.
     const MAX_BYTES: u64 = 32 * 1024 * 1024;
     let meta = std::fs::metadata(&path).map_err(err)?;
@@ -136,6 +137,7 @@ pub async fn read_text_file(path: String) -> CmdResult<String> {
 
 #[host::command]
 pub async fn reveal_in_finder(app: host::AppHandle, path: String) -> CmdResult<()> {
+    let path = crate::remote_hosts::local_file(&app, path, false).await?;
     if !std::path::Path::new(&path).exists() {
         return Err("file not found".into());
     }
@@ -179,6 +181,7 @@ pub async fn open_external(app: host::AppHandle, url: String) -> CmdResult<()> {
 /// action across every file type.
 #[host::command]
 pub async fn open_path(app: host::AppHandle, path: String) -> CmdResult<()> {
+    let path = crate::remote_hosts::local_file(&app, path, false).await?;
     if !std::path::Path::new(&path).exists() {
         return Err("file not found".into());
     }

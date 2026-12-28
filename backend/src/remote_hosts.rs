@@ -560,6 +560,178 @@ pub async fn remote_hosts_rpc(
     }
 }
 
+// ── Files on another Mac ───────────────────────────────────────────────────
+
+const FILES_DIR: &str = "remote-files";
+/// The copies are only a cache; the oldest go once they pass this.
+const FILES_MAX: u64 = 300 << 20;
+/// A file may change on the other Mac; a delivered snapshot never does.
+const FILES_FRESH: Duration = Duration::from_secs(5 * 60);
+
+/// `rh:<host>:<path>` → (host, path), as `remote-hosts.ts` writes it.
+fn parse_ref(path: &str) -> Option<(&str, &str)> {
+    let (id, local) = path.strip_prefix("rh:")?.split_once(':')?;
+    let hex = id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    (hex && !local.is_empty()).then_some((id, local))
+}
+
+/// Where the copy of a remote file lives. It keeps the file's own name, which
+/// is what "Save image" and the app it opens in will show.
+fn copy_path(root: &std::path::Path, id: &str, local: &str, preview: bool) -> std::path::PathBuf {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(format!("{id}\n{local}\n{preview}").as_bytes());
+    let key: String = digest[..12].iter().map(|b| format!("{b:02x}")).collect();
+    let name = std::path::Path::new(local)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
+    // A preview is always a JPEG, whatever the original was.
+    let name = if preview { "preview.jpg".into() } else { name };
+    root.join(key).join(name)
+}
+
+fn is_fresh(copy: &std::path::Path, local: &str) -> bool {
+    let Ok(meta) = std::fs::metadata(copy) else {
+        return false;
+    };
+    local.contains("/runtime-artifacts/")
+        || meta
+            .modified()
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age < FILES_FRESH)
+}
+
+/// Drops the oldest copies until the rest fit in `max`; never `keep`.
+fn prune_copies(root: &std::path::Path, keep: &std::path::Path, max: u64) {
+    let Ok(dirs) = std::fs::read_dir(root) else {
+        return;
+    };
+    let mut copies: Vec<_> = dirs
+        .flatten()
+        .filter_map(|d| {
+            let file = std::fs::read_dir(d.path()).ok()?.flatten().next()?;
+            let meta = file.metadata().ok()?;
+            Some((meta.modified().ok()?, meta.len(), d.path()))
+        })
+        .collect();
+    let mut total: u64 = copies.iter().map(|c| c.1).sum();
+    copies.sort();
+    for (_, len, dir) in copies {
+        if total <= max {
+            break;
+        }
+        if keep.starts_with(&dir) {
+            continue;
+        }
+        if std::fs::remove_dir_all(&dir).is_ok() {
+            total -= len;
+        }
+    }
+}
+
+/// A path this Mac can read: `path` itself, or for a file on another Mac
+/// (`rh:…`) a local copy, fetched the way the phone fetches it.
+pub(crate) async fn local_file(
+    app: &AppHandle,
+    path: String,
+    preview: bool,
+) -> Result<String, String> {
+    let Some((id, local)) = parse_ref(&path) else {
+        return Ok(path);
+    };
+    let root = app.state::<AppState>().app_data_dir.join(FILES_DIR);
+    let copy = copy_path(&root, id, local, preview);
+    // A card and its viewer ask at the same time: the second waits for the
+    // first's copy instead of pulling the file twice.
+    static BUSY: std::sync::OnceLock<
+        Mutex<HashMap<std::path::PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    > = std::sync::OnceLock::new();
+    let busy = BUSY.get_or_init(Default::default);
+    let gate = busy
+        .lock()
+        .unwrap()
+        .entry(copy.clone())
+        .or_default()
+        .clone();
+    let result = {
+        let _held = gate.lock().await;
+        if is_fresh(&copy, local) {
+            Ok(())
+        } else {
+            match fetch_copy(app, id, local, preview, &root, &copy).await {
+                // An older copy beats nothing while the other Mac is away.
+                Err(_) if copy.is_file() => Ok(()),
+                r => r,
+            }
+        }
+    };
+    {
+        // Two holders left: the map and us.
+        let mut busy = busy.lock().unwrap();
+        if Arc::strong_count(&gate) <= 2 {
+            busy.remove(&copy);
+        }
+    }
+    result.map(|_| copy.to_string_lossy().into_owned())
+}
+
+async fn fetch_copy(
+    app: &AppHandle,
+    id: &str,
+    local: &str,
+    preview: bool,
+    root: &std::path::Path,
+    copy: &std::path::Path,
+) -> Result<(), String> {
+    let reply = remote_hosts_rpc(
+        app.clone(),
+        id.to_string(),
+        "artifacts.read".into(),
+        Some(json!({ "path": local, "preview": preview })),
+    )
+    .await?;
+    let data = reply["data"]
+        .as_str()
+        .ok_or("The other Mac sent no file.")?
+        .to_string();
+    let (root, copy) = (root.to_path_buf(), copy.to_path_buf());
+    host::async_runtime::spawn_blocking(move || {
+        let bytes = B64.decode(data).map_err(|e| e.to_string())?;
+        let dir = copy.parent().ok_or("bad path")?;
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        // Never leave half a file under the final name.
+        let part = root.join(format!("{}.part", uuid::Uuid::new_v4()));
+        std::fs::write(&part, bytes)
+            .and_then(|_| std::fs::rename(&part, &copy))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&part);
+                e.to_string()
+            })?;
+        prune_copies(&root, &copy, FILES_MAX);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The local copy of a file on another Mac, for the `asset:` protocol.
+/// `preview` asks for a small JPEG of an image; one the other Mac can't
+/// shrink (an SVG) comes whole.
+#[host::command]
+pub async fn remote_hosts_file(
+    app: AppHandle,
+    path: String,
+    preview: bool,
+) -> Result<String, String> {
+    if preview {
+        if let Ok(copy) = local_file(&app, path.clone(), true).await {
+            return Ok(copy);
+        }
+    }
+    local_file(&app, path, false).await
+}
+
 fn stop(hosts: &RemoteHosts, id: &str) {
     if let Some(l) = hosts.live.lock().unwrap().remove(id) {
         l.task.abort();
@@ -1185,6 +1357,49 @@ mod tests {
         assert_eq!(reply["macName"], "Studio");
         assert_eq!(reply["pad"].as_str().unwrap().len(), 300_000);
         conn.close().await;
+    }
+
+    #[test]
+    fn remote_file_refs_and_copies() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let r = format!("rh:{id}:/Users/x/a:b.png");
+        assert_eq!(parse_ref(&r), Some((id, "/Users/x/a:b.png")));
+        assert_eq!(parse_ref("/Users/x/a.png"), None);
+        assert_eq!(parse_ref("rh:short:/a"), None);
+        let root = std::path::Path::new("/cache");
+        let full = copy_path(root, id, "/Users/x/a.png", false);
+        assert_eq!(full.file_name().unwrap(), "a.png");
+        assert_ne!(
+            full.parent(),
+            copy_path(root, id, "/Users/y/a.png", false).parent()
+        );
+        assert_ne!(
+            full.parent(),
+            copy_path(root, id, "/Users/x/a.png", true).parent()
+        );
+        // A hostile path stays inside the cache.
+        assert_eq!(
+            copy_path(root, id, "/x/../..", false).file_name().unwrap(),
+            "file"
+        );
+    }
+
+    #[test]
+    fn old_copies_are_dropped_first() {
+        let root = std::env::temp_dir().join(format!("cetus-rf-{}", uuid::Uuid::new_v4()));
+        let mk = |dir: &str| {
+            let d = root.join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("f"), [0u8; 10]).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            d.join("f")
+        };
+        let (old, mid, new) = (mk("a"), mk("b"), mk("c"));
+        prune_copies(&root, &new, 20);
+        assert!(!old.exists() && mid.exists() && new.exists());
+        prune_copies(&root, &mid, 5);
+        assert!(mid.exists() && !new.exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[tokio::test]

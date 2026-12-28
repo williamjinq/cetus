@@ -222,8 +222,8 @@ function OwnerRow({
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
-      <StatusDot state={state} />
       <span className="min-w-0 flex-1 truncate">{owner.name}</span>
+      {waiting === 0 && <StatusDot state={state} />}
       <span className="sr-only">{status}</span>
       {waiting > 0 ? (
         <Badge variant="warning" aria-hidden className="h-4 min-w-4 px-1">

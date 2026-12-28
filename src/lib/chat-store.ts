@@ -8,6 +8,8 @@
 // Reducer logic stays in chat-state.ts; this is just the React glue plus an
 // IndexedDB write-through cache for happy-path hydration on cold start.
 
+import { api } from "@/lib/api";
+import { isRemote, onMachine, parseRemote, useRemoteHosts } from "@/lib/remote-hosts";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -494,7 +496,7 @@ export const useChatStore = create<ChatsStore>()((set, get) => ({
     } else {
       segState.delete(id);
     }
-    return set((s) => ({
+    set((s) => ({
       chats: {
         ...s.chats,
         [id]: {
@@ -504,10 +506,13 @@ export const useChatStore = create<ChatsStore>()((set, get) => ({
           hasArtifacts: computeHasArtifacts(messages),
         },
       },
-      // A hydrated (cached, settled) render is never mid-stream.
+      // A cached render starts out settled; rejoinRun reopens it if its run
+      // outlived a window reload.
       streamingIds: withoutStreaming(s.streamingIds, id),
       hydrated: { ...s.hydrated, [id]: true },
     }));
+    // Another Mac's chat is brought up to date by its own snapshot.
+    if (!isRemote(id)) void rejoinRun(id);
   },
   cloneRendered: (fromId, toId, throughKey) => {
     flushPiEvents();
@@ -541,6 +546,32 @@ export const useChatStore = create<ChatsStore>()((set, get) => ({
     return cloned;
   },
 }));
+
+/** A window reload doesn't stop the agent, but the restored render has missed
+ *  the run's opening events. Ask the backend and pick the run back up. */
+async function rejoinRun(id: string) {
+  const current = () => useChatStore.getState().chats[id];
+  const running = async () => (await api.getConversation(id))?.runState === "running";
+  try {
+    const restored = current();
+    if (!(await running())) return;
+    flushPiEvents();
+    // Anything that touched the chat meanwhile (a send, the run's end) knows better.
+    if (current() !== restored) return;
+    useChatStore.setState((s) => step(s, id, { type: "resume_run" }));
+    // The row settles a moment after the run's last event. If we read it in
+    // between, no end is coming: check once more.
+    const resumed = current();
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (await running()) return;
+    flushPiEvents();
+    if (current() === resumed) {
+      useChatStore.getState().piEvent(id, { type: "agent_settled" });
+    }
+  } catch (e) {
+    console.error("rejoin run failed", id, e);
+  }
+}
 
 // ---------- Selectors ----------------------------------------------------
 
@@ -1240,13 +1271,19 @@ export async function loadCachedPreviews(
  *  back to the backend on open — but without pruning it grows without bound
  *  (hundreds of MB), and hydrating against it froze startup. */
 export async function pruneMessageCache(liveIds: Iterable<string>) {
+  // Only the shown Mac's chats are listed: another paired Mac's stay cached.
+  const { hosts, machine } = useRemoteHosts.getState();
+  const unlisted = (id: string) => {
+    const host = parseRemote(id)?.hostId;
+    return !!host && host !== machine && hosts.some((h) => h.id === host);
+  };
   const keep = new Set<string>(liveIds);
   try {
     const all = await idbKeys();
     const stale = all.filter((k): k is string => {
       if (typeof k !== "string") return false;
       const conv = convIdOfCacheKey(k);
-      return conv !== null && !keep.has(conv);
+      return conv !== null && !keep.has(conv) && !unlisted(conv);
     });
     if (stale.length > 0) await idbDelMany(stale);
   } catch {
@@ -1317,6 +1354,13 @@ export function loadLastActive(): string | null {
   } catch {
     return null;
   }
+}
+
+/** The chat to reopen on launch: the last one, unless it is on another Mac than
+ *  the one being shown (a launch starts on this Mac). */
+export function loadRestorableChat(): string | null {
+  const id = loadLastActive();
+  return onMachine(id, useRemoteHosts.getState().machine) ? id : null;
 }
 
 export function saveLastActive(id: string | null) {

@@ -62,7 +62,6 @@ const DOT: Record<string, string> = {
   input: "bg-[var(--brand)] animate-pulse",
   working: "bg-warning animate-pulse",
   failed: "bg-destructive",
-  done: "bg-success",
 };
 
 export function ThreadToolCard({ block }: { block: RenderedBlock }) {
@@ -94,7 +93,7 @@ export function ThreadToolCard({ block }: { block: RenderedBlock }) {
         {info.title || info.message.slice(0, 80)}
       </span>
       <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <span className={cn("size-1.5 rounded-full", DOT[state])} />
+        {DOT[state] && <span className={cn("size-1.5 rounded-full", DOT[state])} />}
         {t(
           state === "input"
             ? "threads.status.input"
@@ -111,7 +110,6 @@ export function ThreadToolCard({ block }: { block: RenderedBlock }) {
 }
 
 const REPORT_DOT: Record<string, string> = {
-  finished: "bg-success",
   needs_input: "bg-[var(--brand)]",
   error: "bg-destructive",
 };
@@ -168,9 +166,11 @@ export function ThreadReportCard({ report }: { report: ParsedReport }) {
       className="tactile-card-interactive flex w-full max-w-md flex-col gap-1 rounded-lg border-border bg-card px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <span className={cn("size-1.5 shrink-0 rounded-full", REPORT_DOT[report.status] ?? "bg-muted-foreground")} />
+        {REPORT_DOT[report.status] && (
+          <span className={cn("size-1.5 shrink-0 rounded-full", REPORT_DOT[report.status])} />
+        )}
         <span className="shrink-0">
-          {REPORT_DOT[report.status]
+          {report.status === "finished" || REPORT_DOT[report.status]
             ? t(`coordinator.report.${report.status}`)
             : t("coordinator.report")}
         </span>

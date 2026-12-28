@@ -490,9 +490,7 @@ export function WorkspaceGroupView({
               <MessageSquare />
             </HeaderGlyph>
           ) : remote ? (
-            <HeaderGlyph>
-              <Folder />
-            </HeaderGlyph>
+            <FolderAvatar dir={group.dir} name={label} className="mr-1.5" />
           ) : missing ? (
             <HeaderGlyph className="text-destructive">
               <FolderX />
@@ -651,7 +649,8 @@ export function SortableWorkspaceGroup(
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: props.group.dir });
+    // Another Mac orders its own folders.
+  } = useSortable({ id: props.group.dir, disabled: props.remote });
   return (
     <div
       ref={setNodeRef}
@@ -793,6 +792,7 @@ export function SortableWorkspaceFilterRow({
   onSelect,
   hint,
   menu,
+  remote,
 }: {
   dir: string;
   label: string;
@@ -801,6 +801,8 @@ export function SortableWorkspaceFilterRow({
   onSelect: () => void;
   hint?: string;
   menu?: ReactNode;
+  /** On another Mac: fixed place, plain folder icon, no menu. */
+  remote?: boolean;
 }) {
   const {
     attributes,
@@ -809,7 +811,7 @@ export function SortableWorkspaceFilterRow({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: dir });
+  } = useSortable({ id: dir, disabled: remote });
   return (
     <SidebarMenuItem
       ref={setNodeRef}
@@ -818,13 +820,13 @@ export function SortableWorkspaceFilterRow({
     >
       <WorkspaceFilterButton
         label={label}
-        icon={<FolderAvatar dir={dir} name={label} editable="anchor" />}
+        icon={<FolderAvatar dir={dir} name={label} editable={remote ? undefined : "anchor"} />}
         activity={activity}
         hint={hint}
         active={active}
         onSelect={onSelect}
         handleProps={{ ...attributes, ...listeners }}
-        menu={menu}
+        menu={remote ? undefined : menu}
       />
     </SidebarMenuItem>
   );

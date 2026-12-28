@@ -11,6 +11,15 @@ struct CetusApp: App {
     init() {
         // Watch the keyboard before any composer appears.
         _ = KeyboardState.shared
+        // What waits on you is amber, as in the desktop sidebar.
+        let bar = UITabBarAppearance()
+        for layout in [bar.stackedLayoutAppearance, bar.inlineLayoutAppearance, bar.compactInlineLayoutAppearance] {
+            for state in [layout.normal, layout.selected] {
+                state.badgeBackgroundColor = UIColor(Theme.warning)
+                state.badgeTextAttributes = [.foregroundColor: UIColor(hex: 0x1A1A1E)]
+            }
+        }
+        UITabBar.appearance().standardAppearance = bar
     }
 
     var body: some Scene {
@@ -96,42 +105,33 @@ struct HomeTabs: View {
                     Label {
                         Text("Chats")
                     } icon: {
-                        Image(uiImage: TabIcon.symbol("bubble.left.and.bubble.right", selected: tab == .chats))
+                        Image(uiImage: TabIcon.chats)
                     }
                 }
                 .tag(Tab.chats)
             RsiView()
                 .tabItem {
-                    Label { Text("RSI") } icon: { Image(uiImage: TabIcon.rsi(selected: tab == .rsi)) }
+                    Label { Text("RSI") } icon: { Image(uiImage: TabIcon.rsi) }
                 }
                 .tag(Tab.rsi)
                 .badge(store.rsi.waitingCount)
         }
-        .tint(Theme.accent)
+        // Neutral, like the desktop sidebar: the accent is for state.
+        .tint(Theme.text)
         .onChange(of: store.pendingOpen, initial: true) { _, id in if id != nil { tab = .chats } }
         .onChange(of: store.pendingRsi, initial: true) { _, id in if id != nil { tab = .rsi } }
     }
 }
 
-/// Tab bar glyphs. The bar sizes plain SF Symbols itself, and large, but keeps
-/// an image's own size, so these are drawn at a set one. Outline until picked,
-/// filled on the tab you're on.
+/// Tab bar glyphs: the lines the desktop sidebar uses for the same places. The
+/// bar keeps an image's own size, so these are drawn at a set one.
 @MainActor
 private enum TabIcon {
-    /// 12 pt: the two bubbles are wide, and at this size as tall as the RSI mark.
-    static func symbol(_ name: String, selected: Bool) -> UIImage {
-        let config = UIImage.SymbolConfiguration(pointSize: 12, weight: selected ? .semibold : .regular)
-        return UIImage(systemName: selected ? name + ".fill" : name, withConfiguration: config)?
-            .withRenderingMode(.alwaysTemplate) ?? UIImage()
-    }
-
-    static func rsi(selected: Bool) -> UIImage { selected ? rsiOn : rsiOff }
-
-    private static let rsiOn = draw("RsiGlyphFill")
-    private static let rsiOff = draw("RsiGlyph")
+    static let chats = draw("lucide-message-square")
+    static let rsi = draw("RsiGlyph")
 
     private static func draw(_ asset: String) -> UIImage {
-        let size = CGSize(width: 18, height: 18)
+        let size = CGSize(width: 21, height: 21)
         return UIGraphicsImageRenderer(size: size).image { _ in
             UIImage(named: asset)?.draw(in: CGRect(origin: .zero, size: size))
         }

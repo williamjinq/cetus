@@ -44,14 +44,14 @@ function Row({ owner, onOpen }: { owner: Owner; onOpen: (id: string) => void }) 
         onClick={() => onOpen(owner.id)}
         className="group flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-accent hover:text-foreground motion-reduce:transition-none"
       >
-        <StatusDot state={state} />
         <span className="min-w-0 truncate text-foreground/85">{owner.name}</span>
         {last && (
           <span className="min-w-0 shrink-[2] truncate text-xs tabular-nums">
             {fmt(last.value)} {last.name}
           </span>
         )}
-        <span className="ml-auto shrink-0 text-xs">
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs">
+          <StatusDot state={state} />
           {owner.openInbox > 0
             ? t("row.waiting", { count: owner.openInbox })
             : t(`state.${state}`)}

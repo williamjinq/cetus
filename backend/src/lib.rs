@@ -258,6 +258,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         remote_hosts::remote_hosts_remove,
         remote_hosts::remote_hosts_reconnect,
         remote_hosts::remote_hosts_rpc,
+        remote_hosts::remote_hosts_file,
         remote::revoke_remote_device,
         remote::set_remote_sidebar,
         remote::set_remote_draft,

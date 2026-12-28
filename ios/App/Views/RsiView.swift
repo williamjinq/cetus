@@ -9,7 +9,7 @@ struct RsiView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 24) {
                     HostHeader().padding(.horizontal, 4).padding(.top, 6)
                     if store.rsi.waitingCount > 0 { waiting }
                     if store.rsi.projects.isEmpty { placeholder } else { projects }
@@ -55,7 +55,7 @@ struct RsiView: View {
                 ForEach(store.rsi.blocked) { p in
                     WaitingRow(
                         title: "Stopped until you answer", about: "\(p.name) · Needs your reply",
-                        icon: "exclamationmark", color: Theme.danger, divided: p.id != store.rsi.blocked.first?.id
+                        icon: "message-circle-question", color: Theme.danger, divided: p.id != store.rsi.blocked.first?.id
                     ) {
                         if let run = p.lastConversationId { path.append(.chat(run)) }
                     }
@@ -77,7 +77,7 @@ struct RsiView: View {
 
     private var projects: some View {
         RsiSection(title: "Projects") {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 ForEach(store.rsi.projects) { p in
                     Button { path.append(.rsiProject(p.id)) } label: { ProjectCard(project: p) }
                         .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -88,17 +88,14 @@ struct RsiView: View {
 
     private var placeholder: some View {
         VStack(spacing: 10) {
-            Image("RsiGlyph")
-                .resizable()
-                .frame(width: 56, height: 56)
-                .foregroundStyle(Theme.accent)
-                .padding(.bottom, 6)
-                .accessibilityHidden(true)
+            if store.rsi.unsupported || store.rsi.loaded || store.link.problem != nil {
+                GlyphGlow().padding(.bottom, 28)
+            }
             if store.rsi.unsupported {
-                Text("Update Cetus on your Mac").font(.headline)
+                Text("Update Cetus on your Mac").font(.headline).foregroundStyle(Theme.text)
                 Text("This Mac’s version can’t show its RSI projects here yet.")
             } else if store.rsi.loaded {
-                Text("Hand off a goal, not a task").font(.headline)
+                Text("Hand off a goal, not a task").font(.headline).foregroundStyle(Theme.text)
                 Text("An RSI project is an agent that keeps working toward one goal and improves how it works. Start one on your Mac and it shows up here.")
             } else if store.link.problem != nil {
                 Text("Projects will appear when your Mac is back.")
@@ -130,7 +127,7 @@ private struct WaitingRow: View {
                 RsiBadge(icon: icon, color: color)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(Theme.row.weight(.medium))
+                        .font(.callout.weight(.medium))
                         .foregroundStyle(Theme.text)
                         .lineLimit(2)
                     HStack(spacing: 8) {
@@ -166,9 +163,9 @@ private struct ProjectCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                RsiMark(project: project)
+                RsiMark(project: project, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(project.name).font(.headline).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(project.name).font(.callout.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     RsiStatus(project: project)
                 }
                 Spacer(minLength: 0)
@@ -177,14 +174,14 @@ private struct ProjectCard: View {
                 HStack(alignment: .bottom, spacing: 20) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(RsiFormat.number(last.value))
-                            .font(.title.weight(.semibold).monospacedDigit())
+                            .font(.title2.weight(.semibold).monospacedDigit())
                             .tracking(-0.5)
                             .foregroundStyle(Theme.text)
                         Text(metric.name).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     .layoutPriority(1)
                     Spacer(minLength: 0)
-                    RsiTrend(points: metric.points).frame(minWidth: 80, maxWidth: 150).frame(height: 46)
+                    RsiTrend(points: metric.points, line: 1.5).frame(minWidth: 80, maxWidth: 140).frame(height: 36)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -202,14 +199,16 @@ private struct ProjectCard: View {
     }
 }
 
-/// Dot and words: state is never color alone.
+/// The state in words, with a dot only when there is something to notice.
 struct RsiStatus: View {
     let project: RsiProject
     @Environment(RemoteStore.self) private var store
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(running ? Theme.accent : state.color).frame(width: 6, height: 6)
+            if let color = running ? Theme.accent : state.color {
+                Circle().fill(color).frame(width: 6, height: 6)
+            }
             Text(running ? "Running" : state.label)
         }
         .font(Theme.meta)
@@ -219,13 +218,13 @@ struct RsiStatus: View {
 
     private var running: Bool { store.isRunning(project) && !store.rsi.blocked.contains(project) }
 
-    private var state: (label: String, color: Color) {
+    private var state: (label: String, color: Color?) {
         if store.rsi.blocked.contains(project) { return ("Waiting on you", Theme.warning) }
-        if project.status == "paused" { return ("Paused", Theme.faint) }
+        if project.status == "paused" { return ("Paused", nil) }
         if store.rsi.open.contains(where: { $0.projectId == project.id }) { return ("Waiting on you", Theme.warning) }
         if project.status == "onboarding" { return ("Setting up", Theme.info) }
         if project.stalled { return ("Stalled", Theme.danger) }
-        if let next = project.nextRunAt { return ("Next \(RsiFormat.next(next))", Theme.success) }
-        return ("Active", Theme.success)
+        if let next = project.nextRunAt { return ("Next \(RsiFormat.next(next))", nil) }
+        return ("Active", nil)
     }
 }

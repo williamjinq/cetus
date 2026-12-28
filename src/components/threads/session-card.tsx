@@ -84,12 +84,12 @@ const STATUS_STYLE: Record<
   },
   review: { dot: "bg-info", text: "text-info", key: "threads.status.review" },
   unread: {
-    dot: "bg-success",
-    text: "text-success",
+    dot: "",
+    text: "text-foreground",
     key: "threads.status.unread",
   },
   idle: {
-    dot: "bg-muted-foreground/35",
+    dot: "",
     text: "text-muted-foreground",
     key: "threads.status.idle",
   },
@@ -260,7 +260,7 @@ export const SessionCard = memo(function SessionCard({
               style.text,
             )}
           >
-            <span className={cn("size-1.5 rounded-full", style.dot)} />
+            {style.dot && <span className={cn("size-1.5 rounded-full", style.dot)} />}
             {t(style.key)}
           </span>
           {streaming && activity.startedAt !== null && (

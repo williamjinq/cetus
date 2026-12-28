@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { useTranslation } from "@/lib/i18n";
 import { workspaceName as shorten } from "@/lib/paths";
+import { machineFolders, parseRemote, useRemoteHosts } from "@/lib/remote-hosts";
 import {
   loadRecentWorkspaces,
   rememberRecentWorkspace,
@@ -49,7 +50,7 @@ const ADD_REMOTE = "__add_remote__";
 
 export function WorkspacePicker({
   workspaceDir,
-  defaultWorkspace,
+  defaultWorkspace: localDefault,
   onChange,
   disabled,
   excludeDefault = false,
@@ -61,6 +62,13 @@ export function WorkspacePicker({
   // The default workspace surfaces as "Chat" (never its on-disk folder name) —
   // users aren't meant to perceive it as a folder.
   const { t: tSidebar } = useTranslation("sidebar");
+  // A folder on another Mac picks among that Mac's folders.
+  const layouts = useRemoteHosts((s) => s.layouts);
+  const host = parseRemote(workspaceDir ?? localDefault)?.hostId ?? null;
+  const { defaultWorkspace, dirs: hostDirs } = useMemo(
+    () => machineFolders({ machine: host, layouts }, localDefault, []),
+    [host, layouts, localDefault],
+  );
   const displayName = (dir: string) =>
     dir === defaultWorkspace ? tSidebar("workspace.default") : shorten(dir);
   const [recent, setRecent] = useState<string[]>([]);
@@ -79,11 +87,11 @@ export function WorkspacePicker({
     const set = new Set<string>();
     if (current) set.add(current);
     if (defaultWorkspace && !excludeDefault) set.add(defaultWorkspace);
-    for (const d of recent) {
+    for (const d of host ? hostDirs : recent) {
       if (!excludeDefault || d !== defaultWorkspace) set.add(d);
     }
     return Array.from(set);
-  }, [current, defaultWorkspace, excludeDefault, recent]);
+  }, [current, defaultWorkspace, excludeDefault, recent, host, hostDirs]);
 
   function remember(dir: string) {
     setRecent(rememberRecentWorkspace(dir));
@@ -166,15 +174,19 @@ export function WorkspacePicker({
               </span>
             </SelectItem>
           ))}
-          <SelectSeparator />
-          <SelectItem value={ADD_REMOTE} className="text-xs text-muted-foreground">
-            <Server className="size-4" />
-            {t("workspace.addRemote")}
-          </SelectItem>
-          <SelectItem value={ADD_FOLDER} className="text-xs text-muted-foreground">
-            <FolderPlus className="size-4" />
-            {t("workspace.addFolder")}
-          </SelectItem>
+          {!host && (
+            <>
+              <SelectSeparator />
+              <SelectItem value={ADD_REMOTE} className="text-xs text-muted-foreground">
+                <Server className="size-4" />
+                {t("workspace.addRemote")}
+              </SelectItem>
+              <SelectItem value={ADD_FOLDER} className="text-xs text-muted-foreground">
+                <FolderPlus className="size-4" />
+                {t("workspace.addFolder")}
+              </SelectItem>
+            </>
+          )}
         </SelectContent>
       </Select>
       <Dialog open={remoteOpen} onOpenChange={setRemoteOpen}>

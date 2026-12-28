@@ -43,7 +43,7 @@ interface ResourcesSnapshot {
 const KIND_DOT: Record<ResourceRow["kind"], string> = {
   app: "bg-muted-foreground/60",
   engine: "bg-info",
-  agent: "bg-success",
+  agent: "bg-muted-foreground/60",
   helper: "bg-muted-foreground/40",
   other: "bg-muted-foreground/40",
 };

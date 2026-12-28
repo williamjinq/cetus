@@ -426,7 +426,6 @@ function RuntimeStatus({ state }: { state: RowState }) {
           : "text-muted-foreground",
       )}
     >
-      {state === "ready" && <span className="onb-ready-dot" />}
       <span className="truncate">{label}</span>
     </span>
   );

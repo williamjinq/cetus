@@ -245,7 +245,7 @@ private struct ChatContent: View {
                         HStack(spacing: 4) {
                             Text(store.folderName(c.workspaceDir))
                             Text("·")
-                            Image(systemName: "laptopcomputer").font(.system(size: 9))
+                            LucideIcon("laptop", size: 13)
                             // Changes only when there is something to know:
                             // reconnecting and refreshing go unmentioned.
                             Text(store.link.problem ?? store.selectedHost?.macName ?? "Mac")
@@ -331,9 +331,7 @@ private struct ChatContent: View {
     private func emptyTranscript(height: CGFloat) -> some View {
         if model.loaded && !model.stale {
             VStack(spacing: 8) {
-                Image(systemName: "bubble.left.and.text.bubble.right")
-                    .font(.system(size: 28, weight: .light))
-                    .foregroundStyle(Theme.faint)
+                GlyphGlow(size: 96).padding(.bottom, 24)
                 Text("No messages yet")
                     .font(.headline)
                     .foregroundStyle(Theme.text)
@@ -1129,8 +1127,7 @@ private struct ControlCard: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: control.isQuestion ? "questionmark.bubble.fill" : "hand.raised.fill")
-                .font(.system(size: 13, weight: .semibold))
+            LucideIcon(control.isQuestion ? "message-circle-question" : "hand", size: 16)
                 .foregroundStyle(tone)
                 .frame(width: 30, height: 30)
                 .background(tone.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))

@@ -148,12 +148,7 @@ struct NewChatView: View {
                 }
             } label: {
                 FieldCard(label: "Mac") {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(store.link == .online ? Theme.success : Theme.faint)
-                            .frame(width: 8, height: 8)
-                        Text(store.selectedHost?.macName ?? "Mac").lineLimit(1)
-                    }
+                    Text(store.selectedHost?.macName ?? "Mac").lineLimit(1)
                 }
             }
             .buttonStyle(.plain)

@@ -11,7 +11,7 @@ const ITEMS = [
   },
   { k: "working", dot: "bg-warning motion-safe:animate-pulse", key: "threads.status.working" },
   { k: "review", dot: "bg-info", key: "threads.status.review" },
-  { k: "done", dot: "bg-success", key: "threads.status.unread" },
+  { k: "done", dot: null, key: "threads.status.unread" },
 ] as const;
 
 /** Dot + count per state that needs attention; renders nothing when the
@@ -30,7 +30,9 @@ export function ActivityBadges({
   className?: string;
 }) {
   const { t } = useTranslation("board");
-  const shown = ITEMS.filter((i) => (counts?.[i.k] ?? 0) > 0);
+  // Finished-but-unread needs its label to mean anything, so sidebar rows
+  // leave it to the unread mark on the chat itself.
+  const shown = ITEMS.filter((i) => (counts?.[i.k] ?? 0) > 0 && (labels || i.dot));
   if (!counts || shown.length === 0) return null;
   return (
     <span
@@ -43,7 +45,7 @@ export function ActivityBadges({
       {shown.map((i) => {
         const body = (
           <>
-            <span className={cn("size-1.5 rounded-full", i.dot)} />
+            {i.dot && <span className={cn("size-1.5 rounded-full", i.dot)} />}
             {counts[i.k]}
             {labels && <span>{t(i.key)}</span>}
           </>

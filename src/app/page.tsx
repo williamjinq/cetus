@@ -15,11 +15,21 @@ import {
 } from "@/lib/folder-sessions";
 import { useInputIds } from "@/lib/session-activity";
 import { api, onUpdateAvailable, onUpdateReady } from "@/lib/api";
-import { onRemoteResync, parseRemote } from "@/lib/remote-hosts";
+import {
+  isRemote,
+  machineFolders,
+  onMachine,
+  onRemoteResync,
+  parseRemote,
+  pendingDefaultDir,
+  selectMachine,
+  useRemoteHosts,
+} from "@/lib/remote-hosts";
 import {
   installChatPersistence,
   loadCachedMessages,
   loadLastActive,
+  loadRestorableChat,
   pruneMessageCache,
   saveLastActive,
 } from "@/lib/chat-store";
@@ -571,9 +581,10 @@ export default function Home() {
     [chatStore],
   );
 
+  const machine = useRemoteHosts((s) => s.machine);
   useEffect(() => {
     refreshList().catch(console.error);
-  }, [refreshList]);
+  }, [refreshList, machine]);
 
   useEffect(() => {
     if (!detailId) return;
@@ -588,6 +599,8 @@ export default function Home() {
   // never leave that orphan id driving the cold-conversation skeleton.
   useEffect(() => {
     if (!conversationsLoaded || !activeId) return;
+    // Another Mac's list loads on its own time.
+    if (isRemote(activeId)) return;
     if (conversations.some((c) => c.id === activeId)) return;
     pendingSelectRef.current = null;
     activeIdRef.current = null;
@@ -655,7 +668,7 @@ export default function Home() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const lastId = loadLastActive();
+      const lastId = loadRestorableChat();
       if (!lastId) return;
       if (viewRef.current !== "chat") return;
       pendingSelectRef.current = lastId;
@@ -940,6 +953,9 @@ export default function Home() {
     setView,
   });
 
+  /** The Chat folder of the Mac being shown. */
+  const shownDefaultDir = () =>
+    machineFolders(useRemoteHosts.getState(), defaultWorkspace, []).defaultWorkspace;
   /** "New chat" only resets the local view to the hero — the backend
    *  conversation row is created lazily on the first send. This way clicking
    *  New chat multiple times never spawns orphan Untitled rows in the
@@ -948,8 +964,12 @@ export default function Home() {
     // "New chat" is a conversations action — land on the chat hero even when
     // triggered from the Automations destination.
     setView("chat");
+    // Always on the Mac being shown.
+    const { machine } = useRemoteHosts.getState();
     if (nextWorkspaceDir) {
       setWorkspaceDir(nextWorkspaceDir);
+    } else if (!onMachine(workspaceDir, machine)) {
+      setWorkspaceDir(shownDefaultDir() || null);
     }
     // Invalidate a cold selection/restore before its async cache or backend
     // work can finish on top of the new-chat hero.
@@ -998,6 +1018,8 @@ export default function Home() {
         setDetailId(id);
         return;
       }
+      // Opened from elsewhere (a notification, the switcher): show its Mac.
+      selectMachine(parseRemote(id)?.hostId ?? null);
       const m = modeRef.current;
       if (m === "board") {
         setView("board");
@@ -1111,19 +1133,58 @@ export default function Home() {
     },
     [onSelectChat],
   );
+  /** Show another Mac (null: this one), like the phone's picker: its chats and
+   *  folders replace the list, on a fresh chat there. */
+  const onSelectMachine = (hostId: string | null) => {
+    if (useRemoteHosts.getState().machine === hostId) return;
+    selectMachine(hostId);
+    setDetailId(null);
+    setBoardWorkspaceFilter(null);
+    if (modeRef.current === "board") {
+      setView("board");
+      setWorkspaceDir(shownDefaultDir() || null);
+    } else {
+      onNew(shownDefaultDir() || undefined);
+    }
+  };
+  const onSelectMachineRef = useRef(onSelectMachine);
+  onSelectMachineRef.current = onSelectMachine;
+  const selectShownMachine = useCallback(
+    (hostId: string | null) => onSelectMachineRef.current(hostId),
+    [],
+  );
+  const machineLayout = useRemoteHosts((s) => (machine ? s.layouts[machine] : undefined));
+  // A chat reached any other way (back / forward) brings its Mac along.
+  useEffect(() => {
+    if (activeId) selectMachine(parseRemote(activeId)?.hostId ?? null);
+  }, [activeId]);
+  // The new chat waited in a stand-in folder until the Mac's own was known.
+  useEffect(() => {
+    const dir = machineLayout?.defaultWorkspace;
+    if (machine && dir) {
+      setWorkspaceDir((d) => (d === pendingDefaultDir(machine) ? dir : d));
+    }
+  }, [machine, machineLayout]);
+  // Threads are kept for this Mac's folders only.
+  useEffect(() => {
+    if (view !== "threads" || !machine) return;
+    selectMachine(null);
+    setBoardWorkspaceFilter(defaultWorkspace || null);
+    setWorkspaceDir(defaultWorkspace || null);
+  }, [view, machine, defaultWorkspace]);
   const onNewSidebar = useCallback(
     (nextWorkspaceDir?: string) => {
       const taskWorkspace =
         viewRef.current === "board" &&
         nextWorkspaceDir &&
-        nextWorkspaceDir !== defaultWorkspace
+        nextWorkspaceDir !== shownDefaultDir()
           ? nextWorkspaceDir
           : null;
       if (taskWorkspace) {
         setWorkspaceDir(taskWorkspace);
         setNewTaskOpen(true);
       } else {
-        onNew(nextWorkspaceDir || defaultWorkspace || undefined);
+        onNew(nextWorkspaceDir || shownDefaultDir() || undefined);
       }
     },
     [defaultWorkspace],
@@ -1832,6 +1893,7 @@ export default function Home() {
     onSelectChat,
     onNew,
     onNewSidebar,
+    onSelectMachine: selectShownMachine,
     onNewThread,
     openNewTask,
     onSidebarWorkspaceFilter,

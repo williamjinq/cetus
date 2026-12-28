@@ -115,10 +115,10 @@ struct ConversationListView: View {
                 .padding(.horizontal, 8)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
-            ActionRow(title: "New chat", systemImage: "plus") {
+            ActionRow(title: "New chat", icon: "circle-plus") {
                 path.append(.newChat(folder: nil))
             }
-            ActionRow(title: store.showArchived ? "Back to chats" : "Archived", systemImage: store.showArchived ? "arrow.uturn.backward" : "archivebox") {
+            ActionRow(title: store.showArchived ? "Back to chats" : "Archived", icon: store.showArchived ? "undo-2" : "archive") {
                 store.showArchived.toggle()
             }
         }
@@ -133,8 +133,7 @@ struct ConversationListView: View {
             Button {
                 addingFolder = true
             } label: {
-                Image(systemName: "folder.badge.plus")
-                    .font(.subheadline)
+                LucideIcon("folder-plus")
                     .foregroundStyle(Theme.muted)
                     .frame(width: 32, height: 32)
             }
@@ -303,18 +302,14 @@ struct HostHeader: View {
                             Text(store.selectedHost?.macName ?? "Mac")
                                 .font(.headline)
                                 .foregroundStyle(Theme.text)
-                            Image(systemName: "chevron.down")
-                                .font(.caption2.weight(.semibold))
+                            LucideIcon("chevron-down", size: 14)
                                 .foregroundStyle(Theme.faint)
                         }
                         .lineLimit(1)
-                        HStack(spacing: 5) {
-                            Circle().fill(color).frame(width: 6, height: 6)
-                            Text(label)
-                                .lineLimit(1)
-                                .font(Theme.meta)
-                                .foregroundStyle(Theme.muted)
-                        }
+                        Text(label)
+                            .lineLimit(1)
+                            .font(Theme.meta)
+                            .foregroundStyle(store.link == .unpaired ? Theme.danger : Theme.muted)
                     }
                 }
                 .contentShape(Rectangle())
@@ -328,8 +323,8 @@ struct HostHeader: View {
                 Button("Pair") { pairing = true }
             }
             HStack(spacing: 0) {
-                BarButton(label: "Usage", systemImage: "gauge.with.dots.needle.33percent") { showUsage = true }
-                BarButton(label: "Settings", systemImage: "gearshape") { showSettings = true }
+                BarButton(label: "Usage", icon: "gauge") { showUsage = true }
+                BarButton(label: "Settings", icon: "settings") { showSettings = true }
             }
             .padding(.trailing, -8)
         }
@@ -358,26 +353,18 @@ struct HostHeader: View {
         guard ago != "now" else { return "Updated just now" }
         return ago.last.map("mhd".contains) == true ? "Updated \(ago) ago" : "Updated \(ago)"
     }
-
-    private var color: Color {
-        switch store.link {
-        case .online: Theme.success
-        case .settling, .offline: Theme.faint
-        case .unpaired: Theme.danger
-        }
-    }
 }
 
 private struct ActionRow: View {
     let title: String
-    let systemImage: String
+    let icon: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 17, weight: .regular))
+                LucideIcon(icon, size: 19)
+                    .foregroundStyle(Theme.muted)
                     .frame(width: 24)
                 Text(title)
                     .font(Theme.row)
@@ -403,8 +390,7 @@ private struct GroupHeader: View {
             Button(action: onToggle) {
                 HStack(spacing: 10) {
                     if group.isPinned {
-                        Image(systemName: "pin")
-                            .font(.system(size: 12, weight: .medium))
+                        LucideIcon("pin", size: 16)
                             .foregroundStyle(Theme.muted)
                             .frame(width: 22, height: 22)
                     } else {
@@ -414,8 +400,7 @@ private struct GroupHeader: View {
                         .font(Theme.label.weight(.medium))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                    LucideIcon("chevron-right", size: 14)
                         .foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(collapsed ? 0 : 90))
                     Spacer()
@@ -425,8 +410,7 @@ private struct GroupHeader: View {
             .buttonStyle(.plain)
             if !group.isPinned {
                 Button(action: onNew) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15))
+                    LucideIcon("plus")
                         .foregroundStyle(Theme.muted)
                         .frame(width: 36, height: 36)
                 }
@@ -487,13 +471,12 @@ struct RowButtonStyle: ButtonStyle {
 
 private struct BarButton: View {
     let label: String
-    let systemImage: String
+    let icon: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 18, weight: .light))
+            LucideIcon(icon, size: 20)
                 .foregroundStyle(Theme.muted)
                 .frame(width: 44, height: 44)
         }

@@ -49,13 +49,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { hostName, parseRemote, useRemoteHosts } from "@/lib/remote-hosts";
 import {
+  artifactCardUrl,
   artifactFallbackPath,
   artifactKey,
   artifactPreviewPath,
   artifactUrl,
   artifactsFromDetails,
   formatBytes,
+  loadsOnClick,
   type ArtifactDetails,
 } from "@/lib/artifact";
 import { useChatStore } from "@/lib/chat-store";
@@ -245,6 +248,14 @@ function Thumbnail({
 }) {
   const { t } = useTranslation("chat");
   const office = officeKind(artifact);
+  if (loadsOnClick(artifact)) {
+    return (
+      <IconThumb
+        Icon={artifact.artifactKind === "video" ? Play : FileText}
+        label={extLabel(artifact, t)}
+      />
+    );
+  }
   if (office === "spreadsheet") {
     return (
       <SpreadsheetThumbnail
@@ -337,10 +348,17 @@ function Thumbnail({
   }
 }
 
-function useResolvedImageUrl(artifact: ArtifactDetails) {
-  const primary = artifactUrl(artifactPreviewPath(artifact));
+function useResolvedImageUrl(artifact: ArtifactDetails, card = false) {
+  const urlOf = (path: string) =>
+    card ? artifactCardUrl(path, artifact.sizeBytes) : artifactUrl(path);
+  const primary = urlOf(artifactPreviewPath(artifact));
   const fallbackRaw = artifactFallbackPath(artifact);
-  const fallback = fallbackRaw ? artifactUrl(fallbackRaw) : null;
+  const fallback = fallbackRaw ? urlOf(fallbackRaw) : null;
+  // An image on another Mac that failed is tried again once that Mac is back.
+  const hostId = parseRemote(artifact.path)?.hostId;
+  const online = useRemoteHosts(
+    (s) => !hostId || s.hosts.find((h) => h.id === hostId)?.status === "online",
+  );
   const [src, setSrc] = useState(primary);
   const [triedFallback, setTriedFallback] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -349,7 +367,7 @@ function useResolvedImageUrl(artifact: ArtifactDetails) {
     setSrc(primary);
     setTriedFallback(false);
     setFailed(false);
-  }, [primary, fallback]);
+  }, [primary, fallback, online]);
 
   const onError = useCallback(() => {
     if (!triedFallback && fallback) {
@@ -363,15 +381,23 @@ function useResolvedImageUrl(artifact: ArtifactDetails) {
   return { src, failed, onError };
 }
 
+/** Why a file can't be shown: gone from this Mac, or its Mac can't be reached. */
+function missingText(artifact: ArtifactDetails, t: Translator): string {
+  const remote = parseRemote(artifact.path);
+  return remote
+    ? t("artifact.remoteFailed", { name: hostName(remote.hostId) })
+    : t("artifact.fileMissing");
+}
+
 function ImageThumbnail({ artifact }: { artifact: ArtifactDetails }) {
   const { t } = useTranslation("chat");
-  const { src, failed, onError } = useResolvedImageUrl(artifact);
+  const { src, failed, onError } = useResolvedImageUrl(artifact, true);
   if (failed) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted/30 px-4 text-center">
         <ImageOff className="size-8 text-muted-foreground/45" />
         <span className="text-xs font-medium text-muted-foreground">
-          {t("artifact.fileMissing")}
+          {missingText(artifact, t)}
         </span>
       </div>
     );
@@ -798,15 +824,29 @@ function CopySourceButton({ artifact }: { artifact: ArtifactDetails }) {
 function FullImagePreview({ artifact }: { artifact: ArtifactDetails }) {
   const { t } = useTranslation("chat");
   const { src, failed, onError } = useResolvedImageUrl(artifact);
+  // From another Mac the original takes a while: the chat's small version,
+  // already here, stands in until it arrives.
+  const small = artifactCardUrl(artifactPreviewPath(artifact), artifact.sizeBytes);
+  const [ready, setReady] = useState<string | null>(null);
+  useEffect(() => {
+    if (src === small || failed) return;
+    const img = new Image();
+    img.onload = () => setReady(src);
+    img.onerror = onError;
+    img.src = src;
+    return () => {
+      img.onload = img.onerror = null;
+    };
+  }, [src, small, failed, onError]);
   if (failed) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 px-6 text-center text-muted-foreground">
         <ImageOff className="size-12 opacity-40" />
         <p className="text-sm font-medium text-foreground/80">
-          {t("artifact.fileMissing")}
+          {missingText(artifact, t)}
         </p>
         <p className="max-w-xl break-all font-mono text-xs text-muted-foreground/80">
-          {artifact.path}
+          {parseRemote(artifact.path)?.local ?? artifact.path}
         </p>
       </div>
     );
@@ -815,10 +855,10 @@ function FullImagePreview({ artifact }: { artifact: ArtifactDetails }) {
     <div className="flex h-full w-full items-center justify-center p-4">
       <ImageContextMenu artifact={artifact}>
         <img
-          src={src}
+          src={src === small || ready === src ? src : small}
           alt={artifact.caption ?? artifact.name}
           className="max-h-full max-w-full object-contain"
-          onError={onError}
+          onError={src === small || ready === src ? onError : undefined}
         />
       </ImageContextMenu>
     </div>
@@ -933,7 +973,7 @@ async function openArtifactExternal(artifact: ArtifactDetails, t: Translator): P
         // Fall through to missing toast below.
       }
     }
-    toast.error(t("artifact.fileMissing"));
+    toast.error(missingText(artifact, t));
   }
 }
 
@@ -952,7 +992,7 @@ async function saveArtifactCopy(artifact: ArtifactDetails, t: Translator): Promi
         // Fall through to missing toast below.
       }
     }
-    toast.error(t("artifact.fileMissing"));
+    toast.error(missingText(artifact, t));
   }
 }
 
@@ -960,7 +1000,9 @@ async function revealArtifactInFinder(artifact: ArtifactDetails, t: Translator):
   try {
     await invoke("reveal_in_finder", { path: artifact.path });
   } catch {
-    toast.error(t("artifact.originalMissing"));
+    toast.error(
+      parseRemote(artifact.path) ? missingText(artifact, t) : t("artifact.originalMissing"),
+    );
   }
 }
 

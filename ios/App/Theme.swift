@@ -64,6 +64,43 @@ extension UIColor {
     }
 }
 
+/// A line icon from the set the desktop uses (`ios/scripts/lucide-icons.mjs`).
+struct LucideIcon: View {
+    let name: String
+    @ScaledMetric private var size: CGFloat
+
+    init(_ name: String, size: CGFloat = 18) {
+        self.name = name
+        _size = ScaledMetric(wrappedValue: size)
+    }
+
+    var body: some View {
+        Image("lucide-\(name)").resizable().frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+/// The Cetus glyph in the app icon's light: the icon shader's own output, grainy
+/// and tinted by the theme, as behind the desktop's new chat. For anywhere the
+/// logo is shown large; the line version is for icon sizes.
+struct GlyphGlow: View {
+    /// Width of the glyph itself; its light spills past the frame.
+    var size: CGFloat = 120
+    /// The accent, lifted toward white in the dark.
+    private static let light = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xA5A0ED) : UIColor(hex: 0x827BE6) })
+
+    var body: some View {
+        Image("GlyphGlow")
+            .resizable()
+            .foregroundStyle(Self.light)
+            .mask { Image("GlyphGrain").resizable(resizingMode: .tile) }
+            // The outline spans 0.48 of the picture.
+            .frame(width: size / 0.48, height: size / 0.48)
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Rounded-square folder avatar, the same one the Mac draws: the color /
 /// emoji picked there, else the repo's icon for a git folder that has one,
 /// else an initial on a hue derived from the name. The default "Chat"
@@ -80,8 +117,7 @@ struct FolderAvatar: View {
 
     var body: some View {
         if isDefault {
-            Image(systemName: "bubble.left")
-                .font(.system(size: size * 0.6, weight: .medium))
+            LucideIcon("message-square", size: size * 0.76)
                 .foregroundStyle(Theme.muted)
                 .frame(width: size, height: size)
         } else if let style = store.sidebar.avatars[dir] {

@@ -92,7 +92,7 @@ struct ThreadCardView: View {
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Circle().fill(working ? Theme.warning : Theme.success).frame(width: 6, height: 6)
+                    if working { Circle().fill(Theme.warning).frame(width: 6, height: 6) }
                     Text(working ? "Working" : "Done").font(Theme.meta)
                     Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .medium))
                 }

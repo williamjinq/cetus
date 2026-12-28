@@ -155,11 +155,11 @@ export const api = {
   webviewHeartbeat: (sequence: number) =>
     invoke<number>("webview_heartbeat", { sequence }),
   wakeMainWebview: () => invoke<void>("wake_main_webview"),
-  /** This Mac's chats plus every paired Mac's (see lib/remote-hosts). */
+  /** This Mac's chats, plus those of the paired Mac being shown (see lib/remote-hosts). */
   listConversations: async (includeArchived = false) => {
     const [local, remote] = await Promise.all([
       invoke<Conversation[]>("list_conversations", { includeArchived }),
-      remoteApi.listAll(includeArchived).catch(() => [] as Conversation[]),
+      remoteApi.listShown(includeArchived).catch(() => [] as Conversation[]),
     ]);
     return remote.length ? [...local, ...remote] : local;
   },

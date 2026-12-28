@@ -124,15 +124,6 @@
   background: var(--success);
 }
 
-.onb-ready-dot {
-  width: 0.3125rem;
-  height: 0.3125rem;
-  flex: none;
-  border-radius: 999px;
-  background: var(--success);
-  box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--success) 16%, transparent);
-}
-
 /* Tactile tiles (runtime switches, permission rows). Off: a shallow well.
    On: a raised key in the brand tint standing on a 2px edge. Press sinks the
    key onto its edge instead of scaling. Specificity beats lift-tile.css. */

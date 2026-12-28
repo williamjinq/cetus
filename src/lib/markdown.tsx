@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext } from "react";
 import { defaultUrlTransform, type Components } from "react-markdown";
 import { convertFileSrc, invoke } from "@/lib/host/core";
+import { parseRemote, remoteRef } from "@/lib/remote-hosts";
 
 /**
  * Shared rehype-katex options. Assistant output routinely drops CJK text or
@@ -182,8 +183,14 @@ export function relativePathFromHref(href: string, workspaceDir?: string | null)
   return `${workspaceDir.replace(/[\\/]+$/, "")}${separator}${relative}`;
 }
 
+/** An absolute path in a chat on another Mac is a path on that Mac. */
+function onChatsMac(path: string | null, workspaceDir?: string | null): string | null {
+  const host = parseRemote(workspaceDir)?.hostId;
+  return path && host ? remoteRef(host, path) : path;
+}
+
 export function openMarkdownLink(href: string, workspaceDir?: string | null) {
-  const path = localPathFromHref(href) ?? relativePathFromHref(href, workspaceDir);
+  const path = onChatsMac(localPathFromHref(href), workspaceDir) ?? relativePathFromHref(href, workspaceDir);
   const request = path
     ? invoke("open_path", { path })
     : invoke("open_external", { url: href });
@@ -212,8 +219,9 @@ export const markdownComponents: Components = {
     // The webview cannot load file:// URLs (or absolute filesystem paths
     // treated as web-root URLs) directly. Route local images through the
     // asset:// protocol, just like artifact previews do.
+    const workspaceDir = useContext(MarkdownWorkspaceContext);
     const localPath =
-      typeof src === "string" ? localPathFromHref(src) : null;
+      typeof src === "string" ? onChatsMac(localPathFromHref(src), workspaceDir) : null;
     return (
       <img
         {...props}

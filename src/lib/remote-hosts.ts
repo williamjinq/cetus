@@ -7,7 +7,12 @@
 // `rh:<hostId>:<id>` so every existing store, cache and sidebar keyed by
 // conversation id or workspace dir keeps working unchanged, and api.ts routes
 // calls on such ids to the host instead of the local backend.
+//
+// One Mac is shown at a time (`machine`): the lists, New chat and the folder
+// pickers all follow it. It starts on this Mac, and only the picked Mac's chats
+// are fetched, so a slow one never holds up the local list.
 
+import { useMemo } from "react";
 import { create } from "zustand";
 import { invoke } from "@/lib/host/core";
 import { isHost } from "@/lib/host/bridge";
@@ -34,6 +39,8 @@ export interface RemoteLayout {
   defaultWorkspace: string;
   dirs: string[];
   hiddenChats: string[];
+  /** Folder icons picked on that Mac. */
+  avatars?: Record<string, { color?: string; emoji?: string }>;
 }
 
 /** `rh:<host>:<local>` for a remote conversation id or folder. */
@@ -59,15 +66,73 @@ function need(ref: string): { hostId: string; local: string } {
 
 // --- Host list --------------------------------------------------------------
 
+const MACHINE_KEY = "cetus.machine";
+
+/** Kept across a window reload, not a relaunch: a fresh start is this Mac. */
+function loadMachine(): string | null {
+  try {
+    return sessionStorage.getItem(MACHINE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 interface RemoteHostsState {
   hosts: RemoteHost[];
   layouts: Record<string, RemoteLayout>;
+  /** The Mac being shown; null is this one. */
+  machine: string | null;
 }
 
 export const useRemoteHosts = create<RemoteHostsState>(() => ({
   hosts: [],
   layouts: {},
+  machine: loadMachine(),
 }));
+
+/** Another Mac's Chat folder until its layout has loaded. */
+export function pendingDefaultDir(hostId: string): string {
+  return remoteRef(hostId, "");
+}
+
+/** Whether a chat id or folder lives on `machine` (null: this Mac). */
+export function onMachine(ref: string | null | undefined, machine: string | null): boolean {
+  return (parseRemote(ref)?.hostId ?? null) === machine;
+}
+
+export function selectMachine(hostId: string | null) {
+  if (useRemoteHosts.getState().machine === hostId) return;
+  useRemoteHosts.setState({ machine: hostId });
+  try {
+    if (hostId) sessionStorage.setItem(MACHINE_KEY, hostId);
+    else sessionStorage.removeItem(MACHINE_KEY);
+  } catch {}
+}
+
+/** The Chat folder and folder list of the Mac being shown. */
+export function machineFolders(
+  { machine, layouts }: Pick<RemoteHostsState, "machine" | "layouts">,
+  localDefault: string,
+  localDirs: string[],
+): { defaultWorkspace: string; dirs: string[] } {
+  if (!machine) {
+    return { defaultWorkspace: localDefault, dirs: localDirs.filter((d) => !isRemote(d)) };
+  }
+  const layout = layouts[machine];
+  return {
+    defaultWorkspace: layout?.defaultWorkspace || pendingDefaultDir(machine),
+    dirs: layout?.dirs ?? [],
+  };
+}
+
+export function useMachineFolders(localDefault: string, localDirs: string[]) {
+  const machine = useRemoteHosts((s) => s.machine);
+  const layouts = useRemoteHosts((s) => s.layouts);
+  return useMemo(
+    () => ({ machine, ...machineFolders({ machine, layouts }, localDefault, localDirs) }),
+    [machine, layouts, localDefault, localDirs],
+  );
+}
 
 export function hostName(hostId: string): string {
   return useRemoteHosts.getState().hosts.find((h) => h.id === hostId)?.name ?? "Mac";
@@ -103,6 +168,8 @@ export function startRemoteHosts() {
     useRemoteHosts.setState({ hosts });
     const known = new Set(before.map((h) => h.id));
     const now = new Set(hosts.map((h) => h.id));
+    const { machine } = useRemoteHosts.getState();
+    if (machine && !now.has(machine)) selectMachine(null);
     // Added or removed hosts change the merged list.
     if (hosts.some((h) => !known.has(h.id)) || before.some((h) => !now.has(h.id))) {
       fireResync("");
@@ -135,6 +202,33 @@ export function nsConversation(hostId: string, c: Conversation): Conversation {
   };
 }
 
+/** Points the files a host's messages hand over at that host: a path in them
+ *  is one on the other Mac, and `rh:<host>:<path>` is what the backend and the
+ *  `asset:` protocol know to fetch. Untouched values come back as they were. */
+export function nsFiles<T>(hostId: string, value: T): T {
+  if (!value || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next = value.map((v) => {
+      const n = nsFiles(hostId, v);
+      if (n !== v) changed = true;
+      return n;
+    });
+    return changed ? (next as T) : value;
+  }
+  const src = value as Record<string, unknown>;
+  if (src.kind === "artifact" && typeof src.path === "string") {
+    const ref = (p: unknown) => (typeof p === "string" && p && !isRemote(p) ? remoteRef(hostId, p) : p);
+    return { ...src, path: ref(src.path), snapshotPath: ref(src.snapshotPath) } as T;
+  }
+  let out: Record<string, unknown> | null = null;
+  for (const [k, v] of Object.entries(src)) {
+    const n = nsFiles(hostId, v);
+    if (n !== v) (out ??= { ...src })[k] = n;
+  }
+  return (out ?? value) as T;
+}
+
 /** Stream events of a chat already folded into a snapshot by `get` (seq ≤
  *  this) are dropped when they arrive late. */
 const replayedSeq = new Map<string, number>();
@@ -162,6 +256,7 @@ export function nsEvent(hostId: string, raw: Record<string, unknown>): AppEvent 
     const seq = typeof raw.seq === "number" ? raw.seq : null;
     const seen = replayedSeq.get(cid);
     if (seq != null && seen != null && seq <= seen) return null;
+    return { ...(raw as object), conversationId: cid, event: nsFiles(hostId, inner) } as AppEvent;
   }
   return { ...(raw as object), conversationId: cid } as AppEvent;
 }
@@ -198,6 +293,7 @@ interface RemoteSnapshot {
   messages: PiMessage[];
   liveEvents?: Record<string, unknown>[];
   liveSeq?: number;
+  totalMessages?: number;
 }
 
 async function loadLayout(hostId: string): Promise<RemoteLayout | null> {
@@ -207,6 +303,7 @@ async function loadLayout(hostId: string): Promise<RemoteLayout | null> {
       dirs?: string[];
       hidden?: string[];
       hiddenChats?: string[];
+      avatars?: RemoteLayout["avatars"];
     }>(hostId, "workspaces.list");
     const hidden = new Set(sidebar.hidden ?? []);
     const layout: RemoteLayout = {
@@ -217,6 +314,9 @@ async function loadLayout(hostId: string): Promise<RemoteLayout | null> {
         .filter((d) => !hidden.has(d))
         .map((d) => remoteRef(hostId, d)),
       hiddenChats: (sidebar.hiddenChats ?? []).map((id) => remoteRef(hostId, id)),
+      avatars: Object.fromEntries(
+        Object.entries(sidebar.avatars ?? {}).map(([d, a]) => [remoteRef(hostId, d), a]),
+      ),
     };
     useRemoteHosts.setState((s) => ({ layouts: { ...s.layouts, [hostId]: layout } }));
     return layout;
@@ -226,16 +326,19 @@ async function loadLayout(hostId: string): Promise<RemoteLayout | null> {
 }
 
 export const remoteApi = {
-  /** Every paired host's chats (cached rows for hosts that are offline). */
-  async listAll(includeArchived: boolean): Promise<Conversation[]> {
+  /** The shown Mac's chats, when it isn't this one (its cached rows while it
+   *  is offline). */
+  async listShown(includeArchived: boolean): Promise<Conversation[]> {
     startRemoteHosts();
+    const { machine } = useRemoteHosts.getState();
+    if (!machine) return [];
     let hosts = useRemoteHosts.getState().hosts;
     if (hosts.length === 0 && isHost()) {
       hosts = await remoteHosts.list().catch(() => []);
       if (hosts.length) useRemoteHosts.setState({ hosts });
     }
     const lists = await Promise.all(
-      hosts.map(async (h) => {
+      hosts.filter((h) => h.id === machine).map(async (h) => {
         try {
           const [rows, layout] = await Promise.all([
             rpc<Conversation[]>(h.id, "conversations.list", { archived: includeArchived }),
@@ -268,12 +371,16 @@ export const remoteApi = {
     return snap?.conversation ? nsConversation(hostId, snap.conversation) : null;
   },
 
-  /** Full history, then the open turn's events replayed on top (CLI runtimes
-   *  write a turn to the transcript only once it ends). */
-  async open(id: string): Promise<{ conversation: Conversation; messages: PiMessage[] }> {
+  /** The history, then the open turn's events replayed on top (CLI runtimes
+   *  write a turn to the transcript only once it ends). `limit` asks for just
+   *  the latest messages: a whole transcript can be megabytes over the relay. */
+  async open(
+    id: string,
+    limit = 0,
+  ): Promise<{ conversation: Conversation; messages: PiMessage[]; partial: boolean }> {
     const { hostId, local } = need(id);
-    const snap = await rpc<RemoteSnapshot>(hostId, "conversations.get", { id: local, limit: 0 });
-    const live = snap.liveEvents ?? [];
+    const snap = await rpc<RemoteSnapshot>(hostId, "conversations.get", { id: local, limit });
+    const live = nsFiles(hostId, snap.liveEvents ?? []);
     if (snap.liveSeq) replayedSeq.set(id, snap.liveSeq);
     if (live.length) {
       // After the caller has reset the chat from `messages`.
@@ -284,7 +391,19 @@ export const remoteApi = {
         }
       }, 0);
     }
-    return { conversation: nsConversation(hostId, snap.conversation), messages: snap.messages };
+    return {
+      conversation: nsConversation(hostId, snap.conversation),
+      messages: nsFiles(hostId, snap.messages),
+      partial: (snap.totalMessages ?? 0) > snap.messages.length,
+    };
+  },
+
+  /** The whole history of a chat at rest; null while a turn is open, whose
+   *  events are already streaming in. */
+  async history(id: string): Promise<PiMessage[] | null> {
+    const { hostId, local } = need(id);
+    const snap = await rpc<RemoteSnapshot>(hostId, "conversations.get", { id: local, limit: 0 });
+    return snap.liveEvents?.length ? null : nsFiles(hostId, snap.messages);
   },
 
   async update(id: string, patch: Record<string, unknown>): Promise<Conversation> {
@@ -331,7 +450,7 @@ export const remoteApi = {
     const { hostId, local } = need(id);
     const { text } = await rpc<{ text: string }>(hostId, "conversations.retry", { id: local });
     const snap = await rpc<RemoteSnapshot>(hostId, "conversations.get", { id: local, limit: 0 });
-    return { text, messages: snap.messages };
+    return { text, messages: nsFiles(hostId, snap.messages) };
   },
 
   async summaries(
@@ -357,6 +476,19 @@ export const remoteApi = {
       }),
     );
     return out;
+  },
+
+  /** The repo icon the host shows for a folder, as an image src. */
+  async repoIcon(dir: string): Promise<string | null> {
+    const { hostId, local } = need(dir);
+    if (!local) return null;
+    const icon = await rpc<{ url?: string | null; data?: string | null } | null>(
+      hostId,
+      "workspaces.icon",
+      { dir: local },
+    );
+    // `data` is always a small PNG or a GitHub avatar; the type is sniffed.
+    return icon?.data ? `data:image/png;base64,${icon.data}` : (icon?.url ?? null);
   },
 
   /** Runtime / model options as the host sees them. */

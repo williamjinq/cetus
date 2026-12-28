@@ -121,23 +121,13 @@ function HostRow({
       <Laptop className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 truncate text-sm">
-          <span
-            className={cn(
-              "size-1.5 shrink-0 rounded-full",
-              online
-                ? "bg-emerald-500"
-                : host.status === "connecting"
-                  ? "bg-amber-400"
-                  : "bg-muted-foreground/50",
-            )}
-          />
+          {host.status === "connecting" && (
+            <span className="size-1.5 shrink-0 rounded-full bg-amber-400" />
+          )}
           {host.name}
         </div>
         <div
-          className={cn(
-            "truncate text-xs",
-            online ? "text-emerald-600 dark:text-emerald-500" : "text-muted-foreground",
-          )}
+          className="truncate text-xs text-muted-foreground"
           title={detail}
         >
           {detail}

@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@/lib/host/core";
+import { isRemote } from "@/lib/remote-hosts";
 
 /**
  * Payload of a delivered file (`cetus artifact`), in a tool result's `details`.
@@ -55,6 +56,23 @@ export function artifactKey(artifact: Pick<ArtifactDetails, "path" | "snapshotPa
 /** asset:// URL for an absolute local path — streams without bouncing through Rust. */
 export function artifactUrl(path: string): string {
   return convertFileSrc(path);
+}
+
+/** Bigger images on another Mac show a small version in the chat; the viewer
+ *  loads the original. */
+const REMOTE_PREVIEW_OVER = 400 * 1024;
+
+export function artifactCardUrl(path: string, sizeBytes: number): string {
+  const url = artifactUrl(path);
+  return isRemote(path) && sizeBytes > REMOTE_PREVIEW_OVER ? `${url}?preview` : url;
+}
+
+/** Files on another Mac past this wait for a click instead of loading with
+ *  the chat. */
+const REMOTE_AUTOLOAD_MAX = 5 * 1024 * 1024;
+
+export function loadsOnClick(a: Pick<ArtifactDetails, "path" | "sizeBytes" | "artifactKind">): boolean {
+  return isRemote(a.path) && a.artifactKind !== "image" && a.sizeBytes > REMOTE_AUTOLOAD_MAX;
 }
 
 export function formatBytes(n: number): string {

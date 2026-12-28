@@ -200,7 +200,7 @@ const SessionRow = memo(function SessionRow({
           <span
             className={cn(
               "ml-auto size-1.5 shrink-0 rounded-full",
-              failed ? "bg-destructive" : inReview ? "bg-info" : "bg-success",
+              failed ? "bg-destructive" : inReview ? "bg-info" : "bg-primary",
             )}
           />
         )}

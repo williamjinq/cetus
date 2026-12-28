@@ -2,6 +2,7 @@
 
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import { useCallback } from "react";
+import { isRemote, remoteApi } from "@/lib/remote-hosts";
 import { api } from "@/lib/api";
 import { useChatStore, loadCachedMessages } from "@/lib/chat-store";
 import { renderStartsMidConversation } from "@/lib/continuation-prompts";
@@ -9,6 +10,12 @@ import {
   type Conversation,
   type PiMessage,
 } from "@/lib/types";
+
+/** Messages of another Mac's chat to open on; the rest follows. */
+const REMOTE_TAIL = 60;
+
+const turnCount = (messages: PiMessage[]) =>
+  messages.filter((m) => m.role !== "toolResult").length;
 
 export function useConversationSelection({
   activeIdRef,
@@ -43,6 +50,18 @@ export function useConversationSelection({
       // stable loading transcript until hydration; otherwise `hasMessages`
       // briefly reads false and the main pane mistakes it for a new chat.
       const liveState = chatStore.getState().chats[id];
+      /** Bring another Mac's chat up to its full history behind what is
+       *  already on screen, if that has more. */
+      const catchUp = async (shown: number) => {
+        try {
+          const messages = await remoteApi.history(id);
+          if (!messages || isStale() || turnCount(messages) <= shown) return;
+          if (chatStore.getState().chats[id]?.isStreaming) return;
+          chatStore.getState().reset(id, messages);
+        } catch {
+          // Offline: what is shown stays.
+        }
+      };
       const hasLiveState = !!liveState && liveState.messages.length > 0;
       setLoadingChatId(hasLiveState ? null : id);
       // Flip the active chat *synchronously*, before any await. The highlight
@@ -104,12 +123,18 @@ export function useConversationSelection({
         if (row) {
           setWorkspaceDir(row.workspaceDir);
         }
+        if (isRemote(id)) void catchUp(cachedLen);
         return;
       }
       let conversation: Conversation;
       let messages: PiMessage[];
+      let partial = false;
       try {
-        ({ conversation, messages } = await api.switchConversation(id));
+        if (isRemote(id)) {
+          ({ conversation, messages, partial } = await remoteApi.open(id, REMOTE_TAIL));
+        } else {
+          ({ conversation, messages } = await api.switchConversation(id));
+        }
       } catch (e) {
         // A failed round-trip must not leave the click in limbo: the UI already
         // flipped to `id` optimistically, so log and bail rather than letting
@@ -142,6 +167,7 @@ export function useConversationSelection({
         chatStore.getState().reset(conversation.id, messages);
       }
       finishLoading();
+      if (partial) void catchUp(turnCount(messages));
     },
     // Reads activeIdRef (not activeId) so this keeps a stable identity across
     // selections — required for the memoized sidebar rows / board cards to skip

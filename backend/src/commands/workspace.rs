@@ -179,6 +179,7 @@ mod native_panel {
 /// Returns the destination, or `None` if the user cancelled.
 #[host::command]
 pub async fn save_artifact_copy(app: host::AppHandle, path: String) -> CmdResult<Option<String>> {
+    let path = crate::remote_hosts::local_file(&app, path, false).await?;
     let source = PathBuf::from(&path);
     if !source.is_file() {
         return Err(format!("artifact is missing: {path}"));
