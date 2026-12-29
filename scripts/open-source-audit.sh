@@ -52,11 +52,9 @@ section "full repo sensitive strings"
 tmp="$(mktemp)"
 rg -n \
   'gho_|github_pat_|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|APPLE_PASSWORD=|TAURI_SIGNING_PRIVATE_KEY=|/Users/jinqiu|\bsoku\b|nex-studio|nex\.ad|productlabs' \
-  README.md README.zh-CN.md docs evals src backend scripts \
+  README.md README.zh-CN.md docs src backend scripts \
   --glob '!backend/target/**' \
   --glob '!backend/*/target/**' \
-  --glob '!evals/**/results/**' \
-  --glob '!evals/**/workspaces/**' \
   --glob '!scripts/release.env' \
   --glob '!scripts/signing.env' \
   >"$tmp" || true
@@ -72,18 +70,6 @@ else
   echo "ok: no unexpected sensitive/private-looking strings"
 fi
 rm -f "$tmp" "$tmp.filtered"
-
-section "tracked eval artifacts"
-tmp="$(mktemp)"
-git ls-files 'evals/**/results/**' 'evals/**/workspaces/**' >"$tmp"
-if [[ -s "$tmp" ]]; then
-  echo "FAIL: generated eval outputs are tracked"
-  cat "$tmp"
-  fail=1
-else
-  echo "ok: no generated eval outputs tracked"
-fi
-rm -f "$tmp"
 
 section "docs asset embedded strings"
 tmp="$(mktemp)"

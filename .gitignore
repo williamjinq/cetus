@@ -22,14 +22,6 @@ electron/native
 # cetus additions
 *.log
 
-# Leftover runtime tree of the retired built-in agent.
-backend/pi-install/
-# Legacy location from the old Tauri sidecar approach.
-backend/binaries/
-
-# In-repo clones used only for code reading (e.g. deepseek-tui).
-research/
-
 # Local agent / skill tooling (Claude Code, etc.) — not part of the app
 .claude/
 .agents/
@@ -46,12 +38,6 @@ output/
 # Local signing config (identity string is private; never commit)
 scripts/signing.env
 scripts/release.env
-
-# Eval answer keys / de-blinding maps — kept local, NOT shipped publicly
-# (avoids benchmark contamination once the repo is public).
-evals/general-benchmark/v2/fixtures/**/expected.json
-evals/web-search/mapping.json
-evals/web-search/results.json
 
 # Cetus app runtime state created when running Cetus inside this repo.
 .cetus/
