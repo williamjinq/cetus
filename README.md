@@ -25,6 +25,19 @@
 
 <p align="center"><sub>One goal, seven weekly reviews. Crossed-out rules are ones it tried and dropped. Example data.</sub></p>
 
+## Community
+
+⭐️ Star the repo to get notified about new releases. To share feedback, scan the QR code with WeChat to join the group chat.
+
+<p align="center"><img src="docs/cetus-community-wechat.jpg" width="280" alt="WeChat QR code for the Cetus community group" /></p>
+
+<details>
+<summary>Friendly links</summary>
+
+- [LINUX DO](https://linux.do) — A community of idealists.
+
+</details>
+
 ## Two loops
 
 Give Cetus a goal: search traffic, a repo's health, or your coding agent's pass rate. That starts an **RSI project**: one agent on one goal for weeks. It runs two loops.
@@ -115,19 +128,6 @@ Cetus runs on **Apple Silicon** Macs with macOS 13 or later, and updates itself.
 3. Open **RSI** in the sidebar and give it a goal, or start a normal chat in any workspace.
 
 > **Early release:** Cetus is under active development. Please [open an issue](https://github.com/williamjinq/cetus/issues) if something breaks or a workflow is missing.
-
-## Community
-
-⭐️ Star the repo to get notified about new releases. To share feedback, scan the QR code with WeChat to join the group chat.
-
-<p align="center"><img src="docs/cetus-community-wechat.jpg" width="280" alt="WeChat QR code for the Cetus community group" /></p>
-
-<details>
-<summary>Friendly links</summary>
-
-- [LINUX DO](https://linux.do) — A community of idealists.
-
-</details>
 
 ## License
 

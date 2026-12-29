@@ -25,6 +25,19 @@
 
 <p align="center"><sub>一个目标，七次周复盘。划掉的是试过又放弃的规则。示例数据。</sub></p>
 
+## 社区
+
+⭐️ 给仓库点个 Star，第一时间收到新版本通知。想交流使用体验和建议，欢迎微信扫码加入群聊。
+
+<p align="center"><img src="docs/cetus-community-wechat.jpg" width="280" alt="Cetus 社区微信群二维码" /></p>
+
+<details>
+<summary>友情链接</summary>
+
+- [LINUX DO](https://linux.do) —— 有理想的新社区。
+
+</details>
+
 ## 两个循环
 
 告诉 Cetus 你想让它负责什么，比如搜索流量、一个 repo 的健康度，或者你自己的 coding agent 的通过率。这就是一个 **RSI 项目**：一个 agent，连续几周对一个目标负责，同时跑两个循环。
@@ -115,19 +128,6 @@ Cetus 支持 **Apple Silicon** Mac，需要 macOS 13 或更高版本，会自动
 3. 打开侧边栏的 **RSI**，给它一个目标；也可以在任意工作区里正常开始聊天。
 
 > **早期版本：** Cetus 仍在快速迭代中。遇到问题或缺少某个工作流，欢迎[提 issue](https://github.com/williamjinq/cetus/issues)。
-
-## 社区
-
-⭐️ 给仓库点个 Star，第一时间收到新版本通知。想交流使用体验和建议，欢迎微信扫码加入群聊。
-
-<p align="center"><img src="docs/cetus-community-wechat.jpg" width="280" alt="Cetus 社区微信群二维码" /></p>
-
-<details>
-<summary>友情链接</summary>
-
-- [LINUX DO](https://linux.do) —— 有理想的新社区。
-
-</details>
 
 ## 许可证
 
