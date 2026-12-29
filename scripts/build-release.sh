@@ -21,8 +21,11 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+# Exported (set -a): macos-sign.sh runs as a child process and needs these too.
+set -a
 # shellcheck disable=SC1091
 [ -f scripts/release.env ] && source scripts/release.env
+set +a
 : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY in scripts/release.env (your \"Developer ID Application: …\" id)}"
 
 NOTARIZE=0 INSTALL=0
