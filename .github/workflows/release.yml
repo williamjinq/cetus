@@ -6,6 +6,10 @@ name: Release (macOS)
 # minisign-signed Cetus.app.tar.gz), so the last Tauri builds (<= 0.4.18)
 # update straight into the Electron app.
 #
+# Every version gets its own release, v<version>, and older releases stay, so
+# their download counts do too. Pushing the `release` tag only starts a run.
+# Apps and links follow releases/latest, which each publish moves forward.
+#
 # Required repository secrets:
 #
 # macOS signing + notarization:
@@ -26,10 +30,6 @@ on:
     tags: ["v*", "release"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: GitHub release tag to create or replace
-        required: true
-        default: release
       publish:
         description: Publish to GitHub Release (otherwise keep Actions artifacts only)
         required: true
@@ -50,12 +50,13 @@ jobs:
   version-check:
     name: Validate release version
     runs-on: ubuntu-24.04
-    env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Verify the release version format
+        id: version
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
@@ -63,6 +64,11 @@ jobs:
             echo "Release version must use numeric major.minor.patch format: $VERSION" >&2
             exit 1
           fi
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $VERSION" >&2
+            exit 1
+          fi
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Require an appropriate published-version change
         if: github.event_name == 'push' || inputs.publish
@@ -73,10 +79,10 @@ jobs:
           HTTP_STATUS="$(curl --location --silent --show-error \
             --output "$PUBLISHED_MANIFEST" \
             --write-out '%{http_code}' \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/latest.json?version-check=${GITHUB_RUN_ID}")"
+            "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json?version-check=${GITHUB_RUN_ID}")"
 
           if [[ "$HTTP_STATUS" == "404" ]]; then
-            echo "No published updater manifest exists for $RELEASE_TAG; allowing the first release."
+            echo "No published updater manifest exists; allowing the first release."
             exit 0
           fi
           if [[ "$HTTP_STATUS" != "200" ]]; then
@@ -286,13 +292,13 @@ jobs:
 
   publish:
     name: Publish updater release
-    needs: [macos, prebuilt]
+    needs: [version-check, macos, prebuilt]
     if: >-
       !cancelled() && (needs.macos.result == 'success' || needs.prebuilt.result == 'success')
       && (github.event_name == 'push' || inputs.publish)
     runs-on: ubuntu-24.04
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ needs.version-check.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -333,10 +339,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # Replaces the whole release: every asset on the old one (including
-          # any Windows installer left from the Tauri era) is dropped.
+          # Never replace a release: deleting one resets its download counts.
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release delete "$RELEASE_TAG" --yes
+            echo "Release $RELEASE_TAG already exists; bump the version in package.json" >&2
+            exit 1
+          fi
+          # An existing tag wins over --target, so it must be this commit.
+          COMMIT="$(git rev-parse HEAD)"
+          if git fetch --quiet --depth 1 origin "refs/tags/$RELEASE_TAG" 2>/dev/null \
+            && [ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$COMMIT" ]; then
+            echo "Tag $RELEASE_TAG points to another commit than $COMMIT" >&2
+            exit 1
           fi
           VERSION="$(node -p "require('./package.json').version")"
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
@@ -352,6 +365,7 @@ jobs:
           gh release create "$RELEASE_TAG" \
             release-assets/* \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$COMMIT" \
             --title "Cetus ${VERSION}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --generate-notes \
@@ -368,6 +382,16 @@ jobs:
           node scripts/updater-manifest.mjs verify \
             --manifest "$PUBLISHED" \
             --version "$VERSION"
+          # What the app reads. The redirect can trail the publish a little.
+          for attempt in 1 2 3 4 5 6; do
+            curl --fail --silent --show-error --location \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json?run=${GITHUB_RUN_ID}-${attempt}" \
+              --output "$PUBLISHED" \
+              && node scripts/updater-manifest.mjs verify \
+                --manifest "$PUBLISHED" --version "$VERSION" && break
+            [ "$attempt" -lt 6 ] || { echo "releases/latest does not serve $VERSION" >&2; exit 1; }
+            sleep 10
+          done
           node -e '
             const fs = require("node:fs");
             const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
