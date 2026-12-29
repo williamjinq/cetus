@@ -55,6 +55,12 @@ if [ "$NOTARIZE" = 1 ]; then
   echo "→ Stapling the app…"
   scripts/macos-sign.sh "$APP" --staple-only
 fi
+# The updater archive for release.yml's `prebuilt` input. No `._*` entries:
+# older updaters unpack them as real files, which breaks the app's signature.
+UPDATER="backend/target/electron/Cetus.app.tar.gz"
+echo "→ Packaging $UPDATER"
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata \
+  -C "$(dirname "$APP")" -czf "$UPDATER" "$(basename "$APP")"
 
 if [ "$INSTALL" = 1 ]; then
   echo "→ Installing to /Applications…"
@@ -67,6 +73,7 @@ echo
 echo "✓ Release bundle ready:"
 echo "    app: $APP"
 echo "    dmg: $DMG"
+echo "    updater: $UPDATER"
 [ "$NOTARIZE" = 0 ] && echo "  (hardened-runtime only — re-run with --notarize for the Gatekeeper-clean download)"
 echo
 echo "Quick local checks:"

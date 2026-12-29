@@ -115,12 +115,58 @@ impl Update {
 
     /// Swap the running app bundle for the downloaded one.
     pub fn install(&self, bytes: &[u8]) -> Result<()> {
-        install_into(&current_bundle()?, bytes)
+        install_into(&current_bundle()?, bytes, verify_code_signature)
     }
 }
 
-/// Unpack the tarball next to `bundle` and swap it in.
-fn install_into(bundle: &Path, bytes: &[u8]) -> Result<()> {
+/// Whether macOS will accept the unpacked app. Gatekeeper calls a bundle whose
+/// seal is broken "damaged" and refuses to open it, so it must never replace a
+/// working one.
+fn verify_code_signature(app: &Path) -> Result<()> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let out = std::process::Command::new("/usr/bin/codesign")
+        .args(["--verify", "--deep", "--strict"])
+        .arg(app)
+        .output()
+        .map_err(err)?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(Error(format!(
+        "update has an invalid code signature: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    )))
+}
+
+/// Unpack `bytes` into `stage`, leaving out AppleDouble (`._*`) entries. macOS
+/// `tar` adds those for extended attributes and folds them back in on extract;
+/// this crate would write them as real files, which breaks the app's seal.
+fn unpack(bytes: &[u8], stage: &Path) -> Result<()> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
+    archive.set_preserve_permissions(true);
+    for entry in archive.entries().map_err(err)? {
+        let mut entry = entry.map_err(err)?;
+        let apple_double = entry
+            .path()
+            .map_err(err)?
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("._"));
+        if !apple_double {
+            entry.unpack_in(stage).map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Unpack the tarball next to `bundle` and, once `check` accepts the new app,
+/// swap it in. On any error `bundle` stays as it was.
+fn install_into(
+    bundle: &Path,
+    bytes: &[u8],
+    check: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
     let parent = bundle
         .parent()
         .ok_or_else(|| Error("app bundle has no parent directory".into()))?;
@@ -128,15 +174,13 @@ fn install_into(bundle: &Path, bytes: &[u8]) -> Result<()> {
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).map_err(err)?;
     let result = (|| {
-        let gz = flate2::read::GzDecoder::new(bytes);
-        let mut archive = tar::Archive::new(gz);
-        archive.set_preserve_permissions(true);
-        archive.unpack(&stage).map_err(err)?;
+        unpack(bytes, &stage)?;
         let new_app = std::fs::read_dir(&stage)
             .map_err(err)?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .find(|p| p.extension().is_some_and(|e| e == "app"))
             .ok_or_else(|| Error("update archive holds no .app".into()))?;
+        check(&new_app)?;
         let backup = stage.join("previous.app");
         std::fs::rename(bundle, &backup).map_err(err)?;
         if let Err(e) = std::fs::rename(&new_app, bundle) {
@@ -233,6 +277,19 @@ mod tests {
         assert!(verify(&bytes[1..], sig).is_err());
     }
 
+    /// Installs a package fetched by hand, with the real signature check:
+    /// `CETUS_UPDATE_SAMPLE=/path/dir` holding `Cetus.app.tar.gz`.
+    #[test]
+    #[ignore]
+    fn installs_published_package() {
+        let dir = PathBuf::from(std::env::var("CETUS_UPDATE_SAMPLE").unwrap());
+        let bytes = std::fs::read(dir.join("Cetus.app.tar.gz")).unwrap();
+        let installed = dir.join("Applications/Cetus.app");
+        std::fs::create_dir_all(&installed).unwrap();
+        install_into(&installed, &bytes, verify_code_signature).unwrap();
+        assert!(installed.join("Contents/Info.plist").exists());
+    }
+
     #[test]
     fn install_swaps_the_bundle() {
         let dir = std::env::temp_dir().join(format!("cetus-install-test-{}", std::process::id()));
@@ -240,6 +297,7 @@ mod tests {
         let src = dir.join("src/Cetus.app/Contents");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("marker"), "new").unwrap();
+        std::fs::write(src.join("._marker"), "AppleDouble").unwrap();
         let installed = dir.join("Applications/Cetus.app");
         std::fs::create_dir_all(installed.join("Contents")).unwrap();
         std::fs::write(installed.join("Contents/marker"), "old").unwrap();
@@ -252,7 +310,15 @@ mod tests {
                 .unwrap();
             b.into_inner().unwrap().finish().unwrap();
         }
-        install_into(&installed, &tarball).unwrap();
+        // A rejected update leaves the installed app alone.
+        assert!(install_into(&installed, &tarball, |_| Err(Error("bad".into()))).is_err());
+        assert_eq!(
+            std::fs::read_to_string(installed.join("Contents/marker")).unwrap(),
+            "old"
+        );
+
+        install_into(&installed, &tarball, |_| Ok(())).unwrap();
+        assert!(!installed.join("Contents/._marker").exists());
         assert_eq!(
             std::fs::read_to_string(installed.join("Contents/marker")).unwrap(),
             "new"

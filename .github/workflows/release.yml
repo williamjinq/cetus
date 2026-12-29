@@ -217,7 +217,10 @@ jobs:
         run: |
           set -euo pipefail
           UPDATER="$RUNNER_TEMP/Cetus.app.tar.gz"
-          tar -C "$(dirname "$APP")" -czf "$UPDATER" "$(basename "$APP")"
+          # No `._*` entries: older updaters unpack them as real files, which
+          # breaks the app's signature ("Cetus is damaged").
+          COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata \
+            -C "$(dirname "$APP")" -czf "$UPDATER" "$(basename "$APP")"
           pnpm dlx @tauri-apps/cli@2 signer sign \
             -k "$TAURI_SIGNING_PRIVATE_KEY" \
             -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" \
@@ -298,6 +301,16 @@ jobs:
         with:
           name: cetus-release-macos
           path: release-assets
+
+      # Covers prebuilt archives too. Runs on Linux: macOS `tar` hides these.
+      - name: Reject AppleDouble files in the updater
+        run: |
+          set -euo pipefail
+          tar -tzf release-assets/Cetus.app.tar.gz > "$RUNNER_TEMP/entries.txt"
+          if grep -E '(^|/)\._' "$RUNNER_TEMP/entries.txt" > "$RUNNER_TEMP/bad.txt"; then
+            echo "Cetus.app.tar.gz holds $(wc -l < "$RUNNER_TEMP/bad.txt") ._* files, which break the app signature. Repack with COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata." >&2
+            exit 1
+          fi
 
       - name: Build updater manifest
         run: |
