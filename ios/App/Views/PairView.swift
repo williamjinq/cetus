@@ -19,9 +19,9 @@ struct PairView: View {
                 VStack(spacing: 14) {
                     GlyphGlow().padding(.bottom, 14)
                     Text("Cetus on iPhone")
-                        .font(.title2.weight(.semibold))
+                        .font(Theme.large.weight(.semibold))
                     Text("Keep an eye on your agents and reply from anywhere. Everything stays end-to-end encrypted between this iPhone and your Mac.")
-                        .font(.subheadline)
+                        .font(Theme.label)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -53,7 +53,7 @@ struct PairView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Or paste the pairing link")
-                        .font(.footnote)
+                        .font(Theme.meta)
                         .foregroundStyle(.secondary)
                     HStack {
                         TextField("cetus://pair#…", text: $link)
@@ -74,8 +74,8 @@ struct PairView: View {
                 }
                 if let error {
                     Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                        .font(Theme.meta)
+                        .foregroundStyle(Theme.danger)
                         .multilineTextAlignment(.center)
                 }
             }
@@ -131,12 +131,12 @@ private struct Step: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(n)")
-                .font(.caption.weight(.semibold).monospacedDigit())
+                .font(Theme.caption.weight(.semibold).monospacedDigit())
                 .frame(width: 20, height: 20)
                 .background(Color.accentColor.opacity(0.15), in: Circle())
                 .foregroundStyle(Color.accentColor)
             Text(text)
-                .font(.subheadline)
+                .font(Theme.label)
         }
     }
 }

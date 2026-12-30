@@ -11,13 +11,16 @@ struct CetusApp: App {
     init() {
         // Watch the keyboard before any composer appears.
         _ = KeyboardState.shared
-        // What waits on you is amber, as in the desktop sidebar.
+        Theme.styleBars()
+        // What waits on you wears the accent, as in the desktop sidebar.
         let bar = UITabBarAppearance()
         for layout in [bar.stackedLayoutAppearance, bar.inlineLayoutAppearance, bar.compactInlineLayoutAppearance] {
             for state in [layout.normal, layout.selected] {
                 state.badgeBackgroundColor = UIColor(Theme.warning)
-                state.badgeTextAttributes = [.foregroundColor: UIColor(hex: 0x1A1A1E)]
+                state.badgeTextAttributes = [.foregroundColor: UIColor.white]
             }
+            layout.normal.titleTextAttributes = [.font: Theme.uiFont(10, .medium)]
+            layout.selected.titleTextAttributes = [.font: Theme.uiFont(10, .semibold)]
         }
         UITabBar.appearance().standardAppearance = bar
     }
@@ -26,6 +29,7 @@ struct CetusApp: App {
         WindowGroup {
             RootView(pendingOffer: $pendingOffer)
                 .environment(store)
+                .font(Theme.row)
                 // System Camera scans of the QR land here (cetus://pair#…).
                 .onOpenURL { url in
                     if let offer = PairingOffer.parse(url.absoluteString) { pendingOffer = offer }

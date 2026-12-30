@@ -255,7 +255,7 @@ export const ConversationRow = memo(function ConversationRow({
   onSelect,
   onArchive,
   onTogglePin,
-  onHandToCetus,
+  onMoveToThreads,
   onRename,
   archiveShortcut,
   inPinnedGroup,
@@ -272,7 +272,7 @@ export const ConversationRow = memo(function ConversationRow({
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
   /** Move the chat to its folder's threads. */
-  onHandToCetus: (c: Conversation) => void;
+  onMoveToThreads: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
   archiveShortcut: string;
   /** Rendered inside the global "Pinned" section: drop the redundant pin glyph
@@ -624,9 +624,9 @@ export const ConversationRow = memo(function ConversationRow({
           </DropdownMenuItem>
           {/* Another Mac's chats belong to its own Cetus. */}
           {!isRemote(conversation.id) && (
-            <DropdownMenuItem onSelect={() => onHandToCetus(conversation)}>
+            <DropdownMenuItem onSelect={() => onMoveToThreads(conversation)}>
               <MessagesSquare />
-              <span>{t("action.handToCetus")}</span>
+              <span>{t("action.moveToThreads")}</span>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

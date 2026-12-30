@@ -45,11 +45,11 @@ import type {
   CliControlRequest,
 } from "@/lib/types";
 
-// Opaque on purpose even though it sits in the frosted composer dock: it asks
-// for a decision, so it must read crisply over whatever scrolls beneath. A
-// tactile card (hard 2px bottom edge) like the rest of the app's cards.
-const STANDALONE_CHROME =
-  "tactile-card rounded-lg border-border bg-card p-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer";
+// A section of the shelf attached to the composer (chat-pane.tsx), which
+// supplies the border and rounding. Opaque on purpose even though the shelf is
+// frosted: it asks for a decision, so it must read crisply over whatever
+// scrolls beneath.
+const STANDALONE_CHROME = "bg-card p-3";
 // Inside a Threads feed card the request sits within the card's own border, so
 // it gets a tinted panel instead of a second card.
 const INLINE_CHROME =

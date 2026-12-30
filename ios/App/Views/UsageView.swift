@@ -14,12 +14,13 @@ struct UsageView: View {
         NavigationStack {
             List {
                 if let error {
-                    Text(error).foregroundStyle(.secondary).font(.footnote)
+                    Text(error).foregroundStyle(.secondary).font(Theme.meta).themedRows()
                 }
                 ForEach(providers.indices, id: \.self) { i in
                     ProviderSection(p: providers[i])
                 }
             }
+            .themedList()
             .overlay { if loading && providers.isEmpty { ProgressView() } }
             .navigationTitle("Usage")
             .navigationBarTitleDisplayMode(.inline)
@@ -51,30 +52,34 @@ private struct ProviderSection: View {
 
     var body: some View {
         Section {
-            if p["status"].string == "ok" {
-                ForEach((p["windows"].array ?? []).indices, id: \.self) { i in
-                    WindowRow(w: p["windows"][i])
+            Group {
+                if p["status"].string == "ok" {
+                    ForEach((p["windows"].array ?? []).indices, id: \.self) { i in
+                        WindowRow(w: p["windows"][i])
+                    }
+                    ForEach((p["details"].array ?? []).indices, id: \.self) { i in
+                        LabeledContent(p["details"][i]["label"].string ?? "", value: p["details"][i]["value"].string ?? "")
+                            .font(Theme.label)
+                    }
+                } else {
+                    Text(message).font(Theme.meta).foregroundStyle(.secondary)
                 }
-                ForEach((p["details"].array ?? []).indices, id: \.self) { i in
-                    LabeledContent(p["details"][i]["label"].string ?? "", value: p["details"][i]["value"].string ?? "")
-                        .font(.subheadline)
-                }
-            } else {
-                Text(message).font(.footnote).foregroundStyle(.secondary)
             }
+            .themedRows()
         } header: {
             HStack(spacing: 6) {
                 Text(name)
                 if let plan = p["plan"].string {
                     Text(plan.capitalized)
-                        .font(.caption2)
+                        .font(Theme.micro)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(.quaternary, in: Capsule())
                 }
             }
+            .listNote()
         } footer: {
-            if let account = p["account"].string { Text(account) }
+            if let account = p["account"].string { Text(account).listNote() }
         }
     }
 
@@ -102,12 +107,12 @@ private struct WindowRow: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            .font(.subheadline)
+            .font(Theme.label)
             ProgressView(value: pct, total: 100)
-                .tint(pct > 90 ? .red : pct >= 70 ? .orange : .accentColor)
+                .tint(pct > 90 ? Theme.danger : Theme.accent)
             if let iso = w["resetsAt"].string, let date = ISO8601DateFormatter.flexible.date(from: iso) {
                 Text("Resets \(date, format: .relative(presentation: .named)) · \(date, format: .dateTime.weekday().hour().minute())")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(.secondary)
             }
         }

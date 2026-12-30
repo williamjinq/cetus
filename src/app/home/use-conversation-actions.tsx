@@ -299,14 +299,14 @@ export function useConversationActions({
   );
 
   /** Move a chat to its folder's threads, where Cetus can pick it up. */
-  const onHandToCetus = useCallback(
+  const onMoveToThreads = useCallback(
     async (c: Conversation) => {
       try {
         const registry = await api.coordinatorPlace(c.id, "threads");
         useCoordinatorStore.getState().setRegistry(registry);
         openInThreads(c);
       } catch (e) {
-        console.error("hand to Cetus failed", e);
+        console.error("move to Threads failed", e);
         toast.error("Couldn't move that chat to Threads.");
       }
     },
@@ -368,7 +368,7 @@ export function useConversationActions({
   return {
     maybeClearReview,
     onFork,
-    onHandToCetus,
+    onMoveToThreads,
     onRevealWorkspace,
     onArchiveWorkspaceChats,
     onRemoveWorkspace,

@@ -27,7 +27,7 @@ struct MessageErrorRow: View {
                         } else {
                             Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .medium))
                         }
-                        Text(retrying ? "Retrying…" : "Retry").font(.system(size: 13, weight: .medium))
+                        Text(retrying ? "Retrying…" : "Retry").font(Theme.ui(13, .medium))
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 28)
@@ -60,10 +60,10 @@ struct CompactionBar: View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.mini).tint(Theme.info)
             Text("Compacting context…")
-                .font(.system(size: 13, weight: .medium))
+                .font(Theme.ui(13, .medium))
                 .foregroundStyle(Theme.text)
             Text(reason)
-                .font(.system(size: 13))
+                .font(Theme.ui(13))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -88,7 +88,7 @@ struct ThreadCardView: View {
                 HStack(spacing: 10) {
                     RuntimeIcon(id: card.runtime, size: 16)
                     Text(card.title.isEmpty ? String(card.message.prefix(80)) : card.title)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(Theme.ui(14, .medium))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,7 +174,7 @@ struct ArtifactCard: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(artifact.caption ?? artifact.name)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(Theme.ui(15, .semibold))
                             .foregroundStyle(Theme.text)
                             .lineLimit(1)
                         Text(failure ?? meta)

@@ -9,8 +9,10 @@
 // calls on such ids to the host instead of the local backend.
 //
 // One Mac is shown at a time (`machine`): the lists, New chat and the folder
-// pickers all follow it. It starts on this Mac, and only the picked Mac's chats
-// are fetched, so a slow one never holds up the local list.
+// pickers all follow it. It starts on this Mac, and a list refresh only waits
+// for the picked Mac, so a slow one never holds up the local list. The others'
+// chats are fetched in the background and kept in `rowsByHost`, so switching to
+// one paints at once and its notifications know their chat's title.
 
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -170,6 +172,9 @@ export function startRemoteHosts() {
     const now = new Set(hosts.map((h) => h.id));
     const { machine } = useRemoteHosts.getState();
     if (machine && !now.has(machine)) selectMachine(null);
+    for (const id of rowsByHost.keys()) if (!now.has(id)) rowsByHost.delete(id);
+    // An offline Mac answers from the last list the backend saved.
+    for (const h of hosts) if (!rowsByHost.has(h.id) && !warming.has(h.id)) warmRows(h.id);
     // Added or removed hosts change the merged list.
     if (hosts.some((h) => !known.has(h.id)) || before.some((h) => !now.has(h.id))) {
       fireResync("");
@@ -261,6 +266,82 @@ export function nsEvent(hostId: string, raw: Record<string, unknown>): AppEvent 
   return { ...(raw as object), conversationId: cid } as AppEvent;
 }
 
+// --- Chat lists kept per host -----------------------------------------------
+
+/** Every host's chats (namespaced, hidden ones included) as last fetched, kept
+ *  current by the events it pushes. */
+const rowsByHost = new Map<string, Conversation[]>();
+const rowsSeq = new Map<string, number>();
+const warming = new Set<string>();
+
+async function fetchRows(hostId: string): Promise<Conversation[]> {
+  const seq = (rowsSeq.get(hostId) ?? 0) + 1;
+  rowsSeq.set(hostId, seq);
+  const rows = (
+    await rpc<Conversation[]>(hostId, "conversations.list", { archived: false })
+  ).map((c) => nsConversation(hostId, c));
+  // A slower, older answer never replaces a newer one.
+  if (rowsSeq.get(hostId) === seq) rowsByHost.set(hostId, rows);
+  return rows;
+}
+
+function warmRows(hostId: string) {
+  warming.add(hostId);
+  Promise.all([fetchRows(hostId), loadLayout(hostId)])
+    .catch(() => {})
+    .finally(() => warming.delete(hostId));
+}
+
+function withoutHidden(hostId: string, rows: Conversation[]): Conversation[] {
+  const hidden = new Set(useRemoteHosts.getState().layouts[hostId]?.hiddenChats ?? []);
+  return hidden.size ? rows.filter((c) => !hidden.has(c.id)) : rows;
+}
+
+/** A host's chats as last known, without asking it. */
+export function cachedRemoteRows(hostId: string): Conversation[] {
+  return withoutHidden(hostId, rowsByHost.get(hostId) ?? []);
+}
+
+/** Folds a host's change to one chat into its kept list. */
+export function noteRemoteEvent(e: AppEvent) {
+  if (e.type !== "conversation_updated" && e.type !== "conversation_deleted") return;
+  const id = e.type === "conversation_updated" ? e.conversation.id : e.id;
+  const hostId = parseRemote(id)?.hostId;
+  if (!hostId) return;
+  // No list yet: one row must not pass for the whole of it.
+  const rows = rowsByHost.get(hostId);
+  if (!rows) return;
+  const row = e.type === "conversation_updated" && e.conversation.archivedAt == null ? e.conversation : null;
+  const known = rows.some((c) => c.id === id);
+  rowsByHost.set(
+    hostId,
+    !row
+      ? rows.filter((c) => c.id !== id)
+      : known
+        ? rows.map((c) => (c.id === id ? row : c))
+        : [row, ...rows],
+  );
+}
+
+/** How long a notification waits for a title it has to ask for. */
+const TITLE_WAIT = 4000;
+
+/** A remote chat's title: the kept one, else asked from its Mac. */
+export async function remoteTitle(id: string): Promise<string | null> {
+  const hostId = parseRemote(id)?.hostId;
+  if (!hostId) return null;
+  const kept = rowsByHost.get(hostId)?.find((c) => c.id === id)?.title?.trim();
+  if (kept) return kept;
+  const asked = remoteApi.get(id).then(
+    (c) => c?.title?.trim() || null,
+    () => null,
+  );
+  return Promise.race([
+    asked,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), TITLE_WAIT)),
+  ]);
+}
+
 // Events injected locally (live-turn replay after opening a running chat).
 const localListeners = new Set<(e: AppEvent) => void>();
 
@@ -273,11 +354,15 @@ export async function listenRemoteEvents(handler: (e: AppEvent) => void): Promis
     (e) => {
       const { hostId, event } = e.payload;
       if (event?.type === "resync") {
+        // The shown Mac's list is refetched by the listeners.
+        if (hostId !== useRemoteHosts.getState().machine) warmRows(hostId);
         fireResync(hostId);
         return;
       }
       const mapped = nsEvent(hostId, event);
-      if (mapped) handler(mapped);
+      if (!mapped) return;
+      noteRemoteEvent(mapped);
+      handler(mapped);
     },
   );
   return () => {
@@ -340,16 +425,17 @@ export const remoteApi = {
     const lists = await Promise.all(
       hosts.filter((h) => h.id === machine).map(async (h) => {
         try {
-          const [rows, layout] = await Promise.all([
-            rpc<Conversation[]>(h.id, "conversations.list", { archived: includeArchived }),
+          const [rows] = await Promise.all([
+            includeArchived
+              ? rpc<Conversation[]>(h.id, "conversations.list", { archived: true }).then((all) =>
+                  all.map((c) => nsConversation(h.id, c)),
+                )
+              : fetchRows(h.id),
             loadLayout(h.id),
           ]);
-          const hidden = new Set(layout?.hiddenChats ?? []);
-          return rows
-            .map((c) => nsConversation(h.id, c))
-            .filter((c) => !hidden.has(c.id));
+          return withoutHidden(h.id, rows);
         } catch {
-          return [];
+          return includeArchived ? [] : cachedRemoteRows(h.id);
         }
       }),
     );
@@ -408,8 +494,12 @@ export const remoteApi = {
 
   async update(id: string, patch: Record<string, unknown>): Promise<Conversation> {
     const { hostId, local } = need(id);
-    const row = await rpc<Conversation>(hostId, "conversations.update", { id: local, ...patch });
-    return nsConversation(hostId, row);
+    const row = nsConversation(
+      hostId,
+      await rpc<Conversation>(hostId, "conversations.update", { id: local, ...patch }),
+    );
+    noteRemoteEvent({ type: "conversation_updated", conversation: row });
+    return row;
   },
 
   async send(

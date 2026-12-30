@@ -180,7 +180,7 @@ export function renderHome({
   toggleWorkspaceExpanded,
   onArchive,
   onTogglePin,
-  onHandToCetus,
+  onMoveToThreads,
   onMoveToChat,
   openInThreads,
   onRename,
@@ -332,7 +332,7 @@ export function renderHome({
   toggleWorkspaceExpanded: (dir: string) => void;
   onArchive: (c: Conversation) => Promise<void>;
   onTogglePin: (c: Conversation) => Promise<void>;
-  onHandToCetus: (c: Conversation) => Promise<void>;
+  onMoveToThreads: (c: Conversation) => Promise<void>;
   onMoveToChat: (id: string) => Promise<void>;
   openInThreads: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => Promise<void>;
@@ -662,7 +662,7 @@ export function renderHome({
         onToggleWorkspaceExpanded={toggleWorkspaceExpanded}
         onArchive={onArchive}
         onTogglePin={onTogglePin}
-        onHandToCetus={onHandToCetus}
+        onMoveToThreads={onMoveToThreads}
         onRename={onRename}
         onOpenSettings={openSettings}
         onSelectMachine={onSelectMachine}

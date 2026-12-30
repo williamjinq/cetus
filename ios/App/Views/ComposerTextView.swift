@@ -13,7 +13,7 @@ struct ComposerTextView: UIViewRepresentable {
     var onPasteImages: ([UIImage]) -> Void
 
     /// Body size, like the transcript; follows the system text size.
-    private static var font: UIFont { .preferredFont(forTextStyle: .body) }
+    private static var font: UIFont { UIFontMetrics(forTextStyle: .body).scaledFont(for: Theme.uiFont(16)) }
     private static let maxLines: CGFloat = 8
 
     func makeUIView(context: Context) -> PasteTextView {

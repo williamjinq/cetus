@@ -66,7 +66,7 @@ struct ActivityGroupView: View {
                         .font(Theme.label)
                         .lineLimit(1)
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(Theme.micro.weight(.semibold))
                         .foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 90 : 0))
                     Spacer(minLength: 0)
@@ -178,10 +178,10 @@ private struct ThinkingStepView: View {
         VStack(alignment: .leading, spacing: 0) {
             StepRow(icon: "brain", open: $open) {
                 Text("Thinking" + (streaming ? " …" : ""))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Theme.ui(13, .medium))
             } trailing: {
                 Text("\(text.count) chars")
-                    .font(.system(size: 11))
+                    .font(Theme.ui(11))
                     .monospacedDigit()
             }
             if open {
@@ -256,7 +256,7 @@ private struct ToolStepView: View {
                                 language: tool.status == .error ? nil : tool.filePath.map { ($0 as NSString).pathExtension })
                             if let total = tool.truncatedBytes {
                                 Text("Preview limited · \(ToolPresentation.bytes(total)) total")
-                                    .font(.system(size: 11))
+                                    .font(Theme.ui(11))
                                     .foregroundStyle(Theme.muted)
                             }
                         }
@@ -271,7 +271,7 @@ private struct ToolStepView: View {
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased())
-                .font(.system(size: 10, weight: .medium))
+                .font(Theme.ui(10, .medium))
                 .kerning(0.4)
                 .foregroundStyle(Theme.muted)
             content()
@@ -292,7 +292,7 @@ private struct SubagentSteps: View {
         VStack(alignment: .leading, spacing: 3) {
             if hidden > 0 {
                 Text("+\(hidden) earlier steps")
-                    .font(.system(size: 11))
+                    .font(Theme.ui(11))
                     .foregroundStyle(Theme.faint)
             }
             ForEach(Array(shown.enumerated()), id: \.offset) { _, step in
@@ -307,7 +307,7 @@ private struct SubagentSteps: View {
                     }
                     Text(step.tool).font(.system(size: 12, design: .monospaced)).layoutPriority(1)
                     if !step.detail.isEmpty {
-                        Text(step.detail).font(.system(size: 12)).truncationMode(.tail)
+                        Text(step.detail).font(Theme.ui(12)).truncationMode(.tail)
                     }
                 }
                 .lineLimit(1)

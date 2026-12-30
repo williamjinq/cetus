@@ -340,7 +340,7 @@ private struct TableRow: View {
                 .padding(.trailing, 4)
             ForEach(Array(widths.enumerated()), id: \.offset) { c, width in
                 Text(c < cells.count ? cells[c] : "")
-                    .font(.system(size: 13, weight: header ? .semibold : .regular))
+                    .font(Theme.ui(13, header ? .semibold : .regular))
                     .foregroundStyle(Theme.text)
                     .lineLimit(header ? 2 : 4)
                     .frame(width: width, alignment: .leading)
@@ -495,7 +495,7 @@ struct ArtifactThumbnail: View {
                 GridRow {
                     ForEach(0..<columns, id: \.self) { c in
                         Text(c < row.count ? row[c] : "")
-                            .font(.system(size: 10.5, weight: r == 0 ? .semibold : .regular))
+                            .font(Theme.ui(10.5, r == 0 ? .semibold : .regular))
                             .foregroundStyle(Theme.text.opacity(r == 0 ? 1 : 0.85))
                             .lineLimit(1)
                             .frame(maxWidth: 110, alignment: .leading)

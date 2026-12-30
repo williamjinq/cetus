@@ -5,12 +5,13 @@ import SwiftUI
 struct RsiView: View {
     @Environment(RemoteStore.self) private var store
     @State private var path: [Route] = []
+    @State private var sheet: HostSheet?
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    HostHeader().padding(.horizontal, 4).padding(.top, 6)
+                    HostHeader(sheet: $sheet).padding(.horizontal, 4).padding(.top, 6)
                     if store.rsi.waitingCount > 0 { waiting }
                     if store.rsi.projects.isEmpty { placeholder } else { projects }
                 }
@@ -36,6 +37,7 @@ struct RsiView: View {
             }
         }
         .tint(Theme.text)
+        .hostSheet($sheet)
         // A tapped notification.
         .onChange(of: store.pendingRsi, initial: true) { _, id in
             guard let id else { return }
@@ -55,7 +57,7 @@ struct RsiView: View {
                 ForEach(store.rsi.blocked) { p in
                     WaitingRow(
                         title: "Stopped until you answer", about: "\(p.name) · Needs your reply",
-                        icon: "message-circle-question", color: Theme.danger, divided: p.id != store.rsi.blocked.first?.id
+                        divided: p.id != store.rsi.blocked.first?.id
                     ) {
                         if let run = p.lastConversationId { path.append(.chat(run)) }
                     }
@@ -64,7 +66,7 @@ struct RsiView: View {
                     WaitingRow(
                         title: item.title,
                         about: [store.rsi.project(item.projectId)?.name, item.kindLabel].compactMap { $0 }.joined(separator: " · "),
-                        at: item.createdAt, icon: item.icon, color: item.color,
+                        at: item.createdAt,
                         divided: !store.rsi.blocked.isEmpty || item.id != store.rsi.open.first?.id
                     ) { path.append(.rsiReview(item.id)) }
                 }
@@ -77,12 +79,15 @@ struct RsiView: View {
 
     private var projects: some View {
         RsiSection(title: "Projects") {
-            VStack(spacing: 10) {
+            VStack(spacing: 0) {
                 ForEach(store.rsi.projects) { p in
-                    Button { path.append(.rsiProject(p.id)) } label: { ProjectCard(project: p) }
-                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                    Button { path.append(.rsiProject(p.id)) } label: {
+                        ProjectRow(project: p, divided: p.id != store.rsi.projects.first?.id)
+                    }
+                    .buttonStyle(RsiRowStyle())
                 }
             }
+            .rsiCard()
         }
     }
 
@@ -92,10 +97,10 @@ struct RsiView: View {
                 GlyphGlow().padding(.bottom, 28)
             }
             if store.rsi.unsupported {
-                Text("Update Cetus on your Mac").font(.headline).foregroundStyle(Theme.text)
+                Text("Update Cetus on your Mac").font(Theme.title).foregroundStyle(Theme.text)
                 Text("This Mac’s version can’t show its RSI projects here yet.")
             } else if store.rsi.loaded {
-                Text("Hand off a goal, not a task").font(.headline).foregroundStyle(Theme.text)
+                Text("Hand off a goal, not a task").font(Theme.title).foregroundStyle(Theme.text)
                 Text("An RSI project is an agent that keeps working toward one goal and improves how it works. Start one on your Mac and it shows up here.")
             } else if store.link.problem != nil {
                 Text("Projects will appear when your Mac is back.")
@@ -116,33 +121,28 @@ private struct WaitingRow: View {
     let title: String
     let about: String
     var at: Date?
-    let icon: String
-    let color: Color
     let divided: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 12) {
-                RsiBadge(icon: icon, color: color)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(2)
-                    HStack(spacing: 8) {
-                        Text(about).foregroundStyle(Theme.muted).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if let at { Text(at.shortAgo).foregroundStyle(Theme.faint).fixedSize() }
-                    }
-                    .font(Theme.meta)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(Theme.row.weight(.medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+                HStack(spacing: 8) {
+                    Text(about).foregroundStyle(Theme.muted).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let at { Text(at.shortAgo).foregroundStyle(Theme.faint).fixedSize() }
                 }
-                .multilineTextAlignment(.leading)
+                .font(Theme.meta)
             }
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { if divided { RsiDivider(inset: 60) } }
+            .overlay(alignment: .top) { if divided { RsiDivider(inset: 0) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(RsiRowStyle())
@@ -156,34 +156,21 @@ struct RsiRowStyle: ButtonStyle {
     }
 }
 
-private struct ProjectCard: View {
+/// Name and state on one line, then where its number stands and what it did last.
+private struct ProjectRow: View {
     let project: RsiProject
+    let divided: Bool
     @Environment(RemoteStore.self) private var store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                RsiMark(project: project, size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(project.name).font(.callout.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    RsiStatus(project: project)
-                }
+                Text(project.name)
+                    .font(Theme.row.weight(.medium))
+                    .foregroundStyle(project.status == "paused" ? Theme.muted : Theme.text)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
-            }
-            if let metric = store.rsi.records[project.id]?.metrics.first, let last = metric.points.last {
-                HStack(alignment: .bottom, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(RsiFormat.number(last.value))
-                            .font(.title2.weight(.semibold).monospacedDigit())
-                            .tracking(-0.5)
-                            .foregroundStyle(Theme.text)
-                        Text(metric.name).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(1)
-                    }
-                    .layoutPriority(1)
-                    Spacer(minLength: 0)
-                    RsiTrend(points: metric.points, line: 1.5).frame(minWidth: 80, maxWidth: 140).frame(height: 36)
-                }
-                .accessibilityElement(children: .combine)
+                RsiStatus(project: project)
             }
             Text(InlineMarkdown.line(project.lastReport?.summary ?? project.goal))
                 .font(Theme.label)
@@ -191,10 +178,21 @@ private struct ProjectCard: View {
                 .lineSpacing(2)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
+            if let metric = store.rsi.records[project.id]?.metrics.first, let last = metric.points.last {
+                HStack(spacing: 8) {
+                    Text(RsiFormat.number(last.value)).font(Theme.label.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.text)
+                    Text(metric.name).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(1)
+                    Spacer(minLength: 12)
+                    RsiTrend(points: metric.points, line: 1.5, filled: false).frame(width: 96, height: 24)
+                }
+                .padding(.top, 4)
+                .accessibilityElement(children: .combine)
+            }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .rsiCard()
+        .overlay(alignment: .top) { if divided { RsiDivider(inset: 0) } }
         .contentShape(Rectangle())
     }
 }

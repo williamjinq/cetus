@@ -26,6 +26,7 @@ struct RsiTrend: View {
                     .fill(LinearGradient(colors: [Theme.accent.opacity(0.14), Theme.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
                 }
                 path.stroke(Theme.accent, style: .init(lineWidth: line, lineCap: .round, lineJoin: .round))
+                    .shadow(color: Theme.accent.opacity(0.5), radius: 5, y: 2)
                 Circle().fill(Theme.accent).frame(width: line * 3.4, height: line * 3.4).position(last)
             }
         }
@@ -117,41 +118,12 @@ struct RsiSpiral: View {
     }
 }
 
-/// A project's own mark: its spiral, longer the more it has changed how it
-/// works. It turns while the project runs.
-struct RsiMark: View {
-    let project: RsiProject
-    var size: CGFloat = 40
-
-    @Environment(RemoteStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let changes = store.rsi.records[project.id]?.method.history.count ?? 0
-        let color = project.status == "paused" ? Theme.faint : Theme.accent
-        let turning = store.isRunning(project) && !store.rsi.blocked.contains(project) && !reduceMotion
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !turning)) { time in
-            Canvas { context, canvas in
-                let line = size * 0.055
-                let turns = min(2.6, 1.3 + Double(changes) * 0.16)
-                let end = RsiSpiral.draw(in: context, size: canvas, turns: turns, line: line, inset: size * 0.2, color: color)(turns)
-                let r = line * 1.5
-                context.fill(Path(ellipseIn: CGRect(x: end.x - r, y: end.y - r, width: r * 2, height: r * 2)), with: .color(color))
-            }
-            .rotationEffect(.degrees(turning ? time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 5) * -72 : 0))
-        }
-        .background(Theme.text.opacity(0.05), in: Circle())
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
 /// The project's number as the screen's headline, over its whole history.
 /// Drag along the line to read an earlier day.
 struct RsiHero: View {
     let metric: RsiMetric
     @State private var day: Date?
-    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 52
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 44
 
     private var picked: RsiMetric.Point? {
         guard let day else { return nil }
@@ -165,7 +137,7 @@ struct RsiHero: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(metric.name).font(Theme.label).foregroundStyle(Theme.muted)
                     Text(RsiFormat.number(shown.value))
-                        .font(.system(size: numberSize, weight: .semibold).monospacedDigit())
+                        .font(Theme.ui(numberSize, .semibold).monospacedDigit())
                         .tracking(-1.5)
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
@@ -221,7 +193,7 @@ struct RsiHero: View {
                 Spacer()
                 Text(Calendar.current.isDateInToday(last.at) ? "Today" : last.at.formatted(.dateTime.month(.abbreviated).day()))
             }
-            .font(.caption)
+            .font(Theme.caption)
             .foregroundStyle(Theme.faint)
             .padding(.horizontal, 20)
             .accessibilityHidden(true)
@@ -242,19 +214,19 @@ struct HoldButton: View {
 
     var body: some View {
         Text(label)
-            .font(.body.weight(.semibold))
+            .font(Theme.row.weight(.semibold))
             .foregroundStyle(Theme.background)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background {
                 ZStack {
                     Theme.text
                     Theme.accent.scaleEffect(x: holding ? 1 : 0, anchor: .leading)
                 }
             }
-            .clipShape(Capsule())
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .scaleEffect(holding && !reduceMotion ? 0.98 : 1)
             .contentShape(Capsule())
             .gesture(
@@ -357,10 +329,10 @@ extension RsiInboxItem {
 
 extension View {
     /// A group of related things on the RSI screens, edged with a hairline.
-    func rsiCard(_ radius: CGFloat = 14) -> some View {
+    func rsiCard(_ radius: CGFloat = 10) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background(Theme.card, in: shape)
-            .overlay { shape.strokeBorder(Theme.text.opacity(0.06), lineWidth: 1).allowsHitTesting(false) }
+            .overlay { shape.strokeBorder(Theme.border, lineWidth: 1).allowsHitTesting(false) }
     }
 
     /// Behind controls at the bottom: the page fades out under them instead of
@@ -387,9 +359,9 @@ struct RsiSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(Theme.label.weight(.medium)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
+                Text(title).font(Theme.caption.weight(.medium)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Text(aside).font(Theme.label.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text(aside).font(Theme.caption.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 4)
             content
@@ -401,21 +373,19 @@ struct RsiSection<Content: View>: View {
 struct RsiDivider: View {
     var inset: CGFloat = 16
     var body: some View {
-        Rectangle().fill(Theme.text.opacity(0.08)).frame(height: 0.5).padding(.leading, inset)
+        Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, inset)
     }
 }
 
-/// A small round symbol leading a row.
+/// A plain line symbol leading a row, in a column of its own.
 struct RsiBadge: View {
     let icon: String
     let color: Color
-    var size: CGFloat = 32
 
     var body: some View {
-        LucideIcon(icon, size: size * 0.5)
+        LucideIcon(icon, size: 16)
             .foregroundStyle(color)
-            .frame(width: size, height: size)
-            .background(color.opacity(0.12), in: Circle())
+            .frame(width: 18, height: 18)
             .accessibilityHidden(true)
     }
 }

@@ -106,11 +106,11 @@
     backdrop-filter: var(--glass-filter, blur(var(--glass-blur)) saturate(var(--glass-saturate)));
   }
 
-  /* Glass base for the bars stacked in the dock (background tasks,
-     compaction, interrupted run). Tinted bars layer their tint on top as a
-     background-image. */
+  /* The shelf attached to the composer's top edge (background tasks,
+     interrupted run, compaction, approvals, queue). Same surface color as the
+     composer so the two read as one piece. */
   .dock-glass {
-    background-color: color-mix(in oklab, var(--background) 82%, transparent);
+    background-color: color-mix(in oklab, var(--composer) 82%, transparent);
     -webkit-backdrop-filter: blur(12px) saturate(1.1);
     backdrop-filter: blur(12px) saturate(1.1);
   }
@@ -131,7 +131,7 @@
       background-color: var(--composer);
     }
     .dock-glass {
-      background-color: var(--background);
+      background-color: var(--composer);
     }
     .popover-glass {
       background-color: var(--popover);
@@ -145,7 +145,7 @@
       backdrop-filter: none;
     }
     .dock-glass {
-      background-color: var(--background);
+      background-color: var(--composer);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }

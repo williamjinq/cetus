@@ -58,7 +58,7 @@ private struct ChatContent: View {
                     VStack(alignment: .leading, spacing: 24) {
                         if model.timeline.truncated {
                             Text("Showing recent messages. Earlier ones are on your Mac.")
-                                .font(.caption)
+                                .font(Theme.caption)
                                 .foregroundStyle(.tertiary)
                                 .frame(maxWidth: .infinity)
                         }
@@ -238,7 +238,7 @@ private struct ChatContent: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 1) {
                     Text(model.conversation?.displayTitle ?? "Chat")
-                        .font(.headline)
+                        .font(Theme.title)
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                     if let c = model.conversation {
@@ -333,10 +333,10 @@ private struct ChatContent: View {
             VStack(spacing: 8) {
                 GlyphGlow(size: 96).padding(.bottom, 24)
                 Text("No messages yet")
-                    .font(.headline)
+                    .font(Theme.title)
                     .foregroundStyle(Theme.text)
                 Text("Send a message to get started.")
-                    .font(.subheadline)
+                    .font(Theme.label)
                     .foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, minHeight: max(0, height * 0.6))
@@ -344,10 +344,10 @@ private struct ChatContent: View {
         } else if let problem = store.link.problem {
             VStack(spacing: 8) {
                 Text(problem)
-                    .font(.headline)
+                    .font(Theme.title)
                     .foregroundStyle(Theme.text)
                 Text("Messages show up here once it’s back.")
-                    .font(.subheadline)
+                    .font(Theme.label)
                     .foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, minHeight: max(0, height * 0.6))
@@ -414,20 +414,20 @@ private struct PendingBubble: View {
             if let failure {
                 VStack(alignment: .trailing, spacing: 6) {
                     Text("Not sent. \(failure)")
-                        .font(.caption)
+                        .font(Theme.caption)
                         .foregroundStyle(Theme.danger)
                         .multilineTextAlignment(.trailing)
                     HStack(spacing: 16) {
                         Button("Edit", action: onEdit).foregroundStyle(Theme.muted)
                         Button("Try Again", action: onResend).foregroundStyle(Theme.text)
                     }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Theme.ui(13, .medium))
                     .buttonStyle(.borderless)
                 }
                 .padding(.leading, 48)
             } else if let note = link.pendingNote {
                 Label(note, systemImage: "clock")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(Theme.muted)
                     .transition(.opacity)
             }
@@ -527,7 +527,7 @@ struct UserBubble: View, Equatable {
             HStack(spacing: 12) {
                 Rectangle().fill(Theme.border).frame(height: 1)
                 Label(label, systemImage: "arrow.clockwise")
-                    .font(.caption)
+                    .font(Theme.caption)
                     .foregroundStyle(Theme.muted)
                     .fixedSize()
                 Rectangle().fill(Theme.border).frame(height: 1)
@@ -590,7 +590,7 @@ struct UserBubble: View, Equatable {
             }
         if folds {
             Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
-                .font(.footnote)
+                .font(Theme.meta)
                 .foregroundStyle(Theme.muted)
                 .buttonStyle(.borderless)
         }
@@ -904,7 +904,7 @@ struct MarkdownText: View {
             }
             if heading > 0 {
                 let size: CGFloat = headings ? [22, 19, 17, 16, 15, 15][heading - 1] : 16
-                piece.font = .system(size: size, weight: headings && heading <= 2 ? .bold : .semibold)
+                piece.font = Theme.ui(size, headings && heading <= 2 ? .bold : .semibold)
             }
             if quote { piece.foregroundColor = Theme.muted }
             result += piece
@@ -933,7 +933,7 @@ private struct TableBox: View {
             var widest: CGFloat = 0
             for (r, row) in rows.enumerated() where c < row.count {
                 let plain = String(cellText(row[c]).characters)
-                let font = UIFont.systemFont(ofSize: 15, weight: r == 0 ? .semibold : .regular)
+                let font = Theme.uiFont(15, r == 0 ? .semibold : .regular)
                 let w = (plain as NSString).size(withAttributes: [.font: font]).width
                 widest = max(widest, ceil(w) + 2)
             }
@@ -951,7 +951,7 @@ private struct TableBox: View {
                         ForEach(0..<width, id: \.self) { c in
                             let cell = c < row.count ? row[c] : ""
                             Text(Self.cellText(cell))
-                                .font(.system(size: 15, weight: r == 0 ? .semibold : .regular))
+                                .font(Theme.ui(15, r == 0 ? .semibold : .regular))
                                 .foregroundStyle(Theme.text)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(width: columns[c], alignment: .leading)
@@ -1020,7 +1020,7 @@ private struct QueuedMessagesView: View {
                 onSteer(item)
             } label: {
                 Label("Steer", systemImage: "arrow.turn.down.right")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Theme.ui(13, .medium))
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)
                     .frame(height: 28)
@@ -1116,10 +1116,10 @@ private struct ControlCard: View {
             .opacity(responded ? 0.5 : 1)
         }
         .padding(14)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(tone.opacity(0.28), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Theme.borderAccent, lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
         .sensoryFeedback(.impact(weight: .light), trigger: responded)
@@ -1129,15 +1129,13 @@ private struct ControlCard: View {
         HStack(spacing: 10) {
             LucideIcon(control.isQuestion ? "message-circle-question" : "hand", size: 16)
                 .foregroundStyle(tone)
-                .frame(width: 30, height: 30)
-                .background(tone.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Theme.ui(15, .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
@@ -1149,7 +1147,7 @@ private struct ControlCard: View {
         VStack(alignment: .leading, spacing: 8) {
             if !q.text.isEmpty {
                 Text(q.text)
-                    .font(.system(size: 14))
+                    .font(Theme.ui(14))
                     .foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1170,15 +1168,15 @@ private struct ControlCard: View {
                 }
             ), axis: .vertical)
             .lineLimit(1...4)
-            .font(.system(size: 14))
+            .font(Theme.ui(14))
             .foregroundStyle(Theme.text)
             .tint(Theme.accent)
             .focused($focused, equals: q.id)
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(Theme.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(focused == q.id ? Theme.accent.opacity(0.6) : Theme.border, lineWidth: 1)
             )
         }
@@ -1191,7 +1189,7 @@ private struct ControlCard: View {
         } label: {
             HStack(spacing: 10) {
                 Text(opt)
-                    .font(.system(size: 14, weight: selected ? .medium : .regular))
+                    .font(Theme.ui(14, selected ? .medium : .regular))
                     .foregroundStyle(Theme.text)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1203,13 +1201,13 @@ private struct ControlCard: View {
             .padding(.vertical, 10)
             .background(
                 selected ? Theme.accent.opacity(0.12) : Theme.background.opacity(0.6),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(selected ? Theme.accent.opacity(0.55) : Theme.border, lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .sensoryFeedback(.selection, trigger: selected)
@@ -1231,10 +1229,10 @@ private struct ControlCard: View {
 private extension View {
     /// The card's two equal-width actions.
     func cardButton(fill: Color) -> some View {
-        font(.system(size: 15, weight: .semibold))
+        font(Theme.ui(15, .semibold))
             .frame(maxWidth: .infinity, minHeight: 42)
-            .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 

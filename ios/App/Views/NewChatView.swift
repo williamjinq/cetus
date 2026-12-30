@@ -53,7 +53,7 @@ struct NewChatView: View {
                                     .fontWeight(.medium)
                                     .foregroundStyle(Theme.text)
                             }
-                            .font(.caption)
+                            .font(Theme.caption)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         } else {
                             WorkingIndicator(startedAt: startedAt)
@@ -174,8 +174,8 @@ struct NewChatView: View {
             }
             if let error {
                 Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+                    .font(Theme.meta)
+                    .foregroundStyle(Theme.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
             }
@@ -263,14 +263,14 @@ struct FolderPickerSheet: View {
                             Text(store.folderName(dir))
                                 .foregroundStyle(Theme.text)
                             Text(dir.tildePath)
-                                .font(.footnote)
+                                .font(Theme.meta)
                                 .foregroundStyle(Theme.muted)
                                 .lineLimit(1)
                                 .truncationMode(.head)
                             Spacer(minLength: 4)
                             if dir == selected {
                                 Image(systemName: "checkmark")
-                                    .font(.footnote.weight(.semibold))
+                                    .font(Theme.meta.weight(.semibold))
                                     .foregroundStyle(Theme.text)
                             }
                         }
@@ -339,7 +339,7 @@ struct AddFolderSheet: View {
                                     .lineLimit(1)
                                     .truncationMode(.head)
                                 Text(hit.path)
-                                    .font(.caption)
+                                    .font(Theme.caption)
                                     .foregroundStyle(Theme.muted)
                                     .lineLimit(1)
                                     .truncationMode(.head)
@@ -347,7 +347,7 @@ struct AddFolderSheet: View {
                             Spacer(minLength: 4)
                             if store.folders.contains(hit.path) {
                                 Text("Added")
-                                    .font(.caption)
+                                    .font(Theme.caption)
                                     .foregroundStyle(Theme.faint)
                             }
                         }
@@ -374,13 +374,13 @@ struct AddFolderSheet: View {
                     Text(hits.isEmpty && !searching
                         ? "No folders found."
                         : "Type a name, or a path like ~/Developer/. Long-press a folder to create a new one inside it.")
-                        .font(.footnote)
+                        .font(Theme.meta)
                         .foregroundStyle(Theme.muted)
                 }
                 if let error {
                     Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                        .font(Theme.meta)
+                        .foregroundStyle(Theme.danger)
                         .listRowBackground(Theme.background)
                 }
             }

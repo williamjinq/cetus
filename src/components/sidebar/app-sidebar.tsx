@@ -134,7 +134,7 @@ interface Props {
   onToggleWorkspaceExpanded: (dir: string) => void;
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
-  onHandToCetus: (c: Conversation) => void;
+  onMoveToThreads: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
   onOpenSettings: () => void;
   /** Show another paired Mac's chats, or this one's (null). */
@@ -171,7 +171,7 @@ export const AppSidebar = memo(function AppSidebar({
   onToggleWorkspaceExpanded,
   onArchive,
   onTogglePin,
-  onHandToCetus,
+  onMoveToThreads,
   onRename,
   onOpenSettings,
   onSelectMachine,
@@ -638,7 +638,7 @@ export const AppSidebar = memo(function AppSidebar({
                     onSelect={onSelect}
                     onArchive={onArchive}
                     onTogglePin={onTogglePin}
-                    onHandToCetus={onHandToCetus}
+                    onMoveToThreads={onMoveToThreads}
                     onRename={onRename}
                   />
                 </SidebarGroup>
@@ -666,7 +666,7 @@ export const AppSidebar = memo(function AppSidebar({
                   onSelect={onSelect}
                   onArchive={onArchive}
                   onTogglePin={onTogglePin}
-                    onHandToCetus={onHandToCetus}
+                    onMoveToThreads={onMoveToThreads}
                   onRename={onRename}
                   onRevealWorkspace={onRevealWorkspace}
                   onArchiveWorkspaceChats={onArchiveWorkspaceChats}
@@ -696,7 +696,7 @@ export const AppSidebar = memo(function AppSidebar({
                     onSelect={onSelect}
                     onArchive={onArchive}
                     onTogglePin={onTogglePin}
-                    onHandToCetus={onHandToCetus}
+                    onMoveToThreads={onMoveToThreads}
                     onRename={onRename}
                     onRevealWorkspace={onRevealWorkspace}
                     onArchiveWorkspaceChats={onArchiveWorkspaceChats}

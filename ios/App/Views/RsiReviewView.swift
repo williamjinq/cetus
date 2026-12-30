@@ -73,20 +73,17 @@ struct RsiReviewView: View {
     private func content(_ item: RsiInboxItem) -> some View {
         VStack(alignment: .leading, spacing: 20) {
             if let p = store.rsi.project(item.projectId) {
-                HStack(spacing: 10) {
-                    RsiMark(project: p, size: 36)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(p.name).font(Theme.label.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
-                        HStack(spacing: 4) {
-                            Text(item.kindLabel).foregroundStyle(item.color)
-                            if let at = item.createdAt { Text("· \(RsiFormat.ago(at))").foregroundStyle(Theme.muted) }
-                        }
-                        .font(Theme.meta)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.name).font(Theme.label.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(item.kindLabel).foregroundStyle(item.color)
+                        if let at = item.createdAt { Text("· \(RsiFormat.ago(at))").foregroundStyle(Theme.muted) }
                     }
+                    .font(Theme.meta)
                 }
             }
             Text(item.title)
-                .font(.title2.weight(.semibold))
+                .font(Theme.large.weight(.semibold))
                 .tracking(-0.3)
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -103,7 +100,7 @@ struct RsiReviewView: View {
             VStack(spacing: 0) {
                 ForEach(Array(item.schedules.enumerated()), id: \.offset) { i, s in
                     HStack(spacing: 12) {
-                        RsiBadge(icon: s.watches ? "eye" : "clock", color: s.watches ? Theme.accent : Theme.muted, size: 28)
+                        RsiBadge(icon: s.watches ? "eye" : "clock", color: s.watches ? Theme.accent : Theme.muted)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(s.name).font(Theme.label.weight(.medium)).foregroundStyle(Theme.text)
                             Text(s.watches ? "Looks \(s.when.prefix(1).lowercased() + s.when.dropFirst())" : s.when).font(Theme.meta).foregroundStyle(Theme.muted)
@@ -120,7 +117,7 @@ struct RsiReviewView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
-                    .overlay(alignment: .top) { if i > 0 { RsiDivider(inset: 56) } }
+                    .overlay(alignment: .top) { if i > 0 { RsiDivider(inset: 46) } }
                 }
             }
             .rsiCard()
@@ -135,7 +132,7 @@ struct RsiReviewView: View {
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(metric.name).font(Theme.meta).foregroundStyle(Theme.muted)
-                        Text(RsiFormat.number(last.value)).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.text)
+                        Text(RsiFormat.number(last.value)).font(Theme.heading.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.text)
                     }
                     .lineLimit(1)
                     .layoutPriority(1)
@@ -167,11 +164,11 @@ struct RsiReviewView: View {
                     HStack(spacing: 10) {
                         Button { rejecting = true } label: {
                             Text(charter ? "Changes" : "Reject")
-                                .font(.body.weight(.medium))
+                                .font(Theme.row.weight(.medium))
                                 .foregroundStyle(Theme.text)
                                 .padding(.horizontal, 24)
-                                .frame(minHeight: 54)
-                                .background(Theme.raised, in: Capsule())
+                                .frame(minHeight: 48)
+                                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.96))
                         HoldButton(label: charter ? "Hold to start" : "Hold to approve") { decide(item, "approve") }
@@ -213,7 +210,7 @@ struct RsiReviewView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(minHeight: 46)
-            .rsiCard(23)
+            .rsiCard()
             .contentShape(Rectangle())
         }
         .buttonStyle(RsiRowStyle())

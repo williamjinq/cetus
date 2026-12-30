@@ -1,6 +1,6 @@
 "use client";
 
-import { countActivity, type ActivityCounts } from "@/lib/session-activity";
+import type { ActivityCounts } from "@/lib/session-activity";
 import { ActivityBadges } from "@/components/threads/activity-badges";
 import {
   useMemo,
@@ -87,58 +87,6 @@ const ROW_ACTION_CLASS =
   "hover:bg-sidebar-foreground/10 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[1.5px] focus-visible:ring-inset focus-visible:ring-sidebar-ring/70 " +
   "data-[state=open]:bg-sidebar-foreground/10 data-[state=open]:text-foreground " +
   "group-hover/project-row:opacity-100 group-has-[[data-state=open]]/project-row:opacity-100 group-has-[:focus-visible]/project-row:opacity-100";
-
-// While a header's actions show, anything parked in their spot steps aside.
-const YIELD_TO_ROW_ACTIONS =
-  "group-hover/project-row:invisible group-has-[[data-state=open]]/project-row:invisible group-has-[:focus-visible]/project-row:invisible";
-
-/** What a folded section hides: its running / waiting / unread chats as
- *  activity dots, or just how many chats are inside when it's quiet. Sits in
- *  the header's action slot and yields to the actions on hover. */
-function FoldedSummary({
-  items,
-  streamingIds,
-  unreadCompletedIds,
-  inputIds,
-  yieldToActions = true,
-  className,
-}: {
-  items: Conversation[];
-  streamingIds: Set<string>;
-  unreadCompletedIds: Set<string>;
-  inputIds: Set<string>;
-  /** False for headers without hover actions (Pinned): nothing to yield to. */
-  yieldToActions?: boolean;
-  className?: string;
-}) {
-  // Counted over the group's own rows (not per workspaceDir), so pinned chats
-  // that moved up to the Pinned section aren't double-counted here.
-  const activity = useMemo(
-    () =>
-      countActivity(items, streamingIds, unreadCompletedIds, inputIds).get(
-        null,
-      ),
-    [items, streamingIds, unreadCompletedIds, inputIds],
-  );
-  if (items.length === 0) return null;
-  return (
-    <span
-      className={cn(
-        "pointer-events-none absolute right-3 top-1/2 flex -translate-y-1/2 items-center",
-        yieldToActions && YIELD_TO_ROW_ACTIONS,
-        className,
-      )}
-    >
-      {activity ? (
-        <ActivityBadges counts={activity} className="text-muted-foreground" />
-      ) : (
-        <span className="text-2xs tabular-nums text-muted-foreground/70">
-          {items.length}
-        </span>
-      )}
-    </span>
-  );
-}
 
 /** "Show more (n)" / "Show less" under a long group, indented with the rows. */
 function ShowMoreRow({
@@ -297,7 +245,7 @@ export function PinnedGroupView({
   onSelect,
   onArchive,
   onTogglePin,
-  onHandToCetus,
+  onMoveToThreads,
   onRename,
 }: {
   items: Conversation[];
@@ -313,7 +261,7 @@ export function PinnedGroupView({
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
-  onHandToCetus: (c: Conversation) => void;
+  onMoveToThreads: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
 }) {
   const { t } = useTranslation("sidebar");
@@ -339,15 +287,6 @@ export function PinnedGroupView({
           <span className="truncate">{t("section.pinned")}</span>
           <FoldChevron collapsed={collapsed} />
         </SidebarGroupLabel>
-        {collapsed && (
-          <FoldedSummary
-            items={items}
-            streamingIds={streamingIds}
-            unreadCompletedIds={unreadCompletedIds}
-            inputIds={inputIds}
-            yieldToActions={false}
-          />
-        )}
       </div>
       {!collapsed && (
         <SidebarMenu className={REVEAL_CLASS}>
@@ -362,7 +301,7 @@ export function PinnedGroupView({
               onSelect={onSelect}
               onArchive={onArchive}
               onTogglePin={onTogglePin}
-              onHandToCetus={onHandToCetus}
+              onMoveToThreads={onMoveToThreads}
               onRename={onRename}
               archiveShortcut={archiveShortcut}
               inPinnedGroup
@@ -411,7 +350,7 @@ interface WorkspaceGroupViewProps {
   onSelect: (id: string) => void;
   onArchive: (c: Conversation) => void;
   onTogglePin: (c: Conversation) => void;
-  onHandToCetus: (c: Conversation) => void;
+  onMoveToThreads: (c: Conversation) => void;
   onRename: (c: Conversation, title: string) => void;
   onRevealWorkspace: (dir: string) => void;
   onArchiveWorkspaceChats: (dir: string) => void;
@@ -442,7 +381,7 @@ export function WorkspaceGroupView({
   onSelect,
   onArchive,
   onTogglePin,
-  onHandToCetus,
+  onMoveToThreads,
   onRename,
   onRevealWorkspace,
   onArchiveWorkspaceChats,
@@ -506,16 +445,6 @@ export function WorkspaceGroupView({
           </span>
           <FoldChevron collapsed={collapsed} />
         </SidebarGroupLabel>
-        {collapsed && (
-          <FoldedSummary
-            items={group.items}
-            streamingIds={streamingIds}
-            unreadCompletedIds={unreadCompletedIds}
-            inputIds={inputIds}
-            // A missing folder keeps its Locate button pinned in this spot.
-            className={missing ? "hidden" : undefined}
-          />
-        )}
         <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
           {missing && (
             <button
@@ -616,7 +545,7 @@ export function WorkspaceGroupView({
                   onSelect={onSelect}
                   onArchive={onArchive}
                   onTogglePin={onTogglePin}
-                  onHandToCetus={onHandToCetus}
+                  onMoveToThreads={onMoveToThreads}
                   onRename={onRename}
                   archiveShortcut={archiveShortcut}
                   nested={ids.has(startedBy[c.id])}

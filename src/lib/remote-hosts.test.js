@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isRemote, machineFolders, nsConversation, nsEvent, nsFiles, onMachine, parseRemote, remoteRef } from "./remote-hosts.ts";
+import { cachedRemoteRows, isRemote, listenRemoteEvents, machineFolders, nsConversation, nsEvent, nsFiles, onMachine, parseRemote, remoteRef, remoteTitle } from "./remote-hosts.ts";
 import { workspaceName } from "./paths.ts";
 import { groupByWorkspace } from "../components/sidebar/workspace-grouping.tsx";
 
@@ -90,5 +90,62 @@ describe("the Mac being shown", () => {
     expect(onMachine("c1", HOST)).toBe(false);
     expect(onMachine(remoteRef(HOST, "c1"), HOST)).toBe(true);
     expect(onMachine(remoteRef(HOST, "c1"), null)).toBe(false);
+  });
+});
+
+describe("chats kept for Macs not being shown", () => {
+  test("lists are ready before a switch, follow events, and name notifications", async () => {
+    const listeners = {};
+    const asked = [];
+    const list = [
+      { id: "c1", workspaceDir: "/w", title: "First" },
+      { id: "cetus", workspaceDir: "/w", title: "Hidden" },
+    ];
+    const answers = {
+      "conversations.list": () => list,
+      "workspaces.list": () => ({ defaultWorkspace: "/d", dirs: ["/w"], hiddenChats: ["cetus"] }),
+      "conversations.get": ({ id }) => {
+        if (id === "gone") throw new Error("offline");
+        return { conversation: { id, workspaceDir: "/w", title: "Asked" }, messages: [] };
+      },
+    };
+    const hadWindow = "window" in globalThis;
+    const win = (globalThis.window ??= {});
+    win.__CETUS__ = {
+      invoke: async (cmd, args) => {
+        if (cmd === "remote_hosts_list") return [{ id: HOST, name: "Studio", status: "online" }];
+        asked.push(args.method);
+        return answers[args.method](args.params);
+      },
+      listen: (event, cb) => {
+        listeners[event] = cb;
+        return () => {};
+      },
+    };
+    const push = (event) => listeners["remote-host-event"]({ payload: { hostId: HOST, event } });
+    const titles = () => cachedRemoteRows(HOST).map((c) => c.title);
+    try {
+      await listenRemoteEvents(() => {});
+      await new Promise((r) => setTimeout(r, 10));
+      expect(titles()).toEqual(["First"]);
+
+      push({ type: "conversation_updated", conversation: { id: "c1", workspaceDir: "/w", title: "Renamed" } });
+      push({ type: "conversation_updated", conversation: { id: "c2", workspaceDir: "/w", title: "New" } });
+      expect(titles()).toEqual(["New", "Renamed"]);
+      push({ type: "conversation_deleted", id: "c2" });
+      expect(titles()).toEqual(["Renamed"]);
+
+      expect(await remoteTitle(remoteRef(HOST, "c1"))).toBe("Renamed");
+      expect(asked).not.toContain("conversations.get");
+      expect(await remoteTitle(remoteRef(HOST, "c9"))).toBe("Asked");
+      expect(await remoteTitle(remoteRef(HOST, "gone"))).toBe(null);
+
+      push({ type: "resync" });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(titles()).toEqual(["First"]);
+    } finally {
+      if (hadWindow) delete win.__CETUS__;
+      else delete globalThis.window;
+    }
   });
 });

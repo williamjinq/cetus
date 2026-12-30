@@ -1,28 +1,31 @@
 import SwiftUI
 import UIKit
 
-/// Neutral, low-contrast surfaces in the spirit of the desktop app: one
-/// background, slightly raised cards, hairline borders, and an accent used
-/// only for state (running, unread, send).
+/// The desktop app's palette and type (src/app/globals.css): ink mixed into one
+/// surface, hairline edges, and a single accent used only for state (running,
+/// unread, waiting, send).
 enum Theme {
-    // Same ramp as Paseo's default theme (zinc in light, teal-tinted dark).
-    static let background = dynamic(light: 0xFFFFFF, dark: 0x181B1A)
-    static let surface = dynamic(light: 0xF4F4F5, dark: 0x1E2120)
+    static let background = dynamic(light: 0xFCFCFD, dark: 0x1F1F24)
+    /// Pressed rows, code, wells.
+    static let surface = dynamic(light: 0xF5F5F6, dark: 0x2A2A2F)
+    /// Under grouped lists, where the rows are the lighter part.
+    static let grouped = dynamic(light: 0xF7F7F8, dark: 0x1F1F24)
     /// The user's own messages: a light wash of the text color, as on the desktop.
-    static let prompt = Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? 0xFAFAFA : 0x1A1A1E).withAlphaComponent($0.userInterfaceStyle == .dark ? 0.09 : 0.06) })
-    /// A borderless card: far enough from the background to need no outline.
-    static let card = dynamic(light: 0xF5F5F7, dark: 0x222625)
-    static let raised = dynamic(light: 0xE4E4E7, dark: 0x272A29)
-    static let border = dynamic(light: 0xE4E4E7, dark: 0x252B2A)
-    static let borderAccent = dynamic(light: 0xECECF1, dark: 0x2F3534)
-    static let text = dynamic(light: 0x1A1A1E, dark: 0xFAFAFA)
-    static let muted = dynamic(light: 0x71717A, dark: 0xA1A5A4)
-    static let faint = dynamic(light: 0xA1A1AA, dark: 0x717574)
+    static let prompt = Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? 0xE3E4E6 : 0x1B1B1B).withAlphaComponent($0.userInterfaceStyle == .dark ? 0.09 : 0.06) })
+    /// The page's own color in light, lifted in dark; its hairline makes it a card.
+    static let card = dynamic(light: 0xFCFCFD, dark: 0x25252A)
+    static let raised = dynamic(light: 0xEFEFF0, dark: 0x35353A)
+    static let border = dynamic(light: 0xE5E5E6, dark: 0x313136)
+    static let borderAccent = dynamic(light: 0xDDDDDE, dark: 0x3D3D42)
+    static let text = dynamic(light: 0x1B1B1B, dark: 0xE3E4E6)
+    static let muted = dynamic(light: 0x727273, dark: 0x8E8E92)
+    static let faint = dynamic(light: 0x99999A, dark: 0x6A6A6E)
     static let accent = Color("AccentColor")
-    static let success = dynamic(light: 0x299F51, dark: 0x35C264)
-    static let warning = dynamic(light: 0xC2780B, dark: 0xE0A83C)
-    static let danger = dynamic(light: 0xDC2626, dark: 0xF26D6D)
-    static let info = dynamic(light: 0x0284C7, dark: 0x38BDF8)
+    static let success = dynamic(light: 0x52A450, dark: 0x69C967)
+    /// The accent, as on the desktop: no hue of its own.
+    static let warning = accent
+    static let danger = dynamic(light: 0xC94446, dark: 0xFF7E78)
+    static let info = dynamic(light: 0x8160D8, dark: 0xC2A1FF)
     // highlight.js GitHub theme, as on the desktop.
     static let codeComment = dynamic(light: 0x6E7781, dark: 0x8B949E)
     static let codeKeyword = dynamic(light: 0xCF222E, dark: 0xFF7B72)
@@ -35,12 +38,46 @@ enum Theme {
     static let diffDel = dynamic(light: 0xFFEBE9, dark: 0x490202).opacity(0.4)
     static let diffDelText = dynamic(light: 0x82071E, dark: 0xFFDCD7)
 
-    // Type ramp, on iOS text styles so it follows the system text size:
-    // 17 for reading and list titles, 15 for secondary labels, 13 for meta.
-    static let content = Font.body
-    static let row = Font.body
-    static let label = Font.subheadline
-    static let meta = Font.footnote
+    // Inter, the desktop's sans (`ios/scripts/inter-fonts.py`); anything it
+    // lacks, like Chinese, falls back to the system font. A touch larger than
+    // the desktop's ramp, for reading at arm's length, and it follows the
+    // system text size.
+    static let content = scaled(16, .body)
+    static let row = scaled(15, .body)
+    static let title = scaled(15, .headline, .semibold)
+    static let label = scaled(14, .subheadline)
+    static let meta = scaled(12.5, .footnote)
+    static let caption = scaled(12, .caption)
+    static let micro = scaled(11, .caption2)
+    static let heading = scaled(18, .title3)
+    static let large = scaled(20, .title2)
+
+    /// Inter at a set size, for places laid out around it.
+    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom(face(weight), fixedSize: size) }
+
+    static func uiFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> UIFont {
+        UIFont(name: face(weight), size: size) ?? .systemFont(ofSize: size)
+    }
+
+    private static func scaled(_ size: CGFloat, _ style: Font.TextStyle, _ weight: Font.Weight = .regular) -> Font {
+        .custom(face(weight), size: size, relativeTo: style)
+    }
+
+    private static func face(_ weight: Font.Weight) -> String {
+        switch weight {
+        case .medium: "Inter-Medium"
+        case .semibold: "Inter-SemiBold"
+        case .bold: "Inter-Bold"
+        default: "Inter-Regular"
+        }
+    }
+
+    /// The navigation titles UIKit draws.
+    @MainActor
+    static func styleBars() {
+        UINavigationBar.appearance().titleTextAttributes = [.font: uiFont(15, .semibold), .foregroundColor: UIColor(text)]
+    }
+
     static let code = Font.system(.footnote, design: .monospaced)
     /// Extra leading for body text; CJK needs more air than the default.
     static let contentLeading: CGFloat = 5
@@ -140,7 +177,7 @@ struct FolderAvatar: View {
         let color = Color(uiColor: UIColor(hex: style?.color ?? Self.palette[Int(hash % UInt32(Self.palette.count))]))
         let emoji = style?.emoji
         return Text(emoji ?? initial)
-            .font(.system(size: size * (emoji == nil ? 0.5 : 0.62), weight: .semibold))
+            .font(Theme.ui(size * (emoji == nil ? 0.5 : 0.62), .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             // An emoji brings its own colors; a soft tint keeps the shape.
@@ -148,29 +185,7 @@ struct FolderAvatar: View {
     }
 }
 
-/// The small leading marker of a chat row: a spinner while the agent works,
-/// an accent dot for unseen replies, a faint dot otherwise.
-struct StatusDot: View {
-    let running: Bool
-    let unread: Bool
-
-    var body: some View {
-        ZStack {
-            if running {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(Theme.accent)
-            } else {
-                Circle()
-                    .fill(unread ? Theme.accent : Theme.faint.opacity(0.6))
-                    .frame(width: unread ? 7 : 5, height: unread ? 7 : 5)
-            }
-        }
-        .frame(width: 16, height: 16)
-    }
-}
-
-/// Paseo-style labelled selector card ("Folder / Mac / Runtime").
+/// A labelled selector card ("Folder / Mac / Runtime").
 struct FieldCard<Content: View>: View {
     let label: String
     @ViewBuilder var content: Content
@@ -192,7 +207,7 @@ struct FieldCard<Content: View>: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 56)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .rsiCard()
         .contentShape(Rectangle())
     }
 }
@@ -214,5 +229,21 @@ struct PressScaleStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .animation(reduceMotion ? nil : Theme.spring, value: configuration.isPressed)
+    }
+}
+
+extension View {
+    /// A grouped system list in the app's own colors.
+    func themedList() -> some View {
+        listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Theme.grouped).tint(Theme.accent)
+    }
+
+    /// A section's header or footer.
+    func listNote() -> some View {
+        font(Theme.caption).foregroundStyle(Theme.muted).textCase(nil)
+    }
+
+    func themedRows() -> some View {
+        listRowBackground(Theme.card).listRowSeparatorTint(Theme.border)
     }
 }

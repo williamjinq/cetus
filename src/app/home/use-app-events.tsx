@@ -10,6 +10,7 @@ import { useCoordinatorStore } from "@/lib/coordinator";
 import { dispatchNotification } from "@/lib/notifications";
 import { createTurnNotifier } from "@/lib/turn-notify";
 import { tt } from "@/lib/i18n";
+import { isRemote, remoteTitle } from "@/lib/remote-hosts";
 import {
   type AppEvent,
   type Automation,
@@ -66,8 +67,10 @@ export function useAppEvents({
         .then((ok) => ok && setPiReady(true))
         .catch(console.error);
 
-      const convTitle = (cid: string) =>
+      const convTitle = async (cid: string) =>
         conversationsRef.current.find((c) => c.id === cid)?.title?.trim() ||
+        // Only the shown Mac's chats are in the list.
+        (isRemote(cid) && (await remoteTitle(cid))) ||
         "Untitled";
       // When the window is focused and the event belongs to the chat the user
       // is already watching, an OS banner is just noise — suppress it there.
@@ -84,15 +87,19 @@ export function useAppEvents({
           outcome === "errored"
             ? "Finished with an error."
             : "Your task is ready.";
-        dispatchNotification("task_finished", {
-          title: convTitle(cid),
-          body,
-          suppressWhenFocused: watchingNow(cid),
-          conversationId: cid,
-        });
+        const suppressWhenFocused = watchingNow(cid);
+        void convTitle(cid).then((title) =>
+          dispatchNotification("task_finished", {
+            title,
+            body,
+            suppressWhenFocused,
+            conversationId: cid,
+          }),
+        );
         // The iPhone gets "finished" on exactly the same rule (queued
-        // follow-ups, aborts and async-agent holds all stay quiet).
-        api.pushFinished(cid, body).catch(console.error);
+        // follow-ups, aborts and async-agent holds all stay quiet). A chat on
+        // another Mac is that Mac's to push: the phone can't open our id for it.
+        if (!isRemote(cid)) api.pushFinished(cid, body).catch(console.error);
         markUnread(cid, !watchingNow(cid));
       });
       disposeNotifier = turnNotifier.dispose;

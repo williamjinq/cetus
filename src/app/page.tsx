@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   type ComposerAttachment,
   type ComposerRuntimeSelection,
@@ -18,6 +18,7 @@ import { api, onUpdateAvailable, onUpdateReady } from "@/lib/api";
 import { restartToUpdate } from "@/lib/restart-to-update";
 import { confirmArchive, reportStoppedJobs } from "@/lib/archive-chat";
 import {
+  cachedRemoteRows,
   isRemote,
   machineFolders,
   onMachine,
@@ -384,7 +385,11 @@ export default function Home() {
   });
 
   const refreshList = useCallback(async () => {
+    const { machine } = useRemoteHosts.getState();
     const list = await api.listConversations(false);
+    // Another Mac was picked meanwhile: this list lacks its chats, and the
+    // switch has started a refresh of its own.
+    if (useRemoteHosts.getState().machine !== machine) return list;
     // Reconcile against current rows instead of swapping in all-new objects:
     // every rendered field bumps updated_at server-side, so id+updatedAt equal
     // → the old object is still accurate and keeping its reference preserves
@@ -586,6 +591,21 @@ export default function Home() {
   );
 
   const machine = useRemoteHosts((s) => s.machine);
+  /** Put a paired Mac's last known chats in the list, ahead of its refresh. */
+  const showKeptRows = useCallback((hostId: string) => {
+    const kept = cachedRemoteRows(hostId);
+    const add = (cs: Conversation[]) => {
+      const have = new Set(cs.map((c) => c.id));
+      const missing = kept.filter((c) => !have.has(c.id));
+      return missing.length ? [...cs, ...missing] : cs;
+    };
+    conversationsRef.current = add(conversationsRef.current);
+    setConversations(add);
+  }, []);
+  // Before paint, so switching Macs never flashes an empty list.
+  useLayoutEffect(() => {
+    if (machine) showKeptRows(machine);
+  }, [machine, showKeptRows]);
   useEffect(() => {
     refreshList().catch(console.error);
   }, [refreshList, machine]);
@@ -1208,13 +1228,17 @@ export default function Home() {
       async (e) => {
         const cid = e.payload?.conversationId;
         if (!cid) return;
+        // Another Mac's chat may not be listed yet; don't wait on that Mac.
+        const host = parseRemote(cid)?.hostId;
+        if (host) showKeptRows(host);
         if (conversationsRef.current.some((c) => c.id === cid)) {
           onSelectChat(cid);
           return;
         }
         try {
           await api.archiveConversation(cid, false);
-          await refreshList();
+          if (host) showKeptRows(host);
+          else await refreshList();
           onSelectChat(cid);
         } catch {
           toast.error("That conversation no longer exists.");
@@ -1228,7 +1252,7 @@ export default function Home() {
       cancelled = true;
       unlisten?.();
     };
-  }, [onSelectChat, refreshList]);
+  }, [onSelectChat, refreshList, showKeptRows]);
 
   // Browser WebView annotations are emitted by a separate top-level window.
   // Route them through the same send path as normal user feedback so the active
@@ -1674,7 +1698,7 @@ export default function Home() {
   const {
     maybeClearReview,
     onFork,
-    onHandToCetus,
+    onMoveToThreads,
     onRevealWorkspace,
     onArchiveWorkspaceChats,
     onRemoveWorkspace,
@@ -1912,7 +1936,7 @@ export default function Home() {
     toggleWorkspaceExpanded,
     onArchive,
     onTogglePin,
-    onHandToCetus,
+    onMoveToThreads,
     onMoveToChat,
     openInThreads,
     onRename,

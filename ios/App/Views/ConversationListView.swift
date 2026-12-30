@@ -15,6 +15,7 @@ struct ConversationListView: View {
     @State private var createdChat: ChatModel?
     @State private var path: [Route] = []
     @State private var addingFolder = false
+    @State private var sheet: HostSheet?
     @State private var expanded: Set<String> = []
     @State private var collapsed: Set<String>?
 
@@ -26,7 +27,6 @@ struct ConversationListView: View {
             // A List rather than a ScrollView for the native swipe actions.
             List {
                 topActions.plainRow()
-                Rectangle().fill(Theme.border).frame(height: 0.5).padding(.vertical, 8).plainRow()
                 if store.showArchived {
                     archivedList
                 } else {
@@ -101,6 +101,7 @@ struct ConversationListView: View {
         .onChange(of: store.sidebar.collapsed) { _, now in
             if collapsed == nil { collapsed = now }
         }
+        .hostSheet($sheet)
         .sheet(isPresented: $addingFolder) {
             AddFolderSheet { _ in addingFolder = false }
                 .presentationDetents([.large])
@@ -110,8 +111,8 @@ struct ConversationListView: View {
     // MARK: Sections
 
     private var topActions: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HostHeader()
+        VStack(alignment: .leading, spacing: 0) {
+            HostHeader(sheet: $sheet)
                 .padding(.horizontal, 8)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
@@ -127,13 +128,13 @@ struct ConversationListView: View {
     private var sectionHeader: some View {
         HStack {
             Text("Folders")
-                .font(Theme.meta)
+                .font(Theme.caption.weight(.medium))
                 .foregroundStyle(Theme.muted)
             Spacer()
             Button {
                 addingFolder = true
             } label: {
-                LucideIcon("folder-plus")
+                LucideIcon("folder-plus", size: 16)
                     .foregroundStyle(Theme.muted)
                     .frame(width: 32, height: 32)
             }
@@ -142,7 +143,7 @@ struct ConversationListView: View {
             .accessibilityLabel("Add folder")
         }
         .padding(.leading, 8)
-        .padding(.top, 4)
+        .padding(.top, 14)
     }
 
     @ViewBuilder
@@ -158,7 +159,7 @@ struct ConversationListView: View {
         } onNew: {
             path.append(.newChat(folder: group.dir))
         }
-        .padding(.top, 10)
+        .padding(.top, 4)
         .plainRow()
         if !isCollapsed {
             let items = showAll ? group.items : Array(group.items.prefix(Self.previewCount))
@@ -174,7 +175,7 @@ struct ConversationListView: View {
                     Text(showAll ? "Show less" : "Show \(group.items.count - Self.previewCount) more")
                         .font(Theme.label)
                         .foregroundStyle(Theme.muted)
-                        .padding(.leading, 40)
+                        .padding(.leading, 36)
                         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                         .contentShape(Rectangle())
                 }
@@ -183,9 +184,9 @@ struct ConversationListView: View {
             }
             if group.items.isEmpty && !group.isPinned {
                 Text("No chats")
-                    .font(.subheadline)
+                    .font(Theme.label)
                     .foregroundStyle(Theme.faint)
-                    .padding(.leading, 40)
+                    .padding(.leading, 36)
                     .frame(minHeight: 36)
                     .plainRow()
             }
@@ -195,7 +196,7 @@ struct ConversationListView: View {
     @ViewBuilder
     private var archivedList: some View {
         Text("Archived")
-            .font(.subheadline)
+            .font(Theme.label)
             .foregroundStyle(Theme.muted)
             .padding(.leading, 8)
             .padding(.vertical, 8)
@@ -224,7 +225,7 @@ struct ConversationListView: View {
                 }
             }
         }
-        .font(.subheadline)
+        .font(Theme.label)
         .foregroundStyle(Theme.muted)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40)
@@ -241,7 +242,7 @@ struct ConversationListView: View {
         .accessibilityValue(c.unread ? "Unread" : "")
         .contextMenu { archiveButton(c) }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            archiveButton(c).tint(c.archived ? Theme.success : .indigo)
+            archiveButton(c).tint(c.archived ? Theme.success : Theme.accent)
         }
         .plainRow()
     }
@@ -266,13 +267,31 @@ private extension View {
     }
 }
 
+/// What the header opens.
+enum HostSheet: Identifiable {
+    case pair, usage, settings
+    var id: Self { self }
+}
+
+extension View {
+    /// Goes outside the screen's List: a sheet opened from one of its rows
+    /// would lay out its own lists the way that one does.
+    func hostSheet(_ sheet: Binding<HostSheet?>) -> some View {
+        self.sheet(item: sheet) {
+            switch $0 {
+            case .pair: NavigationStack { PairView() }
+            case .usage: UsageView()
+            case .settings: SettingsView()
+            }
+        }
+    }
+}
+
 /// Mac name and whether the screen below is current, at the top of both tabs,
 /// with the way to other Macs, usage and settings.
 struct HostHeader: View {
     @Environment(RemoteStore.self) private var store
-    @State private var pairing = false
-    @State private var showUsage = false
-    @State private var showSettings = false
+    @Binding var sheet: HostSheet?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -290,17 +309,17 @@ struct HostHeader: View {
                         }
                     }
                 }
-                Button("Pair Another Mac…", systemImage: "qrcode.viewfinder") { pairing = true }
+                Button("Pair Another Mac…", systemImage: "qrcode.viewfinder") { sheet = .pair }
             } label: {
                 HStack(spacing: 10) {
                     Image("Logo")
                         .resizable()
-                        .frame(width: 32, height: 32)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
                             Text(store.selectedHost?.macName ?? "Mac")
-                                .font(.headline)
+                                .font(Theme.title)
                                 .foregroundStyle(Theme.text)
                             LucideIcon("chevron-down", size: 14)
                                 .foregroundStyle(Theme.faint)
@@ -320,20 +339,17 @@ struct HostHeader: View {
             } else if store.link.isOffline {
                 Button("Retry") { store.retryNow() }
             } else if store.link == .unpaired {
-                Button("Pair") { pairing = true }
+                Button("Pair") { sheet = .pair }
             }
             HStack(spacing: 0) {
-                BarButton(label: "Usage", icon: "gauge") { showUsage = true }
-                BarButton(label: "Settings", icon: "settings") { showSettings = true }
+                BarButton(label: "Usage", icon: "gauge") { sheet = .usage }
+                BarButton(label: "Settings", icon: "settings") { sheet = .settings }
             }
             .padding(.trailing, -8)
         }
         .buttonStyle(.borderless)
         .frame(minHeight: 44)
         .animation(.easeInOut(duration: 0.25), value: store.link)
-        .sheet(isPresented: $pairing) { NavigationStack { PairView() } }
-        .sheet(isPresented: $showUsage) { UsageView() }
-        .sheet(isPresented: $showSettings) { SettingsView() }
     }
 
     /// Steady: what's on screen and how old it is, not each step of the
@@ -362,17 +378,17 @@ private struct ActionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                LucideIcon(icon, size: 19)
+            HStack(spacing: 10) {
+                LucideIcon(icon, size: 17)
                     .foregroundStyle(Theme.muted)
-                    .frame(width: 24)
+                    .frame(width: 18)
                 Text(title)
                     .font(Theme.row)
                 Spacer()
             }
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 8)
-            .frame(minHeight: 48)
+            .frame(minHeight: 42)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButtonStyle())
@@ -392,9 +408,9 @@ private struct GroupHeader: View {
                     if group.isPinned {
                         LucideIcon("pin", size: 16)
                             .foregroundStyle(Theme.muted)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 18, height: 18)
                     } else {
-                        FolderAvatar(dir: group.dir, name: group.name, isDefault: group.isDefault)
+                        FolderAvatar(dir: group.dir, name: group.name, size: 18, isDefault: group.isDefault)
                     }
                     Text(group.name)
                         .font(Theme.label.weight(.medium))
@@ -410,7 +426,7 @@ private struct GroupHeader: View {
             .buttonStyle(.plain)
             if !group.isPinned {
                 Button(action: onNew) {
-                    LucideIcon("plus")
+                    LucideIcon("plus", size: 16)
                         .foregroundStyle(Theme.muted)
                         .frame(width: 36, height: 36)
                 }
@@ -429,12 +445,10 @@ struct ChatRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            StatusDot(running: running, unread: conversation.unread)
-                .padding(.leading, 11)
             VStack(alignment: .leading, spacing: 2) {
                 Text(conversation.displayTitle)
-                    .font(Theme.row.weight(conversation.unread ? .semibold : .regular))
-                    .foregroundStyle(conversation.unread ? Theme.text : Theme.text.opacity(0.82))
+                    .font(Theme.row.weight(conversation.unread ? .medium : .regular))
+                    .foregroundStyle(conversation.unread ? Theme.text : Theme.text.opacity(0.78))
                     .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
@@ -443,12 +457,23 @@ struct ChatRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Text(conversation.updatedAt.shortAgo)
-                .font(Theme.meta.monospacedDigit())
-                .foregroundStyle(Theme.faint)
+            // One mark at a time, where the desktop's row has it.
+            if running {
+                ProgressView().controlSize(.mini).tint(Theme.muted)
+            } else if conversation.unread {
+                Circle().fill(Theme.accent).frame(width: 7, height: 7)
+                    .background(Circle().fill(Theme.accent.opacity(0.18)).padding(-3))
+                    .padding(.trailing, 3)
+            } else {
+                Text(conversation.updatedAt.shortAgo)
+                    .font(Theme.caption.monospacedDigit())
+                    .foregroundStyle(Theme.faint)
+            }
         }
+        // Under the folder's name.
+        .padding(.leading, 36)
         .padding(.trailing, 10)
-        .frame(minHeight: 50)
+        .frame(minHeight: 42)
         .contentShape(Rectangle())
     }
 }
@@ -461,7 +486,7 @@ struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(configuration.isPressed ? Theme.surface : .clear)
             )
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)

@@ -344,29 +344,33 @@ export function ChatPane({
         className="chat-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 chat-column-gutter pb-3 pt-3"
       >
         <div
-          className={`pointer-events-auto relative mx-auto max-w-4xl space-y-2 panel-motion transition-[translate] ${
+          className={`pointer-events-auto relative mx-auto max-w-4xl panel-motion transition-[translate] ${
             opticalCenter ? "xl:-translate-x-10 2xl:-translate-x-12" : ""
           }`}
         >
-          {convId ? <BackgroundTasksBar convId={convId} /> : null}
-          {interrupted && !isStreaming ? (
-            <InterruptedBar
-              onResume={onResumeInterrupted}
-              onDismiss={onDismissInterrupted}
+          {/* One shelf standing on the composer's top edge; whatever is live
+              becomes a row in it. Hidden while every row renders nothing. */}
+          <div className={DOCK_SHELF}>
+            {convId ? <BackgroundTasksBar convId={convId} /> : null}
+            {interrupted && !isStreaming ? (
+              <InterruptedBar
+                onResume={onResumeInterrupted}
+                onDismiss={onDismissInterrupted}
+              />
+            ) : null}
+            {compaction.active ? (
+              <CompactionBar reason={compaction.reason} />
+            ) : null}
+            {convId ? <CliControlCard convId={convId} /> : null}
+            <QueuedMessages
+              items={queued ?? []}
+              onSteer={onSteerQueued}
+              // Only one queue item can own the composer at a time. A second edit
+              // would otherwise overwrite the first removed item's only draft.
+              onEdit={onRemoveQueued && !queuedDraft ? editQueued : undefined}
+              onRemove={onRemoveQueued}
             />
-          ) : null}
-          {compaction.active ? (
-            <CompactionBar reason={compaction.reason} />
-          ) : null}
-          {convId ? <CliControlCard convId={convId} /> : null}
-          <QueuedMessages
-            items={queued ?? []}
-            onSteer={onSteerQueued}
-            // Only one queue item can own the composer at a time. A second edit
-            // would otherwise overwrite the first removed item's only draft.
-            onEdit={onRemoveQueued && !queuedDraft ? editQueued : undefined}
-            onRemove={onRemoveQueued}
-          />
+          </div>
           {/* A control that can't draw this chat's runtime must not take the
               window down with it. */}
           <MessageListBoundary key={convId ?? "new"}>
@@ -404,16 +408,19 @@ export function ChatPane({
   );
 }
 
-/** Entrance for bars that mount inside the dock: a short decelerating rise.
- *  Only the bar animates; the dock height follows synchronously so the list's
- *  end inset (and tail-follow) never drift. */
-const DOCK_BAR_ENTER =
-  "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer";
+/** The shelf attached to the composer. Its side inset must stay larger than
+ *  the composer's corner radius (rounded-2xl) so both ends land on the straight
+ *  part of the top edge; it has no bottom border because the composer's own
+ *  border is the seam. The entrance is a short decelerating rise: only the
+ *  shelf animates, and the dock height follows synchronously so the list's end
+ *  inset (and tail-follow) never drift. */
+const DOCK_SHELF =
+  "dock-glass mx-[1.375rem] flex flex-col divide-y divide-border/60 overflow-hidden rounded-t-2xl border border-b-0 border-border empty:hidden motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer";
 
 function CompactionBar({ reason }: { reason: string | null }) {
   return (
     <div
-      className={`dock-glass flex items-center gap-2 rounded-xl border border-sky-500/25 bg-[linear-gradient(color-mix(in_oklab,var(--color-sky-500)_6%,transparent),color-mix(in_oklab,var(--color-sky-500)_6%,transparent))] px-2.5 py-1.5 text-xs text-muted-foreground ${DOCK_BAR_ENTER}`}
+      className="flex min-h-8 items-center gap-2 bg-sky-500/[0.06] px-3 py-1.5 text-xs text-muted-foreground"
     >
       <Spinner className="size-3 text-sky-600" />
       <span className="font-medium text-foreground">Compacting context…</span>
@@ -439,7 +446,7 @@ function InterruptedBar({
 }) {
   return (
     <div
-      className={`dock-glass flex items-center gap-2 rounded-xl border border-amber-500/25 bg-[linear-gradient(color-mix(in_oklab,var(--color-amber-500)_6%,transparent),color-mix(in_oklab,var(--color-amber-500)_6%,transparent))] px-2.5 py-1.5 text-xs text-muted-foreground ${DOCK_BAR_ENTER}`}
+      className="flex min-h-8 items-center gap-2 bg-amber-500/[0.06] px-3 py-1.5 text-xs text-muted-foreground"
     >
       <span className="font-medium text-foreground">Run interrupted</span>
       <span className="min-w-0 truncate">

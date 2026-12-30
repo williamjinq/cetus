@@ -117,15 +117,15 @@ export function BackgroundTasksBar({ convId }: { convId: string }) {
   }, [empty]);
   if (empty) return null;
   return (
-    // Glass base (chat-wallpaper.css): the bar sits in the composer dock,
-    // over the transcript scrolling beneath it.
-    <div className="dock-glass overflow-hidden rounded-xl border border-border/70 text-xs text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-drawer">
+    // A row of the shelf attached to the composer (chat-pane.tsx), which
+    // supplies the glass, border and rounding.
+    <div className="text-xs text-muted-foreground">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title={t(open ? "pane.backgroundAgents.collapse" : "pane.backgroundAgents.expand")}
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]"
+        className="flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]"
       >
         <Spinner className="size-3 shrink-0" />
         <span className="shrink-0 font-medium text-foreground">
@@ -226,7 +226,7 @@ function TaskRow({
     item.statusText ||
     (latestStep ? [latestStep.tool, latestStep.detail].filter(Boolean).join(" ") : "");
   return (
-    <li className="px-2.5 py-1.5">
+    <li className="px-3 py-1.5">
       <div className="flex items-start gap-2">
         <KindIcon kind={item.kind} className="mt-0.5 size-3.5 shrink-0" />
         <div className="min-w-0 flex-1">

@@ -31,5 +31,12 @@
 	<string>1</string>
 	<key>CetusKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)dev.cetus.mobile.shared</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Inter-Regular.ttf</string>
+		<string>Inter-Medium.ttf</string>
+		<string>Inter-SemiBold.ttf</string>
+		<string>Inter-Bold.ttf</string>
+	</array>
 </dict>
 </plist>

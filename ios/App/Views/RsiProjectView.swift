@@ -95,17 +95,14 @@ struct RsiProjectView: View {
 
     private func top(_ p: RsiProject) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                RsiMark(project: p, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    RsiStatus(project: p)
-                    HStack(spacing: 5) {
-                        RuntimeIcon(id: p.backend, size: 14)
-                        Text("\(Runtime.label(for: p.backend)) · \(p.runsToday) of \(p.maxRunsPerDay) runs today").lineLimit(1)
-                    }
-                    .font(Theme.meta.monospacedDigit())
-                    .foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: 3) {
+                RsiStatus(project: p)
+                HStack(spacing: 5) {
+                    RuntimeIcon(id: p.backend, size: 14)
+                    Text("\(Runtime.label(for: p.backend)) · \(p.runsToday) of \(p.maxRunsPerDay) runs today").lineLimit(1)
                 }
+                .font(Theme.meta.monospacedDigit())
+                .foregroundStyle(Theme.muted)
             }
             Text(p.goal)
                 .font(Theme.content)
@@ -131,14 +128,14 @@ struct RsiProjectView: View {
                     ask(item.title, icon: item.icon, color: item.color, divided: blocked != nil || item.id != items.first?.id) { open(.rsiReview(item.id)) }
                 }
             }
-            .background(Theme.warning.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .rsiCard()
         }
     }
 
     private func ask(_ title: String, icon: String, color: Color, divided: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                RsiBadge(icon: icon, color: color, size: 28)
+                RsiBadge(icon: icon, color: color)
                 Text(title).foregroundStyle(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 chevron
@@ -146,7 +143,7 @@ struct RsiProjectView: View {
             .font(Theme.label.weight(.medium))
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .overlay(alignment: .top) { if divided { RsiDivider(inset: 54) } }
+            .overlay(alignment: .top) { if divided { RsiDivider(inset: 44) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(RsiRowStyle())
@@ -177,7 +174,7 @@ struct RsiProjectView: View {
             Text(m.name).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(1)
             HStack(spacing: 10) {
                 Text(m.points.last.map { RsiFormat.number($0.value) } ?? "")
-                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .font(Theme.heading.weight(.semibold).monospacedDigit())
                     .foregroundStyle(Theme.text)
                     .fixedSize()
                 Spacer(minLength: 0)
@@ -260,7 +257,7 @@ struct RsiProjectView: View {
 
     private func row(icon: String, color: Color, title: String, detail: String, divided: Bool, @ViewBuilder aside: () -> some View) -> some View {
         HStack(spacing: 12) {
-            RsiBadge(icon: icon, color: color, size: 30)
+            RsiBadge(icon: icon, color: color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.label.weight(.medium)).foregroundStyle(Theme.text).lineLimit(2)
                 Text(detail).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(1)
@@ -270,7 +267,7 @@ struct RsiProjectView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
-        .overlay(alignment: .top) { if divided { RsiDivider(inset: 58) } }
+        .overlay(alignment: .top) { if divided { RsiDivider(inset: 46) } }
         .accessibilityElement(children: .combine)
     }
 
@@ -284,7 +281,7 @@ struct RsiProjectView: View {
                     more(all, id: "lessons", first: 4) { i, lesson in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Image(systemName: lesson.works ? "checkmark" : "xmark")
-                                .font(.footnote.weight(.semibold))
+                                .font(Theme.meta.weight(.semibold))
                                 .foregroundStyle(lesson.works ? Theme.accent : Theme.faint)
                                 .frame(width: 16)
                                 .accessibilityLabel(lesson.works ? "Works" : "Does not work")
@@ -369,7 +366,7 @@ struct RsiProjectView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func change(_ i: Int, _ c: RsiMethod.Change) -> some View {
@@ -449,18 +446,17 @@ struct RsiProjectView: View {
     /// Something settled or pending: a symbol, what it was, how it stands, why.
     private func record(icon: String, color: Color, title: String, detail: String, divided: Bool, @ViewBuilder status: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            RsiBadge(icon: icon, color: color, size: 26)
+            RsiBadge(icon: icon, color: color)
             VStack(alignment: .leading, spacing: 3) {
                 Text(InlineMarkdown.line(title)).font(Theme.label.weight(.medium)).lineSpacing(2).foregroundStyle(Theme.text)
                 status().font(Theme.meta)
                 if !detail.isEmpty { Text(InlineMarkdown.line(detail)).font(Theme.meta).lineSpacing(2).foregroundStyle(Theme.muted) }
             }
-            .padding(.top, 3)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { if divided { RsiDivider(inset: 54) } }
+        .overlay(alignment: .top) { if divided { RsiDivider(inset: 46) } }
     }
 
     /// The first few rows, and a button for the rest.

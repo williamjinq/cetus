@@ -30,7 +30,7 @@ struct MessageImage: View {
                     .frame(width: maxSide * 0.7, height: maxSide * 0.5)
             } else {
                 Label("Image", systemImage: "photo")
-                    .font(.footnote)
+                    .font(Theme.meta)
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -124,7 +124,7 @@ struct ImageViewer: View {
                         .frame(width: 44, height: 44)
                 }
             }
-            .font(.system(size: 17, weight: .semibold))
+            .font(Theme.ui(17, .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 8)
             .opacity(pull == .zero ? 1 : 0)

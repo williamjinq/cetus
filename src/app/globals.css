@@ -678,13 +678,15 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
 }
 
 /* Move a highlight around an otherwise stationary circle. Unlike rotating a
-   tiny asymmetric SVG, this keeps the rasterized outline and centre fixed. */
+   tiny asymmetric SVG, this keeps the rasterized outline and centre fixed.
+   Stepped (~13fps): neither this nor the shimmer can run on the compositor,
+   so a smooth curve would repaint on every vsync while an agent works. */
 @keyframes spinner-dash {
   to { stroke-dashoffset: -57; }
 }
 
 @utility animate-spinner-dash {
-  animation: spinner-dash 0.9s linear infinite;
+  animation: spinner-dash 0.9s steps(12, end) infinite;
 }
 
 /* Working loader: a terminal-style braille spinner. Frames are swapped via a
@@ -982,7 +984,8 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: shimmer-text 2s linear infinite;
+  /* 15fps; see spinner-dash. */
+  animation: shimmer-text 2s steps(30, end) infinite;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
     background-image: none;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowUp, Pencil, RotateCw, X } from "lucide-react";
+import { AlertTriangle, ArrowUp, ListEnd, Pencil, RotateCw, X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { type QueuedMessage } from "@/components/chat/composer";
 import { useChatError } from "@/lib/chat-store";
@@ -50,7 +50,7 @@ export function MessageError({
   );
 }
 
-/** The follow-up queue rendered just above the composer: messages the user
+/** The follow-up queue, in the shelf attached to the composer: messages the user
  *  typed while the agent was mid-run. Each waits for the run to end (then it's
  *  delivered as a new turn), or the user can "Steer now" to inject it into the
  *  current run immediately, or return it to the composer for editing. */
@@ -67,7 +67,7 @@ export function QueuedMessages({
 }) {
   if (items.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="max-h-40 divide-y divide-border/60 overflow-y-auto">
       {items.map((m) => (
         <QueuedMessageRow
           key={m.id}
@@ -100,9 +100,10 @@ function QueuedMessageRow({
       : t("pane.emptyMessage"));
 
   return (
-    <div className="dock-glass group flex items-center gap-2 rounded-xl border border-dashed border-border px-2.5 py-1.5 text-xs">
-      <span className="shrink-0 text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-        {t("pane.queued")}
+    <div className="flex min-h-8 items-center gap-2 px-3 py-1 text-xs">
+      <span title={t("pane.queued")} className="shrink-0 text-muted-foreground">
+        <ListEnd aria-hidden className="size-3.5" />
+        <span className="sr-only">{t("pane.queued")}</span>
       </span>
       <span className="min-w-0 flex-1 truncate text-foreground/80">
         {label}
