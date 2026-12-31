@@ -1,5 +1,6 @@
 "use client";
 
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowUp, ListEnd, Pencil, RotateCw, X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
@@ -161,9 +162,9 @@ export function WorkingIndicator({ startedAt }: { startedAt: number }) {
         aria-hidden
         className="flex size-3.5 shrink-0 items-center justify-center font-mono text-[15px] leading-none animate-working-braille"
       />
-      {/* The shimmer keeps the line visibly alive between 1s ticks; it is
-          motion-safe only, so reduced motion gets plain muted text. */}
-      <span className="tabular-nums motion-safe:animate-shimmer-text">{t("status.workingFor", { elapsed })}</span>
+      {/* The shimmer keeps the line visibly alive between 1s ticks; reduced
+          motion gets plain muted text. */}
+      <ShimmerText className="tabular-nums">{t("status.workingFor", { elapsed })}</ShimmerText>
     </div>
   );
 }

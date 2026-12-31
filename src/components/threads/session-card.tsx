@@ -1,4 +1,5 @@
 "use client";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { memo, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -334,14 +335,12 @@ function StepList({ steps }: { steps: ThreadStep[] }) {
             <StepIcon step={step} />
             {step.kind === "thinking" ? (
               <>
-                <span
-                  className={cn(
-                    "shrink-0 font-medium text-foreground/80",
-                    step.status === "running" && "animate-shimmer-text",
-                  )}
+                <ShimmerText
+                  active={step.status === "running"}
+                  className="shrink-0 font-medium text-foreground/80"
                 >
                   {t("threads.thinking")}
-                </span>
+                </ShimmerText>
                 {step.detail && (
                   <span className="min-w-0 truncate italic text-muted-foreground">
                     {step.detail}

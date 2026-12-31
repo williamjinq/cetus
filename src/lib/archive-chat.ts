@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { useChatStore } from "@/lib/chat-store";
 import { tt } from "@/lib/i18n";
 
-/** Archiving stops everything a chat runs. Ask first if that would cut a reply
+/** Archiving ends a chat's agent. Ask first if that would cut a reply
  *  short; idle chats, background tasks or not, are archived without a word. */
 export function confirmArchive(ids: string[]): boolean {
   const { streamingIds } = useChatStore.getState();

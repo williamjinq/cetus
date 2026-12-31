@@ -52,6 +52,7 @@ mod remote_secure;
 mod resources;
 mod scheduler;
 mod search_index;
+mod session_api;
 mod slash_commands;
 mod snip;
 mod store;
@@ -231,6 +232,9 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         commands::list_conversations,
         commands::new_conversation,
         commands::fork_conversation,
+        commands::start_side_chat,
+        commands::list_side_chats,
+        commands::promote_side_chat,
         commands::switch_conversation,
         commands::conversation_summaries,
         commands::set_active_conversation,

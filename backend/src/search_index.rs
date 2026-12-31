@@ -44,7 +44,7 @@ pub struct ConversationSearchHit {
 /// Visible prose of one PiMessage-shaped value: user + assistant text blocks
 /// only. Thinking, tool calls and tool results are skipped — same reader-facing
 /// scope as the palette's IndexedDB extractor and the transcript export.
-fn message_text(msg: &serde_json::Value) -> Option<String> {
+pub(crate) fn message_text(msg: &serde_json::Value) -> Option<String> {
     let role = msg.get("role").and_then(|r| r.as_str())?;
     if role != "user" && role != "assistant" {
         return None;

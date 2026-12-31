@@ -299,6 +299,14 @@ pub fn initialize(app: AppHandle) {
     app.listen("app-event", move |event| {
         let mut payload = event.payload().to_string();
         if let Ok(mut value) = serde_json::from_str::<Value>(&payload) {
+            // The phone lists any chat it hears of; side chats belong to the
+            // desktop's panel.
+            if value
+                .pointer("/conversation/sideOf")
+                .is_some_and(|v| !v.is_null())
+            {
+                return;
+            }
             crate::remote_push::on_app_event(&push_app, &value);
             let conv = value.get("conversationId").and_then(Value::as_str);
             let inner = value.get("event");
@@ -2702,6 +2710,7 @@ mod tests {
             unread_at: None,
             pinned_at: None,
             owner_id: None,
+            side_of: None,
             source_automation_id: source_automation_id.map(str::to_string),
             parallel_group_id: None,
             solution_index: None,

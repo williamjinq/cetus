@@ -23,7 +23,7 @@ import {
   REMARK_MATH_OPTIONS,
   remarkTrimAutolinkCjk,
 } from "@/lib/markdown";
-import { Check, Copy, FileText, GitFork } from "lucide-react";
+import { Check, Copy, CornerUpLeft, FileText, GitFork } from "lucide-react";
 import { invoke } from "@/lib/host/core";
 import type { RenderedBlock } from "@/lib/types";
 import { ArtifactView } from "./artifact-view";
@@ -608,6 +608,7 @@ export function MessageActions({
   createdAt,
   isUser,
   onFork,
+  onAddToMain,
 }: {
   /** Lazily build the clipboard string — only invoked on actual copy, so the
    *  active turn doesn't re-join its whole answer on every streaming token. */
@@ -617,6 +618,8 @@ export function MessageActions({
   createdAt: number;
   isUser: boolean;
   onFork?: () => void;
+  /** Side chats: quote this answer into the main chat's composer. */
+  onAddToMain?: (text: string) => void;
 }) {
   const { t } = useTranslation("chat");
   const [copied, setCopied] = useState(false);
@@ -662,6 +665,17 @@ export function MessageActions({
           className={ACTION_BUTTON_CLASS}
         >
           {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+        </button>
+      )}
+      {onAddToMain && hasText && (
+        <button
+          type="button"
+          onClick={() => onAddToMain(getText())}
+          title={t("sideChat.addToMain")}
+          aria-label={t("sideChat.addToMain")}
+          className={ACTION_BUTTON_CLASS}
+        >
+          <CornerUpLeft className="size-3.5" />
         </button>
       )}
       {onFork && (

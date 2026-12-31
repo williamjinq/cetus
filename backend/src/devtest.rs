@@ -302,6 +302,7 @@ async fn op_agent_prompt(
         run_state: "idle".to_string(),
         pinned_at: None,
         owner_id: None,
+        side_of: None,
     };
     state
         .store

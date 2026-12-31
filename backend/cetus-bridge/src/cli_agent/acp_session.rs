@@ -1158,7 +1158,7 @@ pub fn spawn_acp_session(
                             break;
                         }
                         active = Some(ActiveAcpTurn {
-                            child_permissions: opencode.as_ref().map(|server| server.watch(session_id.clone(), opts.bypass_approvals)),
+                            child_permissions: opencode.as_ref().map(|server| server.watch(session_id.clone(), opts.bypass_approvals && !opts.ask_before_changes)),
                             shown_permissions: HashSet::new(), prompt_ids: HashSet::from([request_id]),
                             prompt_error: None, sink, outcome, translator,
                         });
@@ -1302,7 +1302,7 @@ pub fn spawn_acp_session(
                     {
                         let request_id = value.get("id").cloned().unwrap_or(Value::Null);
                         let params = value.get("params").cloned().unwrap_or(Value::Null);
-                        if opts.bypass_approvals {
+                        if opts.bypass_approvals && !opts.ask_before_changes {
                             let result = acp_permission_response(&params, true);
                             let _ = acp_write(
                                 &mut stdin,

@@ -12,6 +12,7 @@ mod owners;
 mod retire_builtin;
 mod screenshots;
 mod search;
+mod side_chats;
 #[cfg(test)]
 mod tests;
 pub mod usage;
@@ -55,6 +56,10 @@ pub struct Conversation {
     /// Derived on read, never written.
     #[serde(default)]
     pub owner_id: Option<String>,
+    /// The chat this one is a side chat of (from `side_chats`). Side chats open
+    /// beside their parent and stay out of every chat list. Derived on read.
+    #[serde(default)]
+    pub side_of: Option<String>,
     /// Set when this conversation was minted by an automation firing — carries
     /// that automation's id so the UI can badge the run. None for user chats.
     pub source_automation_id: Option<String>,
@@ -491,6 +496,7 @@ impl Store {
         // Owners (see owner.rs): their own tables, plus the tag that marks an
         // automation as one of an owner's schedules. Additive.
         conn.execute_batch(owners::OWNERS_SQL)?;
+        conn.execute_batch(side_chats::SIDE_CHATS_SQL)?;
         ensure_column(&conn, "automations", "owner_id", "TEXT")?;
         ensure_column(&conn, "automations", "run_kind", "TEXT NOT NULL DEFAULT ''")?;
         ensure_column(&conn, "automations", "monitor_json", "TEXT")?;
@@ -609,8 +615,8 @@ fn row_to_automation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
 }
 
 /// Column list `row_to_conversation` expects, aliased to `c` for joins.
-const CONVERSATION_COLS: &str = "c.id, c.title, c.session_file, c.workspace_dir, c.created_at, c.updated_at, c.archived_at, c.unread_at, c.source_automation_id, c.parallel_group_id, c.solution_index, c.review_state, c.backend, c.cli_model, c.cli_effort, c.run_state, c.pinned_at, c.review_note, (SELECT r.owner_id FROM owner_runs r WHERE r.conversation_id = c.id)";
-const CONVERSATION_COL_COUNT: usize = 19;
+const CONVERSATION_COLS: &str = "c.id, c.title, c.session_file, c.workspace_dir, c.created_at, c.updated_at, c.archived_at, c.unread_at, c.source_automation_id, c.parallel_group_id, c.solution_index, c.review_state, c.backend, c.cli_model, c.cli_effort, c.run_state, c.pinned_at, c.review_note, (SELECT r.owner_id FROM owner_runs r WHERE r.conversation_id = c.id), (SELECT s.parent_id FROM side_chats s WHERE s.conversation_id = c.id)";
+const CONVERSATION_COL_COUNT: usize = 20;
 
 fn row_to_conversation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation> {
     Ok(Conversation {
@@ -633,6 +639,7 @@ fn row_to_conversation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation> 
         pinned_at: r.get(16)?,
         review_note: r.get(17)?,
         owner_id: r.get(18)?,
+        side_of: r.get(19)?,
     })
 }
 

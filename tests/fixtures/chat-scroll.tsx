@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ChatVirtualList, type ChatListHandle, type ChatListSnapshot } from '../../src/components/chat/chat-virtual-list';
 import { bindChatTailScroll } from '../../src/lib/chat-tail-scroll';
 function App() {
-  const [rows, setRows] = useState(Array.from({length: 160}, (_, i) => ({id: i, height: 80 + i % 5 * 40})));
+  const [rows, setRows] = useState(Array.from({length: 160}, (_, i) => ({id: i, height: 80 + i % 5 * 40, media: undefined as number[] | undefined})));
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const [height, setHeight] = useState(500);
   const follow = useRef(true);
@@ -35,15 +35,17 @@ function App() {
     status, start: () => running.current = true, stop: () => running.current = false,
     shrink: () => setHeight(300), grow: () => setHeight(500),
     resizeRow: (index: number, delta: number) => setRows(rows => rows.map((row, i) => i === index ? {...row, height: Math.max(20, row.height + delta)} : row)),
+    // Media blocks, each followed by 600px of text.
+    media: (index: number, media: number[]) => setRows(rows => rows.map((row, i) => i === index ? {...row, media} : row)),
     seek: (index: number) => { follow.current = false; ref.current?.scrollToIndex({index, align: 'start'}); },
-    append: () => setRows(rows => [...rows, {id: rows.length, height: 150}]),
+    append: () => setRows(rows => [...rows, {id: rows.length, height: 150, media: undefined}]),
     resume: () => { follow.current = true; ref.current?.scrollToIndex({index: 'LAST', align: 'end'}); },
     restore: () => ref.current?.getState(snapshot => { restore.current = snapshot; follow.current = false; setGeneration(n => n + 1); }),
   };
   return <div style={{height, width: 700, display: 'flex'}}><ChatVirtualList key={generation} ref={ref} scrollerRef={setScroller} className="list" data={rows}
     initialState={restore.current ?? undefined} itemKey={(i, row) => String(row.id)}
     onHeightChange={() => binding.current?.schedule()} onRangeChange={() => {}} onBottomChange={() => {}}
-    itemContent={(i, row) => <div style={{height: row.height, background: i % 2 ? '#eee' : '#ddd'}}>Message {i}</div>}
+    itemContent={(i, row) => row.media ? <div>{row.media.map((h, k) => <React.Fragment key={k}><div data-late-height style={{height: h}}/><div data-text={k} style={{height: 600}}>Text {k}</div></React.Fragment>)}</div> : <div style={{height: row.height, background: i % 2 ? '#eee' : '#ddd'}}>Message {i}</div>}
   /></div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

@@ -376,6 +376,10 @@ export const zh = {
   "archived.previousPage": "上一页",
   "archived.nextPage": "下一页",
 
+  "archived.stopJobs.label": "归档时停止后台任务",
+  "archived.stopJobs.description":
+    "同时停止对话留下的后台任务，例如 dev server 和文件监听。关闭后，归档不会影响它们继续运行。删除对话时始终会停止。",
+
   "autoArchive.enable.label": "自动归档闲置对话",
   "autoArchive.enable.description":
     "把你长时间未处理的对话自动移入归档。归档后仍可在此恢复。",

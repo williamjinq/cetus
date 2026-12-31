@@ -237,6 +237,10 @@ impl RemoteHosts {
         let json = {
             let mut cache = self.cache.lock().unwrap();
             cache.insert(Self::cache_key(id, method), value.clone());
+            cache.insert(
+                Self::cache_key(id, &format!("{method}|at")),
+                json!(chrono::Utc::now().timestamp_millis()),
+            );
             Value::Object(cache.clone()).to_string()
         };
         let _ = store.set_setting(CACHE_SETTING, &json);
@@ -469,6 +473,71 @@ pub(crate) async fn call(
     match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
         Ok(Ok(r)) => r,
         _ => Err("offline".into()),
+    }
+}
+
+/// Paired Macs as a one-off question should see them: one being redialled
+/// after a failed attempt is offline, not about to connect.
+pub(crate) fn infos(app: &AppHandle) -> Vec<HostInfo> {
+    let mut infos = app.state::<Arc<RemoteHosts>>().infos();
+    for h in &mut infos {
+        settle(h);
+    }
+    infos
+}
+
+fn settle(h: &mut HostInfo) {
+    if h.status == "connecting" && h.error.is_some() {
+        h.status = "offline".into();
+    }
+}
+
+/// One request to a paired Mac that is online, with errors that name it.
+pub(crate) async fn ask(
+    app: &AppHandle,
+    host: &HostInfo,
+    method: &str,
+    params: Value,
+) -> Result<Value, String> {
+    if host.status != "online" {
+        return Err(match host.status.as_str() {
+            "connecting" => format!("{} is not connected yet; try again shortly.", host.name),
+            "unpaired" => format!("{} is no longer paired with this Mac.", host.name),
+            _ => format!("{} is offline.", host.name),
+        });
+    }
+    call(app, &host.id, method, params).await.map_err(|e| {
+        if e == "offline" {
+            format!("{} didn't answer.", host.name)
+        } else {
+            e
+        }
+    })
+}
+
+/// A paired Mac's chats. When it can't be asked, the list it last gave, with
+/// when that was (0 = unknown, saved by an older version).
+pub(crate) async fn list_conversations(
+    app: &AppHandle,
+    host: &HostInfo,
+) -> Result<(Value, Option<i64>), String> {
+    const METHOD: &str = "conversations.list";
+    let hosts = app.state::<Arc<RemoteHosts>>().inner().clone();
+    match ask(app, host, METHOD, json!({ "archived": false })).await {
+        Ok(rows) => {
+            hosts.put_cache(&app.state::<AppState>().store, &host.id, METHOD, &rows);
+            Ok((rows, None))
+        }
+        Err(e) => {
+            let at = hosts
+                .cached(&host.id, &format!("{METHOD}|at"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            hosts
+                .cached(&host.id, METHOD)
+                .map(|rows| (rows, Some(at)))
+                .ok_or(e)
+        }
     }
 }
 
@@ -1266,6 +1335,26 @@ fn emit_event(app: &AppHandle, host_id: &str, event: Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_redial_reads_as_offline() {
+        let status = |error: Option<&str>| {
+            let mut h = HostInfo {
+                id: "a".into(),
+                name: "Air".into(),
+                status: "connecting".into(),
+                via: None,
+                error: error.map(str::to_string),
+                paired_at: 0,
+                last_seen_at: 0,
+                latency_ms: None,
+            };
+            settle(&mut h);
+            h.status
+        };
+        assert_eq!(status(None), "connecting");
+        assert_eq!(status(Some("no answer")), "offline");
+    }
 
     #[test]
     fn parses_pairing_link() {

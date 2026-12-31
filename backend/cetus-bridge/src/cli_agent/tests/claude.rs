@@ -806,6 +806,22 @@ fn claude_argv_shape() {
 }
 
 #[test]
+fn claude_asks_before_changes_even_with_bypass_on() {
+    let args = CliBackend::ClaudeCode.turn_args(
+        "",
+        &CliRunOpts {
+            bypass_approvals: true,
+            ask_before_changes: true,
+            ..Default::default()
+        },
+    );
+    assert!(args
+        .windows(2)
+        .any(|a| a == ["--permission-mode", "default"]));
+    assert!(!args.contains(&"--dangerously-skip-permissions".to_string()));
+}
+
+#[test]
 fn claude_fork_branches_the_resumed_session() {
     let mut opts = CliRunOpts {
         resume: Some("sess-1".into()),

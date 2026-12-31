@@ -1,6 +1,6 @@
 use super::{
-    handoff_preamble, load_settings, now_ms, AppHandle, AppState, Conversation, Manager, Path,
-    PathBuf, Store,
+    handoff_preamble, load_settings, now_ms, replay_history, session_to_branch, with_note,
+    AppHandle, AppState, Conversation, Manager, Path, PathBuf, Store,
 };
 
 /// Where a conversation's CLI-turn image attachments live on disk. The CLIs
@@ -229,7 +229,10 @@ pub fn dispatch_turn(
         }
     }
 
-    let ws = if is_remote && crate::coordinator::is_coordinator(&state.store, &conv.id) {
+    // A side chat works where its parent does: that's what it is asked about,
+    // and the runtimes look a session up by folder.
+    let home_id = conv.side_of.as_deref().unwrap_or(&conv.id);
+    let ws = if is_remote && crate::coordinator::is_coordinator(&state.store, home_id) {
         // Managing threads needs the `cetus` CLI, which only this Mac has.
         state.default_workspace.clone()
     } else {
@@ -251,10 +254,10 @@ pub fn dispatch_turn(
             .and_then(|id| state.store.get_automation(id).ok().flatten())
             .is_some_and(|a| a.owner_id.is_some());
     let cwd = if cetus_bridge::worktree::is_git_repo(&ws) && !owner_managed {
-        let existing = cetus_bridge::worktree::worktree_path(&ws, &conv.id);
+        let existing = cetus_bridge::worktree::worktree_path(&ws, home_id);
         if existing.join(".git").exists() {
             existing
-        } else if settings.isolate_in_worktree {
+        } else if settings.isolate_in_worktree && conv.side_of.is_none() {
             cetus_bridge::worktree::ensure_worktree(&ws, &conv.id, None)
                 .unwrap_or_else(|_| ws.clone())
         } else {
@@ -337,32 +340,43 @@ pub fn dispatch_turn(
     // every later turn resumes it normally.
     //
     // A fresh fork is the exception: it branches its source's session.
-    let pending_fork = if conv.session_file.is_empty() {
+    // So is a side chat's first turn: it branches its parent's.
+    let branch_from = if conv.side_of.is_some() {
+        session_to_branch(&state, conv)
+    } else if conv.session_file.is_empty() {
         state
             .store
             .pending_fork(&conv.id, &conv.backend)
             .ok()
             .flatten()
+            .map(|fork| fork.token)
     } else {
         None
     };
-    let is_fork = pending_fork.is_some();
-    let resume_before = pending_fork.map_or_else(|| conv.session_file.clone(), |fork| fork.token);
+    let is_fork = branch_from.is_some();
+    let resume_before = branch_from.unwrap_or_else(|| conv.session_file.clone());
+    let noted;
+    let body = if let Some(parent) = &conv.side_of {
+        noted = with_note(message, state.cli_turn_active(parent));
+        noted.as_str()
+    } else {
+        message
+    };
     let mut prompt = if resume_before.is_empty() {
-        let history = state.store.list_cli_messages(&conv.id).unwrap_or_default();
-        match handoff_preamble(&history) {
-            Some(preamble) => format!("{preamble}\n\n{message}"),
-            None => message.to_string(),
+        match handoff_preamble(&replay_history(&state, conv)) {
+            Some(preamble) => format!("{preamble}\n\n{body}"),
+            None => body.to_string(),
         }
     } else {
-        message.to_string()
+        body.to_string()
     };
     // codex has no --append-system-prompt equivalent, so the Cetus hint rides
     // the first turn's prompt (resumed turns already have it in context).
     // Refresh dsh's CLI guidance on cold resumes as well: older sessions may
     // still contain instructions to call the retired Cetus plugin tools.
     // Likewise a thread manager's brief, which the user can edit.
-    let hint = crate::coordinator::agent_hint(&state, &conv.id);
+    // A side chat gets its parent's, so the branched session keeps its cache.
+    let hint = crate::coordinator::agent_hint(&state, home_id);
     let cold = state.acp_session(&conv.id).is_none() && state.codex_session(&conv.id).is_none();
     let refresh_hint = cold
         && (backend == cetus_bridge::cli_agent::CliBackend::Dsh
@@ -381,7 +395,7 @@ pub fn dispatch_turn(
     let acp_cold_start_preamble =
         (backend.is_acp() && !resume_before.is_empty() && state.acp_session(&conv.id).is_none())
             .then(|| {
-                let history = state.store.list_cli_messages(&conv.id).unwrap_or_default();
+                let history = replay_history(&state, conv);
                 let hint = format!("<cetus-env>\n{hint}\n</cetus-env>");
                 match handoff_preamble(&history) {
                     Some(handoff) => format!("{hint}\n\n{handoff}"),
@@ -416,6 +430,8 @@ pub fn dispatch_turn(
         resume: (!resume_before.is_empty()).then(|| resume_before.clone()),
         fork: is_fork,
         bypass_approvals: settings.bypass_approvals,
+        // The main chat may be editing the same files.
+        ask_before_changes: conv.side_of.is_some(),
         images: image_paths.clone(),
         image_blocks: image_blocks.clone(),
         // claude: the Cetus hint goes on the system prompt every turn (codex
@@ -658,7 +674,8 @@ pub async fn compact_codex_conversation(
             let ws = crate::folders::ensure_workspace(handle, &conv.workspace_dir)?;
             let settings = load_settings(&state.store);
             let cwd = if cetus_bridge::worktree::is_git_repo(&ws) {
-                let existing = cetus_bridge::worktree::worktree_path(&ws, &conv.id);
+                let home_id = conv.side_of.as_deref().unwrap_or(&conv.id);
+                let existing = cetus_bridge::worktree::worktree_path(&ws, home_id);
                 if existing.join(".git").exists() {
                     existing
                 } else {
@@ -698,6 +715,7 @@ pub async fn compact_codex_conversation(
                 resume: Some(conv.session_file.clone()),
                 fork: false,
                 bypass_approvals: settings.bypass_approvals,
+                ask_before_changes: conv.side_of.is_some(),
                 images: Vec::new(),
                 image_blocks: Vec::new(),
                 append_system_prompt: None,

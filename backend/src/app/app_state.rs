@@ -92,15 +92,37 @@ impl AppState {
 
     /// End everything a conversation has running: its turn, its agent, and
     /// every background job the agent started, dev servers included. Returns
-    /// how many background jobs were stopped. For archiving and deleting; a
+    /// how many background jobs were stopped. For deleting, and for archiving
+    /// through [`Self::stop_for_archive`]; a
     /// session that is only being recreated leaves its jobs alone.
     pub async fn stop_conversation(&self, conv_id: &str) -> usize {
         let leftovers = self.background.take(conv_id);
+        self.end_agent(conv_id);
+        leftovers.stop().await
+    }
+
+    /// End a conversation's turn and agent, leaving its background jobs up.
+    /// They stay tracked, so deleting the chat later still stops them.
+    fn end_agent(&self, conv_id: &str) {
         self.abort_cli_turn(conv_id);
         self.kill_claude_session(conv_id);
         self.kill_codex_session(conv_id);
         self.kill_acp_session(conv_id);
-        leftovers.stop().await
+    }
+
+    /// What archiving ends: always the agent, and its background jobs too
+    /// unless the user turned that off. Returns how many jobs were stopped.
+    pub async fn stop_for_archive(&self, conv_id: &str) -> usize {
+        // Its side chats go out of reach with it.
+        for side in self.store.list_side_chats(conv_id).unwrap_or_default() {
+            self.end_agent(&side.id);
+        }
+        if crate::auto_archive::load_settings(&self.store).stop_jobs {
+            self.stop_conversation(conv_id).await
+        } else {
+            self.end_agent(conv_id);
+            0
+        }
     }
 
     /// Whether any agent process may be alive.

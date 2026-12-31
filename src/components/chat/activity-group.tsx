@@ -1,4 +1,5 @@
 "use client";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { Brain, ChevronRight, Layers, SquareTerminal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ProcessBlock } from "@/lib/assistant-segments";
@@ -75,15 +76,16 @@ export function ActivityGroup({
         className="group/activity flex max-w-full items-center gap-2.5 py-0.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <Icon className="size-3.5 shrink-0" />
-        <span
+        <ShimmerText
           // Only a live step shimmers — one element per transcript. Under
           // reduced motion it stays plain muted text.
-          className={cn("truncate", liveLabel && "motion-safe:animate-shimmer-text")}
+          active={Boolean(liveLabel)}
+          className="truncate"
           title={liveLabel || undefined}
         >
           {showTurnEnded ? `${t("activity.turnEnded")} · ` : ""}
           {liveLabel || label}
-        </span>
+        </ShimmerText>
         <ChevronRight
           className={cn(
             "size-3.5 shrink-0 transition-[transform,opacity] duration-150 motion-reduce:transition-none",

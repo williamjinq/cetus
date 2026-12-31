@@ -228,7 +228,7 @@ export function renderComposer({
   fileInputRef: RefObject<HTMLInputElement | null>;
   workspaceDir: string | null;
   defaultWorkspace: string;
-  onWorkspaceChange: (dir: string) => void;
+  onWorkspaceChange?: (dir: string) => void;
   pendingBackend: BackendId | undefined;
   onPendingTuningChange: ((model: string, effort: string) => void) | undefined;
   backendSwitch: ({ token: number } & RuntimeSwitchTarget) | null | undefined;
@@ -796,24 +796,26 @@ export function renderComposer({
           >
             <Paperclip className="size-3.5" />
           </button>
-          <WorkspacePicker
-            workspaceDir={workspaceDir}
-            defaultWorkspace={defaultWorkspace}
-            onChange={onWorkspaceChange}
-            disabled={disabled}
-            onCloseAutoFocus={(e) => {
-              e.preventDefault();
-              taRef.current?.focus({ preventScroll: true });
-            }}
-            context={
-              <GitBranchIndicator
-                conversationId={conversationId ?? null}
-                workspaceDir={workspaceDir}
-                defaultWorkspace={defaultWorkspace}
-                streaming={!!streaming}
-              />
-            }
-          />
+          {onWorkspaceChange && (
+            <WorkspacePicker
+              workspaceDir={workspaceDir}
+              defaultWorkspace={defaultWorkspace}
+              onChange={onWorkspaceChange}
+              disabled={disabled}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                taRef.current?.focus({ preventScroll: true });
+              }}
+              context={
+                <GitBranchIndicator
+                  conversationId={conversationId ?? null}
+                  workspaceDir={workspaceDir}
+                  defaultWorkspace={defaultWorkspace}
+                  streaming={!!streaming}
+                />
+              }
+            />
+          )}
           {/* Runtime on the left, its model/effort tuning on the right. */}
           <BackendPicker
             conversationId={conversationId ?? null}

@@ -965,6 +965,7 @@ export default function Home() {
     renderMainTabs,
     cycleMainTab,
     closeActiveMainTab,
+    openSideChat,
   } = useWorkspaceActions({
     t,
     activeIdRef,
@@ -977,6 +978,17 @@ export default function Home() {
     defaultWorkspace,
     onSend,
     setView,
+    activeConversation: conversations.find((c) => c.id === activeId) ?? null,
+    onSideChatPromoted: (conversation, messages) => {
+      chatStore.getState().reset(conversation.id, messages);
+      setConversations((cs) => mergeConversation(cs, conversation));
+      conversationsRef.current = mergeConversation(
+        conversationsRef.current,
+        conversation,
+      );
+      setView("chat");
+      void onSelect(conversation.id);
+    },
   });
 
   /** The Chat folder of the Mac being shown. */
@@ -1787,10 +1799,7 @@ export default function Home() {
     // doesn't block the jump on a get_messages round-trip while pi is mid-run.
     // Skip if streaming already populated the chat (pi echoes the prompt at the
     // head of the turn), to avoid a stray user bubble after assistant output.
-    const existing = chatStore.getState().chats[conv.id];
-    if (!existing || existing.messages.length === 0) {
-      chatStore.getState().userSent(conv.id, a.prompt, [], []);
-    }
+    chatStore.getState().seedPrompt(conv.id, a.prompt);
     // The Threads/Kanban hosts look the run up before the next render lands it.
     conversationsRef.current = mergeConversation(
       conversationsRef.current,
@@ -1976,6 +1985,7 @@ export default function Home() {
     requestBackendSwitch,
     heroHeadline,
     isStreaming,
+    openSideChat,
     renderWorkspaceDock,
     renderMainTabStrip,
     renderMainTabs,

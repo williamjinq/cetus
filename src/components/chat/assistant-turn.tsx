@@ -17,6 +17,8 @@ interface Props {
   keys: string[];
   /** Copy this conversation through this assistant turn into a new conversation. */
   onFork?: () => void;
+  /** Side chats: quote this answer into the main chat's composer. */
+  onAddToMain?: (text: string) => void;
   /** This is the trailing assistant group of an agent turn that is still open. */
   active?: boolean;
   turnStartedAt?: number;
@@ -37,7 +39,7 @@ function answerText(messages: RenderedMessage[]): string {
  *  Tool calls + thinking collapse into one-line activity summaries; the
  *  natural-language answer stays expanded,
  *  and a running turn ends with the working indicator. */
-export function AssistantGroup({ convId, workspaceDir, keys, onFork, active = false, turnStartedAt }: Props) {
+export function AssistantGroup({ convId, workspaceDir, keys, onFork, onAddToMain, active = false, turnStartedAt }: Props) {
   const messages = useMessagesByKeys(convId, keys);
   // Recompute segments only when the merged messages actually change (the array
   // ref is stable between unrelated parent re-renders thanks to useShallow).
@@ -113,6 +115,7 @@ export function AssistantGroup({ convId, workspaceDir, keys, onFork, active = fa
             createdAt={lastCreatedAt}
             isUser={false}
             onFork={onFork}
+            onAddToMain={onAddToMain}
           />
         </div>
       </div>

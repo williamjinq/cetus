@@ -133,6 +133,11 @@ pub struct CliRunOpts {
     /// Skip permission/approval prompts and sandboxing. Required for unattended
     /// runs; the app should gate this behind an explicit user setting.
     pub bypass_approvals: bool,
+    /// Ask before every change, whatever mode the user's own runtime settings
+    /// default to (claude's `auto`, codex's writable workspace). Wins over
+    /// `bypass_approvals`. ACP agents have no such switch: their permission
+    /// requests are just never auto-approved.
+    pub ask_before_changes: bool,
     /// Absolute paths of image attachments saved to disk for this turn. codex
     /// takes them natively via `-i`.
     pub images: Vec<String>,
@@ -219,7 +224,10 @@ impl CliBackend {
                 // arrives as a control_request (verified against 2.1.198).
                 // Without bypass, claude's default permission mode asks us
                 // per tool — rendered as approval cards in the chat.
-                if opts.bypass_approvals {
+                if opts.ask_before_changes {
+                    a.push("--permission-mode".into());
+                    a.push("default".into());
+                } else if opts.bypass_approvals {
                     a.push("--dangerously-skip-permissions".into());
                 }
                 if opts.prompt_suggestions {

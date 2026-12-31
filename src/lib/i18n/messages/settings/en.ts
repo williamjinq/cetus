@@ -414,6 +414,10 @@ export const en = {
   "archived.previousPage": "Previous page",
   "archived.nextPage": "Next page",
 
+  "archived.stopJobs.label": "Stop background tasks when archiving",
+  "archived.stopJobs.description":
+    "Also stop what a chat left running, like dev servers and watchers. When off, they keep running after you archive. Deleting a chat always stops them.",
+
   "autoArchive.enable.label": "Auto-archive idle chats",
   "autoArchive.enable.description":
     "Automatically move conversations you haven't touched in a while into the archive. They stay restorable here.",

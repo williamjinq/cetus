@@ -170,6 +170,8 @@ export function MessageList({
   onForkMessage,
   retrying,
   onQuote,
+  onAskAside,
+  onAddToMain,
   opticalCenter,
 }: {
   convId: string | null;
@@ -179,6 +181,10 @@ export function MessageList({
   onForkMessage?: (messageKey: string, messageIndex: number) => void;
   retrying?: boolean;
   onQuote: (text: string) => void;
+  /** Ask about a selection in a side chat. */
+  onAskAside?: (text: string) => void;
+  /** Side chats: quote into the main chat's composer. */
+  onAddToMain?: (text: string) => void;
   opticalCenter: boolean;
 }) {
   const keys = useMessageKeys(convId);
@@ -770,6 +776,7 @@ export function MessageList({
                 ? () => onForkMessage(forkMessageKey, messageIndex)
                 : undefined
             }
+            onAddToMain={onAddToMain}
           />
         ) : (
           <MessageBubble
@@ -805,6 +812,7 @@ export function MessageList({
       convId,
       isStreaming,
       onForkMessage,
+      onAddToMain,
       turnStartedAt,
       hasError,
       onRetry,
@@ -817,7 +825,12 @@ export function MessageList({
   return (
     // The inline-size container is what row gutters measure the scrollbar against.
     <div className="@container relative flex min-h-0 flex-1 flex-col">
-      <QuoteSelectionToolbar scroller={scroller} onQuote={onQuote} />
+      <QuoteSelectionToolbar
+        scroller={scroller}
+        onQuote={onQuote}
+        onAskAside={onAskAside}
+        onAddToMain={onAddToMain}
+      />
       <ChatVirtualList
         // Each conversation mounts with its own saved position or newest turn.
         // Prefixed: TurnNavigator below is a sibling keyed by the same id.

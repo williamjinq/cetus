@@ -41,6 +41,13 @@ USAGE
   cetus thread list                    Your threads: id, title, runtime, status
   cetus thread read <id>               A thread's task + latest full reply
   cetus thread stop <id>               Interrupt a thread's running turn
+  cetus session hosts                  This Mac and the user's other paired Macs,
+                                       and whether each is online
+  cetus session list [--host <name>|all] [--query <title words>] [--limit <n>]
+                                       The user's chats, newest first (default:
+                                       this Mac, 30 chats)
+  cetus session read <id> [--host <name>] [--last <n>] [--tools]
+                                       A chat's messages (see SESSION below)
   cetus review <summary…>              Ask the user to check your work or decide
                                        something: the chat waits in their "Needs
                                        review" column. End your turn after it
@@ -57,6 +64,8 @@ WHEN TO REACH FOR WHAT
   The user says "this", "here", "the doc/error/message I have open", or the
   request is ambiguous without seeing their screen → `cetus context now` FIRST
   The user asks what they did / read / worked on earlier → `cetus context`
+  The user mentions another chat or session, here or on
+  another Mac ("pick up X from my Air")                 → `cetus session`
   You made or fetched a file the user should receive    → `cetus artifact`
   Recurring or scheduled work                           → `cetus cron`
   Long or parallel work best done in its own session    → `cetus thread`
@@ -100,6 +109,16 @@ $ in the user's words survive the shell:
   …
   CETUS_TASK
 Don't poll it or narrate its result.
+
+SESSION — read-only access to the user's chats on this Mac and on the Macs
+paired with it. To pick up a chat by name:
+  cetus session list --host all --query "<words from its title>"
+  cetus session read <id> --host "<the Mac it was listed under>"
+--host takes a name, a unique part of one, or an id; without it, this Mac.
+`read` prints what the user and the agent said; --last keeps the final n
+messages, --tools adds tool calls and results (long ones cut). An offline Mac
+still lists its chats as last seen, but reading one needs it online: tell the
+user instead of hunting for copies. The files a chat mentions are on its Mac.
 
 SLASH — a slash command is a saved prompt: picking /<name> in the composer
 replaces it with the prompt's text, on every runtime. Names take only ASCII
@@ -221,6 +240,11 @@ fn run_inner(args: &[String]) -> Result<String, String> {
                 _ => pretty(reply),
             })
         }
+        ["session"] | ["session", "help" | "--help" | "-h"] => Ok(HELP.to_string()),
+        ["session", rest @ ..] if rest.iter().any(|a| matches!(*a, "--help" | "-h")) => {
+            Ok(HELP.to_string())
+        }
+        ["session", rest @ ..] => request(&session_request(rest)?).map(text_field),
         ["review", note @ ..] if !note.is_empty() => request(&json!({
             "op": "review.request",
             "conversationId": std::env::var("CETUS_CONVERSATION_ID").unwrap_or_default(),
@@ -494,6 +518,55 @@ fn thread_cmd(rest: &[&str]) -> Result<String, String> {
         return Err(err.to_string());
     }
     Ok(pretty(reply))
+}
+
+/// `cetus session …`: the user's chats, here and on paired Macs. Formatted by
+/// the app (`session_api.rs`), like `context`.
+fn session_request(rest: &[&str]) -> Result<Value, String> {
+    let (cmd, args) = rest.split_first().ok_or("missing session command")?;
+    let allowed: &[&str] = match *cmd {
+        "hosts" => &[],
+        "list" => &["--host", "--query", "--limit"],
+        "read" => &["--host", "--last", "--tools"],
+        other => {
+            return Err(format!(
+                "unknown session command: {other:?} — run `cetus help`"
+            ))
+        }
+    };
+    let mut req = serde_json::Map::new();
+    req.insert("op".into(), json!(format!("session.{cmd}")));
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match *a {
+            f if f.starts_with('-') && !allowed.contains(&f) => {
+                return Err(format!("unknown flag {f:?} for `session {cmd}`"))
+            }
+            "--tools" => {
+                req.insert("tools".into(), json!(true));
+            }
+            f if f.starts_with('-') => {
+                let v = it.next().ok_or_else(|| format!("{f} needs a value"))?;
+                let v = if matches!(f, "--limit" | "--last") {
+                    match v.parse::<u64>() {
+                        Ok(n) if n > 0 => json!(n),
+                        _ => return Err(format!("bad {f} {v:?} — use a number above 0")),
+                    }
+                } else {
+                    json!(v)
+                };
+                req.insert(f.trim_start_matches('-').into(), v);
+            }
+            id if *cmd == "read" && !req.contains_key("sessionId") => {
+                req.insert("sessionId".into(), json!(id));
+            }
+            other => return Err(format!("unexpected argument {other:?}")),
+        }
+    }
+    if *cmd == "read" && !req.contains_key("sessionId") {
+        return Err("missing chat id — usage: cetus session read <id> [--host <name>]".into());
+    }
+    Ok(Value::Object(req))
 }
 
 /// `cetus context …`: query the app's ambient screen memory. All formatting is
@@ -1044,6 +1117,9 @@ mod tests {
             "slash create",
             "slash edit",
             "slash rm",
+            "session hosts",
+            "session list",
+            "session read",
         ] {
             assert!(HELP.contains(cmd), "help is missing `{cmd}`");
         }
@@ -1076,6 +1152,29 @@ mod tests {
         assert_eq!(parse_duration_ms("90").unwrap(), 5_400_000); // bare = minutes
         assert!(parse_duration_ms("soon").is_err());
         assert!(parse_duration_ms("-5m").is_err());
+    }
+
+    #[test]
+    fn session_requests_parse() {
+        assert_eq!(
+            session_request(&["list", "--host", "all", "--query", "终面 准备"]).unwrap(),
+            json!({ "op": "session.list", "host": "all", "query": "终面 准备" })
+        );
+        assert_eq!(
+            session_request(&["read", "c1", "--host", "air", "--last", "5", "--tools"]).unwrap(),
+            json!({ "op": "session.read", "sessionId": "c1", "host": "air", "last": 5, "tools": true })
+        );
+        for bad in [
+            vec!["read"],
+            vec!["read", "c1", "c2"],
+            vec!["read", "c1", "--last", "0"],
+            vec!["list", "--tools"],
+            vec!["list", "--host"],
+            vec!["hosts", "x"],
+            vec!["send", "c1", "hi"],
+        ] {
+            assert!(session_request(&bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

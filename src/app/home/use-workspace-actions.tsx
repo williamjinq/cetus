@@ -12,8 +12,14 @@ import {
 import { FilePreview } from "@/components/workspace/file-preview";
 import { TerminalPanel } from "@/components/workspace/terminal-panel";
 import { BrowserView } from "@/components/browser/browser-view";
-import type { WorkspaceFileEntry } from "@/lib/types";
+import type { Conversation, PiMessage, WorkspaceFileEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { writeDraft } from "@/lib/draft-store";
+import { isRemote } from "@/lib/remote-hosts";
+import { quoteKey } from "@/components/chat/composer-utils";
+import { toast } from "sonner";
+import { sendToSideChat, startSideChat } from "./side-chat-actions";
+import { SideChatPane } from "./side-chat-pane";
 import {
   type ComposerAttachment,
   type ComposerRuntimeSelection,
@@ -54,6 +60,8 @@ export function useWorkspaceActions({
   defaultWorkspace,
   onSend,
   setView,
+  activeConversation,
+  onSideChatPromoted,
 }: {
   t: (key: string, vars?: Record<string, string | number>) => string;
   activeIdRef: RefObject<string | null>;
@@ -70,6 +78,12 @@ export function useWorkspaceActions({
     runtime?: ComposerRuntimeSelection,
   ) => Promise<void>;
   setView: Dispatch<SetStateAction<SidebarView>>;
+  /** The chat on screen, which side chats are opened from. */
+  activeConversation: Conversation | null;
+  onSideChatPromoted: (
+    conversation: Conversation,
+    messages: PiMessage[],
+  ) => void;
 }) {
   function workspaceTitle(kind: WorkspaceTabKind, index: number): string {
     if (kind === "files") {
@@ -77,6 +91,7 @@ export function useWorkspaceActions({
         ? t("workspacePanel.filesN", { index })
         : t("workspacePanel.files");
     }
+    if (kind === "side-chat") return t("sideChat.title");
     if (kind === "terminal") {
       return index > 1
         ? t("workspacePanel.terminalN", { index })
@@ -359,6 +374,67 @@ export function useWorkspaceActions({
     setOpen(true);
   }
 
+  const sideChatDraftKey = (tabId: string) => `side:${tabId}`;
+
+  /** Ask in a new side chat tab. With no text it opens empty, `quote` (if
+   *  any) waiting in its composer; otherwise the text is sent right away. */
+  async function openSideChat(
+    text = "",
+    attachments: ComposerAttachment[] = [],
+    runtime?: ComposerRuntimeSelection,
+    quote?: string,
+  ) {
+    const parentId = activeIdRef.current;
+    if (!parentId) return;
+    let sideChatId: string | null = null;
+    if (text || attachments.length > 0) {
+      try {
+        sideChatId = (await startSideChat(parentId)).id;
+      } catch (e) {
+        toast.error(String(e));
+        return;
+      }
+    }
+    const tab: WorkspaceTab = {
+      id: newTabId("side-chat"),
+      kind: "side-chat",
+      title: t("sideChat.title"),
+      sideChatId,
+    };
+    if (quote) writeDraft(quoteKey(sideChatDraftKey(tab.id)), quote);
+    // Keyed by the chat it was asked from: another may be on screen by now.
+    workspaceRefs("side", parentId).update((current) => ({
+      ...current,
+      tabs: [...current.tabs, tab],
+      activeId: tab.id,
+      open: true,
+    }));
+    if (sideChatId) await sendToSideChat(sideChatId, text, attachments, runtime);
+  }
+
+  function renderSideChat(layout: WorkspaceLayout, tab: WorkspaceTab) {
+    const parent = activeConversation;
+    if (!parent) return null;
+    return (
+      <SideChatPane
+        parent={parent}
+        sideId={tab.sideChatId ?? null}
+        draftKey={sideChatDraftKey(tab.id)}
+        workspaceDir={workspaceDir}
+        defaultWorkspace={defaultWorkspace}
+        onOpen={(id) =>
+          workspaceRefs(layout, parent.id).setTabs((tabs) =>
+            tabs.map((x) => (x.id === tab.id ? { ...x, sideChatId: id } : x)),
+          )
+        }
+        onPromoted={(conversation, messages) => {
+          closeWorkspaceTab(layout, tab.id);
+          onSideChatPromoted(conversation, messages);
+        }}
+      />
+    );
+  }
+
   function renderWorkspaceDock(layout: WorkspaceLayout) {
     const dock = workspaceDocks[layout];
     const presence =
@@ -395,6 +471,11 @@ export function useWorkspaceActions({
         }}
         onOpenTerminalCommand={openTerminalWithCommand}
         onOpenFile={layout === "side" ? openFileTab : undefined}
+        renderSideChat={
+          activeConversation && !isRemote(activeConversation.id)
+            ? (tab) => renderSideChat(layout, tab)
+            : undefined
+        }
       />
     );
   }
@@ -615,6 +696,7 @@ export function useWorkspaceActions({
     openTerminalWithCommand,
     openWorkspacePanelLayout,
     renderWorkspaceDock,
+    openSideChat,
   };
 }
 

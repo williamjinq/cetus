@@ -677,18 +677,6 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   padding-inline-start: 2.25em;
 }
 
-/* Move a highlight around an otherwise stationary circle. Unlike rotating a
-   tiny asymmetric SVG, this keeps the rasterized outline and centre fixed.
-   Stepped (~13fps): neither this nor the shimmer can run on the compositor,
-   so a smooth curve would repaint on every vsync while an agent works. */
-@keyframes spinner-dash {
-  to { stroke-dashoffset: -57; }
-}
-
-@utility animate-spinner-dash {
-  animation: spinner-dash 0.9s steps(12, end) infinite;
-}
-
 /* Working loader: a terminal-style braille spinner. Frames are swapped via a
    discretely animated `content` on ::before, so no React re-render per tick;
    steps(1) holds each frame for its whole 80ms slot. */
@@ -966,31 +954,38 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
   letter-spacing: -0.01em;
 }
 
-@keyframes shimmer-text {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+/* Status shimmer: a fainter band sweeping through muted text. It never goes
+   darker than muted, so live steps stay quieter than the agent's reply.
+   The band is a mask three labels wide whose alpha dips once per two label
+   widths; shimmer-text.tsx slides it one period right and the label the same
+   distance back, so both moves are transforms the compositor carries and the
+   text is never repainted. Percentages are of the label's own width, which
+   the outer box takes from the text. */
+.shimmer-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: bottom;
 }
 
-/* Status shimmer: a fainter band sweeping through muted text. It never goes
-   darker than muted, so live steps stay quieter than the agent's reply. */
-@utility animate-shimmer-text {
-  background-image: linear-gradient(
-    90deg,
-    var(--color-muted-foreground) 0%,
-    color-mix(in oklab, var(--color-muted-foreground) 45%, transparent) 50%,
-    var(--color-muted-foreground) 100%
-  );
-  background-size: 200% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  /* 15fps; see spinner-dash. */
-  animation: shimmer-text 2s steps(30, end) infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-    background-image: none;
-    color: var(--color-muted-foreground);
+.shimmer-text > span {
+  display: block;
+  width: 300%;
+  margin-left: -200%;
+  @media (prefers-reduced-motion: no-preference) {
+    mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / 45%) 50%, #000);
+    mask-size: 66.6667% 100%;
+    mask-repeat: repeat-x;
   }
+}
+
+.shimmer-text > span > span {
+  display: block;
+  width: 33.3333%;
+  margin-left: 66.6667%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Shared shell motion: keep the sidebar, dock, and chat column in step. */
@@ -1040,11 +1035,6 @@ html.no-perma-layers [data-message-hover-target] > [data-message-actions] {
     --tw-exit-translate-y: 0 !important;
     --tw-enter-blur: 0 !important;
     --tw-exit-blur: 0 !important;
-  }
-  .animate-shimmer-text {
-    animation: none;
-    background: none;
-    color: var(--muted-foreground);
   }
   .animate-shake {
     animation: none;

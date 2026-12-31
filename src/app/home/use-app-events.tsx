@@ -10,6 +10,7 @@ import { useCoordinatorStore } from "@/lib/coordinator";
 import { dispatchNotification } from "@/lib/notifications";
 import { createTurnNotifier } from "@/lib/turn-notify";
 import { tt } from "@/lib/i18n";
+import { useSideChats } from "@/lib/side-chats";
 import { isRemote, remoteTitle } from "@/lib/remote-hosts";
 import {
   type AppEvent,
@@ -87,6 +88,17 @@ export function useAppEvents({
           outcome === "errored"
             ? "Finished with an error."
             : "Your task is ready.";
+        // A side chat is reached through its parent, on this Mac only.
+        const side = useSideChats.getState().rows[cid];
+        if (side?.sideOf) {
+          dispatchNotification("task_finished", {
+            title: side.title || t("sideChat.title"),
+            body,
+            suppressWhenFocused: watchingNow(side.sideOf),
+            conversationId: side.sideOf,
+          });
+          return;
+        }
         const suppressWhenFocused = watchingNow(cid);
         void convTitle(cid).then((title) =>
           dispatchNotification("task_finished", {
@@ -113,7 +125,7 @@ export function useAppEvents({
             runStatusRef.current[cid] = { running: true, outcome: "ok" };
             turnNotifier.turnStarted(cid);
             chatStore.getState().setPromptSuggestion(cid, null);
-            markUnread(cid, false);
+            if (!useSideChats.getState().rows[cid]) markUnread(cid, false);
             break;
           case "message_update": {
             const r = runStatusRef.current[cid];
@@ -265,7 +277,7 @@ export function useAppEvents({
                     ? (req.input.questions?.[0]?.question ?? req.toolName)
                     : req.toolName,
                 suppressWhenFocused: true,
-                conversationId: cid,
+                conversationId: useSideChats.getState().rows[cid]?.sideOf ?? cid,
               });
             }
             // Codex confirms reverse JSON-RPC requests when they are answered
@@ -291,6 +303,10 @@ export function useAppEvents({
             // (e.g. by the auto-archive sweep), drop it from the active list.
             // An unknown id is a chat made elsewhere (the phone): add it.
             const updated = evt.conversation;
+            if (updated.sideOf) {
+              useSideChats.getState().put([updated]);
+              break;
+            }
             // It may be a thread (a thread forked on the phone): refresh which
             // list it belongs to.
             if (!conversationsRef.current?.some((c) => c.id === updated.id)) {
@@ -334,14 +350,7 @@ export function useAppEvents({
                 ownerId: evt.conversation.ownerId ?? evt.ownerId,
               }),
             );
-            {
-              const existing = chatStore.getState().chats[evt.conversation.id];
-              if (!existing || existing.messages.length === 0) {
-                chatStore
-                  .getState()
-                  .userSent(evt.conversation.id, evt.prompt, [], []);
-              }
-            }
+            chatStore.getState().seedPrompt(evt.conversation.id, evt.prompt);
             break;
           case "automation_fired":
             // An automation minted a fresh conversation and started streaming.
@@ -356,14 +365,7 @@ export function useAppEvents({
             // anyone opens it, so onSelect later takes the hydrated fast path and
             // never loads the persisted user row — the chat would open on bare
             // assistant output. Same guard as run-now (which seeds it too).
-            {
-              const existing = chatStore.getState().chats[evt.conversation.id];
-              if (!existing || existing.messages.length === 0) {
-                chatStore
-                  .getState()
-                  .userSent(evt.conversation.id, evt.automation.prompt, [], []);
-              }
-            }
+            chatStore.getState().seedPrompt(evt.conversation.id, evt.automation.prompt);
             break;
         }
       });

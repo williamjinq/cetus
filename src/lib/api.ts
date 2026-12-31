@@ -178,6 +178,18 @@ export const api = {
           messageId: messageId ?? null,
           messageIndex: messageIndex ?? null,
         }),
+  /** Open a side chat on a chat; its first message branches the chat's session. */
+  startSideChat: (parentId: string) =>
+    isRemote(parentId)
+      ? remoteUnsupported()
+      : invoke<Conversation>("start_side_chat", { parentId }),
+  listSideChats: (parentId: string) =>
+    isRemote(parentId)
+      ? Promise.resolve([] as Conversation[])
+      : invoke<Conversation[]>("list_side_chats", { parentId }),
+  /** Make a side chat an ordinary chat, with its parent's history in front. */
+  promoteSideChat: (id: string) =>
+    invoke<{ conversation: Conversation; messages: PiMessage[] }>("promote_side_chat", { id }),
   switchConversation: (id: string) =>
     isRemote(id)
       ? remoteApi.open(id)

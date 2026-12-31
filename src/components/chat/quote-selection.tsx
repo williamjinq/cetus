@@ -2,16 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { MessageCircle } from "lucide-react";
+import { CornerUpLeft, MessageCircle, PanelRight } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
 
 export function QuoteSelectionToolbar({
   scroller,
   onQuote,
+  onAskAside,
+  onAddToMain,
 }: {
   /** The virtual list scroll element: selection root + scroll-to-dismiss source. */
   scroller: HTMLElement | null;
   onQuote: (text: string) => void;
+  /** Ask about the selection in a side chat. */
+  onAskAside?: (text: string) => void;
+  /** In a side chat: quote the selection into the main chat's composer. */
+  onAddToMain?: (text: string) => void;
 }) {
   const { t } = useTranslation("chat");
   const [selection, setSelection] = useState<{
@@ -143,6 +149,16 @@ export function QuoteSelectionToolbar({
 
   if (!selection) return null;
 
+  const actions = [
+    { label: t("quote.addToChat"), icon: MessageCircle, run: onQuote },
+    ...(onAskAside
+      ? [{ label: t("sideChat.ask"), icon: PanelRight, run: onAskAside }]
+      : []),
+    ...(onAddToMain
+      ? [{ label: t("sideChat.addToMain"), icon: CornerUpLeft, run: onAddToMain }]
+      : []),
+  ];
+
   // Portal to <body>: the chat pane lives inside SidebarInset, which has a
   // `backdrop-filter` — that establishes a containing block for fixed-position
   // descendants, so a `position: fixed` toolbar rendered inline would resolve
@@ -152,22 +168,25 @@ export function QuoteSelectionToolbar({
   return createPortal(
     <div
       data-quote-selection-toolbar
-      className="fixed z-50 -translate-x-1/2 -translate-y-full select-none rounded-full border border-border bg-popover px-1 py-0.5 text-popover-foreground shadow-[0_4px_14px_rgba(0,0,0,0.10),0_1px_2px_rgba(0,0,0,0.06)]"
+      className="fixed z-50 flex -translate-x-1/2 -translate-y-full select-none rounded-full border border-border bg-popover px-1 py-0.5 text-popover-foreground shadow-[0_4px_14px_rgba(0,0,0,0.10),0_1px_2px_rgba(0,0,0,0.06)]"
       style={{ left: selection.left, top: selection.top }}
       onMouseDown={(e) => e.preventDefault()}
     >
-      <button
-        type="button"
-        onClick={() => {
-          onQuote(serializeSelection(selection.range));
-          window.getSelection()?.removeAllRanges();
-          setSelection(null);
-        }}
-        className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors hover:bg-muted"
-      >
-        <MessageCircle className="size-3.5" />
-        {t("quote.addToChat")}
-      </button>
+      {actions.map(({ label, icon: Icon, run }) => (
+        <button
+          key={label}
+          type="button"
+          onClick={() => {
+            run(serializeSelection(selection.range));
+            window.getSelection()?.removeAllRanges();
+            setSelection(null);
+          }}
+          className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors hover:bg-muted"
+        >
+          <Icon className="size-3.5" />
+          {label}
+        </button>
+      ))}
     </div>,
     document.body,
   );

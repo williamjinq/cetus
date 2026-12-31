@@ -77,7 +77,9 @@ impl Store {
         if long.is_empty() && short.is_empty() {
             return Ok(Vec::new());
         }
-        let mut wheres: Vec<String> = Vec::new();
+        // A side chat is reached from its parent, not from search.
+        let mut wheres: Vec<String> =
+            vec!["c.id NOT IN (SELECT conversation_id FROM side_chats)".into()];
         let mut args: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if !long.is_empty() {
             args.push(Box::new(long.join(" ")));

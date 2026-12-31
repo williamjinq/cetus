@@ -82,6 +82,7 @@ pub async fn new_conversation(
         run_state: "idle".to_string(),
         pinned_at: None,
         owner_id: None,
+        side_of: None,
     };
     state.store.insert(&c).map_err(err)?;
     Ok(c)
@@ -182,6 +183,7 @@ async fn fork_cli_conversation(
         run_state: "idle".to_string(),
         pinned_at: None,
         owner_id: None,
+        side_of: None,
     };
     state.store.insert(&c).map_err(err)?;
     state
@@ -362,11 +364,11 @@ pub async fn archive_conversation(
         .store
         .set_archived(&id, archive, now_ms())
         .map_err(err)?;
-    // Archived conversations keep nothing running: not the agent, nor what it
-    // left in the background. Un-archiving just leaves it cold; the next
+    // Archived conversations keep no agent running, nor (unless the user opted
+    // out) what it left in the background. Un-archiving just leaves it cold; the next
     // interaction lazy-spawns.
     let stopped_jobs = if archive {
-        state.stop_conversation(&id).await
+        state.stop_for_archive(&id).await
     } else {
         0
     };
@@ -437,10 +439,16 @@ pub async fn purge_conversation(state: &AppState, id: &str) -> CmdResult<()> {
 /// Live runtimes, rows (transcript and search index included), then what's on
 /// disk: worktrees, attachments and artifacts. A worktree's branch survives so
 /// finished work isn't lost.
-async fn purge(state: &AppState, convs: Vec<Conversation>) -> CmdResult<()> {
+async fn purge(state: &AppState, mut convs: Vec<Conversation>) -> CmdResult<()> {
     if convs.is_empty() {
         return Ok(());
     }
+    // Side chats go with their parent.
+    let mut sides = Vec::new();
+    for c in &convs {
+        sides.extend(state.store.list_side_chats(&c.id).map_err(err)?);
+    }
+    convs.extend(sides);
     futures_util::future::join_all(convs.iter().map(|c| state.stop_conversation(&c.id))).await;
     let store = state.store.clone();
     let data_dir = state.app_data_dir.clone();

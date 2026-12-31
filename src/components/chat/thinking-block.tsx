@@ -1,4 +1,5 @@
 "use client";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { memo } from "react";
 import { ChevronRight, Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -37,16 +38,13 @@ export const ThinkingBlock = memo(function ThinkingBlock({ id, text, streaming }
         className="group/thinking flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-6 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Brain className="size-3.5 shrink-0 text-muted-foreground/80" />
-        <span
-          className={cn(
-            "shrink-0 text-muted-foreground",
-            // The shimmer paints its own gradient through transparent text;
-            // keep the hover color off it so the two never fight.
-            streaming ? "motion-safe:animate-shimmer-text" : "group-hover/thinking:text-foreground/80",
-          )}
+        <ShimmerText
+          active={streaming}
+          // The hover color stays off the live label so it never fights the shimmer.
+          className={cn("shrink-0 text-muted-foreground", !streaming && "group-hover/thinking:text-foreground/80")}
         >
           {streaming ? t("thinking.title") : t("thinking.done")}
-        </span>
+        </ShimmerText>
         {preview && <span className="min-w-0 truncate text-muted-foreground/70">{preview}</span>}
         <ChevronRight
           className={cn(

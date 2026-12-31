@@ -79,6 +79,10 @@ pub struct AutoArchiveSettings {
     /// Unit for [`Self::delete_value`]: `"hours"` or `"days"`.
     #[serde(default = "default_unit")]
     pub delete_unit: String,
+    /// Whether archiving, by hand or automatic, also stops the background jobs
+    /// the chat left running (dev servers, watchers…). Default ON.
+    #[serde(default = "default_stop_jobs")]
+    pub stop_jobs: bool,
 }
 
 fn default_value() -> u32 {
@@ -86,6 +90,9 @@ fn default_value() -> u32 {
 }
 fn default_delete_value() -> u32 {
     7
+}
+fn default_stop_jobs() -> bool {
+    true
 }
 fn default_unit() -> String {
     "days".to_string()
@@ -100,6 +107,7 @@ impl Default for AutoArchiveSettings {
             delete_enabled: false,
             delete_value: default_delete_value(),
             delete_unit: default_unit(),
+            stop_jobs: default_stop_jobs(),
         }
     }
 }
@@ -250,7 +258,7 @@ async fn sweep(state: &AppState, handle: &AppHandle, settings: &AutoArchiveSetti
         if state.cli_turn_active(&c.id) {
             continue;
         }
-        // Archiving stops background jobs. Nobody asked for that here, so a
+        // Archiving can stop background jobs. Nobody asked for that here, so a
         // chat whose dev server is still up stays where it is.
         if busy
             .get_or_insert_with(|| state.background.busy())
@@ -265,7 +273,7 @@ async fn sweep(state: &AppState, handle: &AppHandle, settings: &AutoArchiveSetti
         }
         // Free any idle runtime we may still hold for it, matching the manual
         // archive lifecycle rather than leaving third-party sessions warm.
-        state.stop_conversation(&c.id).await;
+        state.stop_for_archive(&c.id).await;
         if let Err(e) = crate::cli_backend::sync_codex_archive_state(&c, true).await {
             tracing::warn!(
                 "auto-archive: failed to sync Codex archive state for {}: {e}",
@@ -305,6 +313,8 @@ async fn sweep_delete(
         .list(true)
         .map_err(|e| anyhow!("list archived conversations: {e}"))?;
     let visible_conversation_id = state.active_conversation().await;
+    // Looked up once, and only if some chat is old enough to need it.
+    let mut busy = None;
 
     for c in archived {
         // `list(true)` is archived-only, but be explicit: never delete a row
@@ -319,6 +329,14 @@ async fn sweep_delete(
         // Archived page, or archived while being viewed). Don't pull the floor
         // out from under it; it'll go on the next tick once they navigate away.
         if visible_conversation_id.as_deref() == Some(c.id.as_str()) {
+            continue;
+        }
+        // Deleting stops background jobs. One that was left running on purpose
+        // (`stop_jobs` off) keeps its chat until it exits.
+        if busy
+            .get_or_insert_with(|| state.background.busy())
+            .contains(&c.id)
+        {
             continue;
         }
         if let Err(e) = crate::commands::purge_conversation(state, &c.id).await {
@@ -337,4 +355,18 @@ async fn sweep_delete(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_saved_before_stop_jobs_existed_keep_stopping_jobs() {
+        let s: AutoArchiveSettings =
+            serde_json::from_str(r#"{"enabled":true,"value":3,"unit":"days"}"#).unwrap();
+        assert!(s.stop_jobs);
+        let s: AutoArchiveSettings = serde_json::from_str(r#"{"stopJobs":false}"#).unwrap();
+        assert!(!s.stop_jobs);
+    }
 }

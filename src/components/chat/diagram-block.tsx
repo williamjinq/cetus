@@ -137,7 +137,16 @@ function loadMermaid() {
   return mermaidModule;
 }
 
+// Rows unmount when scrolled away. Remembering the picture lets a diagram come
+// back at its final height instead of flashing its source and resizing the row.
+const RENDERED_LIMIT = 60;
+const rendered = new Map<string, string>();
+const renderedKey = (source: string) => `${JSON.stringify(themeVariables())}\n${source}`;
+
 async function renderMermaid(id: string, source: string): Promise<string | null> {
+  const key = renderedKey(source);
+  const known = rendered.get(key);
+  if (known) return known;
   const mermaid = await loadMermaid();
   mermaid.initialize({
     startOnLoad: false,
@@ -151,6 +160,8 @@ async function renderMermaid(id: string, source: string): Promise<string | null>
   const ok = await mermaid.parse(source, { suppressErrors: true });
   if (!ok) return null;
   const { svg } = await mermaid.render(id, source);
+  rendered.set(key, svg);
+  if (rendered.size > RENDERED_LIMIT) rendered.delete(rendered.keys().next().value!);
   return svg;
 }
 
@@ -174,7 +185,9 @@ export function DiagramBlock({
   const themeVersion = useThemeVersion();
   const reactId = useId();
   const [view, setView] = useState<View>("diagram");
-  const [svg, setSvg] = useState<string | null>(null);
+  const [svg, setSvg] = useState<string | null>(() =>
+    streaming ? null : rendered.get(renderedKey(source)) ?? null,
+  );
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const resetTimerRef = useRef<number | null>(null);
@@ -225,7 +238,7 @@ export function DiagramBlock({
   const copyLabel = copied ? tc("action.copied") : tc("action.copy");
 
   return (
-    <div className="group/diagram relative my-2 min-w-0 max-w-full">
+    <div data-late-height className="group/diagram relative my-2 min-w-0 max-w-full">
       {showDiagram ? (
         <div
           className="scrollbar-slim flex max-w-full justify-center overflow-x-auto rounded-md border border-border/60 bg-background p-3 pt-9 [&_svg]:h-auto [&_svg]:max-w-full"

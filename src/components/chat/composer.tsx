@@ -117,6 +117,15 @@ export interface ComposerDraftRequest {
   attachments: ComposerAttachment[];
 }
 
+export type SideChatRequest = (
+  text: string,
+  attachments: ComposerAttachment[],
+  runtime?: ComposerRuntimeSelection,
+) => void;
+
+/** `/btw <question>` or `/side <question>`: ask it in a side chat. */
+const SIDE_CHAT_COMMAND = /^\/(?:btw|side)(?:\s+([\s\S]*))?$/i;
+
 export interface QuoteRequest {
   id: number;
   text: string;
@@ -150,7 +159,8 @@ interface Props {
   conversationId?: string | null;
   workspaceDir: string | null;
   defaultWorkspace: string;
-  onWorkspaceChange: (dir: string) => void;
+  /** Omit where the folder is fixed: the picker is left out. */
+  onWorkspaceChange?: (dir: string) => void;
   onSend: (
     text: string,
     attachments: ComposerAttachment[],
@@ -165,6 +175,9 @@ interface Props {
     attachments: ComposerAttachment[],
     runtime?: ComposerRuntimeSelection,
   ) => void;
+  /** Where `/btw` and `/side` messages go, right away even mid-run. Omit to
+   *  leave them to the runtime. */
+  onSideChat?: SideChatRequest;
   /** Send the first queued follow-up when Enter is pressed with an otherwise
    *  empty composer. Omit when there is no queued message to send. */
   onSendFirstQueued?: () => void;
@@ -225,6 +238,7 @@ export function Composer({
   onWorkspaceChange,
   onSend,
   onQueue,
+  onSideChat,
   onSendFirstQueued,
   onBash,
   onAbort,
@@ -698,7 +712,22 @@ export function Composer({
         : probed.backend === backend
           ? probed.commands
           : [];
-    const native: SlashItem[] = catalog.map((c) => {
+    const own: SlashItem[] = onSideChat
+      ? [
+          {
+            kind: "command",
+            id: "cetus:btw",
+            name: "btw",
+            description: t("sideChat.commandHint"),
+            prompt: "/btw ",
+          },
+        ]
+      : [];
+    // A runtime's own version would only answer in its terminal UI.
+    const offered = onSideChat
+      ? catalog.filter((c) => c.name !== "btw" && c.name !== "side")
+      : catalog;
+    const native: SlashItem[] = offered.map((c) => {
       const description = c.argumentHint
         ? `${c.description} — ${c.argumentHint}`
         : c.description;
@@ -720,19 +749,25 @@ export function Composer({
     if (backend === "claude-code") {
       const runtimeItems = native.length > 0 ? native : CLAUDE_CLI_COMMANDS;
       return byKind([
+        ...own.filter(match),
         ...runtimeItems.filter(match),
         ...slashCommands.filter(match),
       ]);
     }
     if (backend === "codex") {
       return byKind([
+        ...own.filter(match),
         ...CODEX_CLI_COMMANDS.filter(match),
         ...native.filter(match),
         ...slashCommands.filter(match),
       ]);
     }
-    return byKind([...native.filter(match), ...slashCommands.filter(match)]);
-  }, [slashCommands, slashQuery, backend, nativeCommands, probed]);
+    return byKind([
+      ...own.filter(match),
+      ...native.filter(match),
+      ...slashCommands.filter(match),
+    ]);
+  }, [slashCommands, slashQuery, backend, nativeCommands, probed, onSideChat, t]);
 
   const slashVisible = slashOpen && slashItems.length > 0;
   const slashIdx = Math.min(slashActive, slashItems.length - 1);
@@ -1404,7 +1439,8 @@ export function Composer({
       setAttachError(null);
       return;
     }
-    const trimmedText = text.trim();
+    const aside = onSideChat ? SIDE_CHAT_COMMAND.exec(text.trim()) : null;
+    const trimmedText = aside ? (aside[1] ?? "").trim() : text.trim();
     if (goal) {
       if (!trimmedText) return;
       if (attachments.length > 0) {
@@ -1424,7 +1460,7 @@ export function Composer({
       setAttachError(null);
       return;
     }
-    if (backend === "codex" && attachments.length === 0) {
+    if (backend === "codex" && attachments.length === 0 && !aside) {
       if (trimmedText === "/status") {
         const model = conversationId
           ? cliTuning.model
@@ -1498,6 +1534,12 @@ export function Composer({
     if (quoteMarkdown)
       outgoing = outgoing ? `${quoteMarkdown}\n\n${outgoing}` : quoteMarkdown;
     if (!outgoing && attachments.length === 0) {
+      if (aside) {
+        onSideChat?.("", []);
+        closeSlash();
+        updateText("");
+        return;
+      }
       // Only a truly blank draft triggers the queue shortcut. A visible token
       // that happens to expand to nothing should remain a no-op.
       if (!trimmedText) onSendFirstQueued?.();
@@ -1530,7 +1572,8 @@ export function Composer({
         }
       : undefined;
     if (trimmedText) recordPromptHistory(trimmedText);
-    if (streaming && onQueue) onQueue(outgoing, attachments, runtime);
+    if (aside) onSideChat?.(outgoing, attachments, runtime);
+    else if (streaming && onQueue) onQueue(outgoing, attachments, runtime);
     else onSend(outgoing, attachments, runtime);
     setPreviewImage(null);
     closeSlash();
@@ -1621,14 +1664,16 @@ export function Composer({
     fileInputRef,
     workspaceDir,
     defaultWorkspace,
-    onWorkspaceChange: (dir: string) => {
-      onWorkspaceChange(dir);
-      // Also covers the async paths (native folder picker, remote host) that
-      // finish after the menu's own close-focus has run.
-      requestAnimationFrame(() =>
-        taRef.current?.focus({ preventScroll: true }),
-      );
-    },
+    onWorkspaceChange: onWorkspaceChange
+      ? (dir: string) => {
+          onWorkspaceChange(dir);
+          // Also covers the async paths (native folder picker, remote host)
+          // that finish after the menu's own close-focus has run.
+          requestAnimationFrame(() =>
+            taRef.current?.focus({ preventScroll: true }),
+          );
+        }
+      : undefined,
     pendingBackend,
     onPendingTuningChange,
     backendSwitch,

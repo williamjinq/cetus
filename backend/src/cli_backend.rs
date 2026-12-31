@@ -7,6 +7,8 @@ mod history;
 #[cfg(test)]
 mod tests;
 pub(crate) use history::*;
+mod side_chat;
+pub(crate) use side_chat::*;
 mod turns;
 pub(crate) use turns::*;
 mod catalog;

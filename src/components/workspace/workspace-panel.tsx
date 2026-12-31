@@ -12,6 +12,7 @@ import {
   FileText,
   Folder,
   Globe,
+  MessageCircle,
   PanelRight,
   Plus,
   Terminal,
@@ -27,12 +28,13 @@ import {
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { shortcutChips, useKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { SideChatTitle } from "@/components/chat/side-chat-title";
 import { TerminalPanel } from "./terminal-panel";
 import { FilesPanel } from "./files-panel";
 import { EmptyState } from "./empty-state";
 import type { WorkspaceFileEntry } from "@/lib/types";
 
-export type WorkspaceTabKind = "files" | "terminal" | "browser" | "file";
+export type WorkspaceTabKind = "files" | "terminal" | "browser" | "file" | "side-chat";
 
 export type WorkspaceLayout = "side" | "bottom";
 
@@ -59,6 +61,8 @@ export interface WorkspaceTab {
   /** `file` tabs: the opened entry, and whether it lives on a remote host. */
   file?: WorkspaceFileEntry;
   fileRemote?: boolean;
+  /** `side-chat` tabs: the side chat shown; null until its first message. */
+  sideChatId?: string | null;
 }
 
 /** Matches the panel's `min-h-56` (14rem) floor. */
@@ -96,6 +100,8 @@ interface Props {
   /** Set for the side dock: files open as tabs in the main area, so the
    * Files tab shows only the tree. */
   onOpenFile?: (entry: WorkspaceFileEntry, isRemote: boolean) => void;
+  /** Draws a side chat tab. Omit where there is no chat to ask about. */
+  renderSideChat?: (tab: WorkspaceTab) => ReactNode;
   motionState?: "open" | "closed";
   hidden?: boolean;
 }
@@ -115,6 +121,7 @@ export function WorkspacePanel({
   onAnnotate,
   onOpenTerminalCommand,
   onOpenFile,
+  renderSideChat,
   motionState,
   hidden,
 }: Props) {
@@ -297,7 +304,13 @@ export function WorkspacePanel({
                     className="inline-flex min-w-0 flex-1 items-center gap-1.5 px-2"
                   >
                     <TabIcon kind={tab.kind} />
-                    <span className="truncate">{tab.title}</span>
+                    <span className="truncate">
+                      {tab.kind === "side-chat" ? (
+                        <SideChatTitle id={tab.sideChatId ?? null} />
+                      ) : (
+                        tab.title
+                      )}
+                    </span>
                   </button>
                   {/* Hover/focus-revealed (always on the active tab); the slot
                       stays reserved so titles never shift. */}
@@ -366,6 +379,16 @@ export function WorkspacePanel({
                   onSelect={() => createTab("files")}
                   data-testid="workspace-new-files"
                 />
+                {renderSideChat && (
+                  <NewTabMenuItem
+                    icon={
+                      <MessageCircle className="size-3.5 text-muted-foreground" />
+                    }
+                    label={t("sideChat.title")}
+                    onSelect={() => createTab("side-chat")}
+                    data-testid="workspace-new-side-chat"
+                  />
+                )}
               </div>
             )}
           </div>
@@ -408,7 +431,7 @@ export function WorkspacePanel({
             );
           })}
         {!active ? (
-          <EmptyPanel onNewTab={onNewTab} />
+          <EmptyPanel onNewTab={onNewTab} sideChat={!!renderSideChat} />
         ) : active.kind === "files" ? (
           <FilesPanel
             workspaceDir={cwd}
@@ -423,6 +446,10 @@ export function WorkspacePanel({
             onAnnotate={onAnnotate}
             visible={!hidden && motionState !== "closed"}
           />
+        ) : active.kind === "side-chat" ? (
+          <div key={active.id} className="h-full">
+            {renderSideChat?.(active)}
+          </div>
         ) : null}
       </div>
     </aside>
@@ -438,7 +465,7 @@ function NewTabMenuItem({
 }: {
   icon: ReactNode;
   label: string;
-  shortcut: string;
+  shortcut?: string;
   onSelect: () => void;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
@@ -450,13 +477,15 @@ function NewTabMenuItem({
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="flex shrink-0 items-center gap-0.5">
-        {shortcutChips(shortcut).map((chip, i) => (
-          <Kbd key={i} className="h-4 min-w-4 rounded-[4px] px-0.5">
-            {chip}
-          </Kbd>
-        ))}
-      </span>
+      {shortcut && (
+        <span className="flex shrink-0 items-center gap-0.5">
+          {shortcutChips(shortcut).map((chip, i) => (
+            <Kbd key={i} className="h-4 min-w-4 rounded-[4px] px-0.5">
+              {chip}
+            </Kbd>
+          ))}
+        </span>
+      )}
     </button>
   );
 }
@@ -465,13 +494,16 @@ export function TabIcon({ kind }: { kind: WorkspaceTabKind }) {
   if (kind === "files") return <Folder className="size-3.5" />;
   if (kind === "file") return <FileText className="size-3.5" />;
   if (kind === "terminal") return <Terminal className="size-3.5" />;
+  if (kind === "side-chat") return <MessageCircle className="size-3.5" />;
   return <Globe className="size-3.5" />;
 }
 
 function EmptyPanel({
   onNewTab,
+  sideChat,
 }: {
   onNewTab: (kind: WorkspaceTabKind) => void;
+  sideChat: boolean;
 }) {
   const { t } = useTranslation("chat");
   return (
@@ -504,6 +536,17 @@ function EmptyPanel({
           <Globe className="size-3.5" />
           {t("workspacePanel.browser")}
         </Button>
+        {sideChat && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => onNewTab("side-chat")}
+          >
+            <MessageCircle className="size-3.5" />
+            {t("sideChat.title")}
+          </Button>
+        )}
       </EmptyState>
     </div>
   );

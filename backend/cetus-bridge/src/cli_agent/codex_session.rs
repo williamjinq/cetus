@@ -15,6 +15,7 @@ use tokio::process::Command as TokioCommand;
 #[derive(Clone)]
 pub struct CodexSessionHandle {
     tx: tokio::sync::mpsc::UnboundedSender<CodexSessionCommand>,
+    session_id: Arc<std::sync::OnceLock<String>>,
 }
 
 enum CodexSessionCommand {
@@ -49,6 +50,12 @@ enum CodexSessionCommand {
 }
 
 impl CodexSessionHandle {
+    /// The runtime's id for this session, once it has reported one. Known
+    /// while the first turn is still running, before any outcome carries it.
+    pub fn session_id(&self) -> Option<String> {
+        self.session_id.get().cloned()
+    }
+
     pub fn start_turn(
         &self,
         prompt: String,
@@ -581,7 +588,11 @@ pub fn spawn_codex_session(
         .context("Codex app-server stdout missing")?;
     let stderr = child.stderr.take();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = CodexSessionHandle { tx };
+    let session_id = Arc::new(std::sync::OnceLock::new());
+    let handle = CodexSessionHandle {
+        tx,
+        session_id: session_id.clone(),
+    };
     let cwd_string = translator_cwd.to_string_lossy().into_owned();
 
     tokio::spawn(async move {
@@ -630,14 +641,16 @@ pub fn spawn_codex_session(
             read_rpc_response(&mut reader, 1).await?;
             write_json_line(&mut stdin, &json!({ "method": "initialized" })).await?;
 
-            let policy = if opts.bypass_approvals {
+            let policy = if opts.ask_before_changes {
+                "read-only"
+            } else if opts.bypass_approvals {
                 "danger-full-access"
             } else {
                 "workspace-write"
             };
             // With approvals on, Codex asks before stepping outside the
             // sandbox; those asks arrive as item/*/requestApproval below.
-            let approval_policy = if opts.bypass_approvals {
+            let approval_policy = if opts.bypass_approvals && !opts.ask_before_changes {
                 "never"
             } else {
                 "on-request"
@@ -752,6 +765,7 @@ pub fn spawn_codex_session(
             tr = tr.with_artifact_storage(dir, translator_cwd);
         }
         tr.resume_id = Some(thread_id.clone());
+        let _ = session_id.set(thread_id.clone());
         emit(
             &base_sink,
             vec![json!({ "type": "cli_commands", "commands": skill_commands })],

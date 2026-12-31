@@ -34,7 +34,7 @@ import {
 // Archived chats
 // =============================================================================
 
-/** Opt-in auto-archive controls, shown atop the Archived chats page. */
+/** What archiving stops, and the opt-in auto-archive controls, shown atop the Archived chats page. */
 function AutoArchiveSettingsBlock() {
   const { t } = useTranslation("settings");
   const [settings, setSettings] = useState<AutoArchiveSettings>(
@@ -56,6 +56,14 @@ function AutoArchiveSettingsBlock() {
 
   return (
     <SettingsGroup className="mt-6">
+      <ToggleRow
+        id="archive-stop-jobs"
+        label={t("archived.stopJobs.label")}
+        description={t("archived.stopJobs.description")}
+        checked={settings.stopJobs}
+        onCheckedChange={(v) => update({ stopJobs: v })}
+      />
+
       <ToggleRow
         id="auto-archive-enabled"
         label={t("autoArchive.enable.label")}

@@ -31,12 +31,13 @@ impl Store {
         Ok(())
     }
 
+    /// Every chat but side chats, which only their parent lists.
     pub fn list(&self, include_archived: bool) -> Result<Vec<Conversation>> {
         let conn = self.read_conn.lock().unwrap();
         let sql = if include_archived {
-            &format!("SELECT {CONVERSATION_COLS} FROM conversations c WHERE c.archived_at IS NOT NULL ORDER BY c.archived_at DESC")
+            &format!("SELECT {CONVERSATION_COLS} FROM conversations c WHERE c.archived_at IS NOT NULL AND c.id NOT IN (SELECT conversation_id FROM side_chats) ORDER BY c.archived_at DESC")
         } else {
-            &format!("SELECT {CONVERSATION_COLS} FROM conversations c WHERE c.archived_at IS NULL ORDER BY c.updated_at DESC")
+            &format!("SELECT {CONVERSATION_COLS} FROM conversations c WHERE c.archived_at IS NULL AND c.id NOT IN (SELECT conversation_id FROM side_chats) ORDER BY c.updated_at DESC")
         };
         let mut stmt = conn.prepare(sql)?;
         let rows = stmt.query_map([], row_to_conversation)?;
@@ -336,6 +337,7 @@ impl Store {
             "DELETE FROM cli_messages WHERE conversation_id IN (SELECT id FROM doomed);
              DELETE FROM conversation_fts WHERE id IN (SELECT id FROM doomed);
              DELETE FROM conversation_index WHERE id IN (SELECT id FROM doomed);
+             DELETE FROM side_chats WHERE conversation_id IN (SELECT id FROM doomed);
              DELETE FROM conversations WHERE id IN (SELECT id FROM doomed);
              DROP TABLE doomed;",
         )?;

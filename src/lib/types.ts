@@ -350,6 +350,9 @@ export interface AutoArchiveSettings {
   deleteValue: number;
   /** Unit for `deleteValue`. */
   deleteUnit: AutoArchiveUnit;
+  /** Whether archiving also stops the background tasks a chat left running.
+   *  Default ON. */
+  stopJobs: boolean;
 }
 
 /** Default OFF — auto-archive / auto-delete only run once the user turns them on. */
@@ -360,6 +363,7 @@ export const DEFAULT_AUTO_ARCHIVE_SETTINGS: AutoArchiveSettings = {
   deleteEnabled: false,
   deleteValue: 7,
   deleteUnit: "days",
+  stopJobs: true,
 };
 
 // ---- Slash commands -------------------------------------------------------
@@ -423,6 +427,9 @@ export interface Conversation {
   /** Set when an Owner run minted this conversation. Those live on the
    *  Owners page only; the main chat lists leave them out. */
   ownerId?: string | null;
+  /** The chat this is a side chat of. Side chats open in their parent's
+   *  workspace panel and are never in the conversation list. */
+  sideOf?: string | null;
   /** Set when an automation firing minted this conversation (the automation's
    *  id); null for user-started chats. Lets the UI badge automation runs. */
   sourceAutomationId: string | null;

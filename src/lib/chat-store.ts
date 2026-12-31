@@ -85,6 +85,9 @@ interface ChatsStore {
     images?: { dataUrl: string; name?: string }[],
     files?: { name: string; path: string; mimeType: string; sizeBytes: number }[],
   ) => void;
+  /** Show the prompt of a run started outside the composer, unless the chat
+   *  already has messages (the runtime's own echo may have landed first). */
+  seedPrompt: (id: string, text: string) => void;
   piEvent: (id: string, event: PiEvent) => void;
   /** Queue a pending control request for `id` (dedup by requestId). */
   pushControlRequest: (id: string, req: CliControlRequest) => void;
@@ -389,6 +392,13 @@ export const useChatStore = create<ChatsStore>()((set, get) => ({
     flushPiEvents();
     set((s) => step(s, id, { type: "user_sent", text, images, files }));
     get().setPromptSuggestion(id, null);
+  },
+  seedPrompt: (id, text) => {
+    // The echo may still be buffered; apply it before checking for messages,
+    // or the prompt renders twice.
+    flushPiEvents();
+    if (get().chats[id]?.messages.length) return;
+    get().userSent(id, text, [], []);
   },
   // Streaming hot path: buffered, applied once per frame (see flushPiEvents).
   piEvent: (id, event) => {

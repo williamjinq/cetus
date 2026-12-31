@@ -18,6 +18,7 @@ fn search_conv(id: &str, title: &str, archived: bool) -> Conversation {
         unread_at: None,
         pinned_at: None,
         owner_id: None,
+        side_of: None,
         source_automation_id: None,
         parallel_group_id: None,
         solution_index: None,
@@ -236,6 +237,7 @@ fn run_state_sweep_and_dismiss() {
         unread_at: None,
         pinned_at: None,
         owner_id: None,
+        side_of: None,
         source_automation_id: None,
         parallel_group_id: None,
         solution_index: None,
@@ -279,6 +281,7 @@ fn auto_resume_claim_is_one_shot_per_interruption() {
         unread_at: None,
         pinned_at: None,
         owner_id: None,
+        side_of: None,
         source_automation_id: None,
         parallel_group_id: None,
         solution_index: None,
@@ -339,6 +342,7 @@ fn switch_backend_stashes_and_restores_resume_tokens() {
         unread_at: None,
         pinned_at: None,
         owner_id: None,
+        side_of: None,
         source_automation_id: None,
         parallel_group_id: None,
         solution_index: None,
@@ -411,6 +415,7 @@ fn unread_marker_persists_and_clears_on_archive() {
         unread_at: None,
         pinned_at: None,
         owner_id: None,
+        side_of: None,
         source_automation_id: None,
         parallel_group_id: None,
         solution_index: None,
@@ -765,5 +770,53 @@ fn retiring_the_builtin_agent_moves_its_chats_with_their_history() {
     assert_eq!(messages[1]["role"], "assistant");
     assert!(sessions.join("a.jsonl").exists());
     let _ = std::fs::remove_dir_all(sessions);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn side_chats_stay_out_of_lists_and_carry_history_when_promoted() {
+    let (store, path) = temp_store();
+    store.insert(&search_conv("main", "Main", false)).unwrap();
+    let user = |text: &str| json!({"role":"user","content":[{"type":"text","text":text}]});
+    store
+        .append_cli_message("main", &user("before"), None, 10)
+        .unwrap();
+    store.insert_side_chat("side", "main", 20).unwrap();
+    store.insert(&search_conv("side", "Aside", false)).unwrap();
+    store
+        .append_cli_message("side", &user("question"), None, 21)
+        .unwrap();
+    store
+        .append_cli_message("main", &user("after"), None, 30)
+        .unwrap();
+    store
+        .upsert_conversation_index("side", "Aside", "question", 1)
+        .unwrap();
+
+    let ids = |list: Vec<Conversation>| list.into_iter().map(|c| c.id).collect::<Vec<_>>();
+    assert_eq!(ids(store.list(false).unwrap()), ["main"]);
+    assert_eq!(ids(store.list_side_chats("main").unwrap()), ["side"]);
+    let side = store.get("side").unwrap().unwrap();
+    assert_eq!(side.side_of.as_deref(), Some("main"));
+    let search = || {
+        store
+            .search_conversations_raw("question", None, 10)
+            .unwrap()
+    };
+    assert!(search().is_empty());
+
+    store.promote_side_chat("side").unwrap();
+    assert!(store.get("side").unwrap().unwrap().side_of.is_none());
+    assert!(store.list_side_chats("main").unwrap().is_empty());
+    assert_eq!(store.list(false).unwrap().len(), 2);
+    assert_eq!(search().len(), 1);
+    let texts: Vec<String> = store
+        .list_cli_messages("side")
+        .unwrap()
+        .iter()
+        .map(|m| m["content"][0]["text"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(texts, ["before", "question"]);
+    drop(store);
     let _ = std::fs::remove_file(path);
 }

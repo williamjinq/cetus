@@ -19,6 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[derive(Clone)]
 pub struct ClaudeSessionHandle {
     tx: tokio::sync::mpsc::UnboundedSender<ClaudeSessionCommand>,
+    session_id: Arc<std::sync::OnceLock<String>>,
 }
 
 enum ClaudeSessionCommand {
@@ -40,6 +41,12 @@ enum ClaudeSessionCommand {
 }
 
 impl ClaudeSessionHandle {
+    /// The runtime's id for this session, once it has reported one. Known
+    /// while the first turn is still running, before any outcome carries it.
+    pub fn session_id(&self) -> Option<String> {
+        self.session_id.get().cloned()
+    }
+
     pub fn start_turn(
         &self,
         line: String,
@@ -115,7 +122,11 @@ pub fn spawn_claude_session(
     let stdout = child.stdout.take().context("Claude Code stdout missing")?;
     let stderr = child.stderr.take();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = ClaudeSessionHandle { tx };
+    let session_id = Arc::new(std::sync::OnceLock::new());
+    let handle = ClaudeSessionHandle {
+        tx,
+        session_id: session_id.clone(),
+    };
 
     tokio::spawn(async move {
         let emit = |sink: &Arc<dyn EventSink>, events: Vec<Value>| {
@@ -278,6 +289,9 @@ pub fn spawn_claude_session(
                     }
                     let sink = active.as_ref().map(|a| &a.sink).unwrap_or(&base_sink);
                     let events = tr.on_line(&line);
+                    if let Some(id) = &tr.resume_id {
+                        let _ = session_id.set(id.clone());
+                    }
                     if !events.is_empty() { emit(sink, events); }
                     // Continuation-turn content settles with no registered
                     // turn to carry it into a CliTurnOutcome — persist each

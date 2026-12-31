@@ -60,6 +60,7 @@ import {
 import { toast } from "sonner";
 import { api, type Screenshot } from "@/lib/api";
 import { tt } from "@/lib/i18n";
+import { isRemote } from "@/lib/remote-hosts";
 import {
   type Automation,
   type AutomationInput,
@@ -222,6 +223,7 @@ export function renderHome({
   heroHeadline,
   isStreaming,
   renderWorkspaceDock,
+  openSideChat,
   renderMainTabStrip,
   renderMainTabs,
 }: {
@@ -378,6 +380,12 @@ export function renderHome({
   heroHeadline: string;
   isStreaming: boolean;
   renderWorkspaceDock: (layout: WorkspaceLayout) => JSX.Element | null;
+  openSideChat: (
+    text?: string,
+    attachments?: ComposerAttachment[],
+    runtime?: ComposerRuntimeSelection,
+    quote?: string,
+  ) => Promise<void>;
   renderMainTabStrip: (chatTitle: string) => ReactNode;
   renderMainTabs: (content: ReactNode) => ReactNode;
 }) {
@@ -446,6 +454,8 @@ export function renderHome({
     setDetailId(null);
     setView("owners");
   };
+  // Side chats open in the Chat view's dock, and run on this Mac only.
+  const canSideChat = view === "chat" && !!activeId && !isRemote(activeId);
   // The active chat's pane: the Chat view's transcript, and the coordinator's
   // conversation in the Threads view's coordinator mode.
   const renderChatPane = (opticalCenter: boolean) => (
@@ -470,6 +480,17 @@ export function renderHome({
         );
         if (c) onFork(c, messageKey, messageIndex);
       }}
+      onSideChat={
+        canSideChat
+          ? (text, attachments, runtime) =>
+              void openSideChat(text, attachments, runtime)
+          : undefined
+      }
+      onAskAside={
+        canSideChat
+          ? (quote) => void openSideChat("", [], undefined, quote)
+          : undefined
+      }
       retrying={retrying}
       queued={activeId ? queued[activeId] : undefined}
       onQueue={(text, atts, runtime, beforeIds) => {

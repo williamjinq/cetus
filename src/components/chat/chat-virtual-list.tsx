@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { elementScroll, useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
+import { elementScroll, observeElementOffset, useVirtualizer, type VirtualItem, type Virtualizer } from "@tanstack/react-virtual";
 
 export interface ChatListSnapshot {
   scrollTop: number;
@@ -10,6 +10,43 @@ export interface ChatListHandle {
   scrollToIndex: (target: { index: number | "LAST"; align?: "start" | "center" | "end" }) => void;
   getState: (receive: (state: ChatListSnapshot) => void) => void;
   cancelScroll: () => void;
+}
+
+/** The virtualizer's scroll-idle callback reports the offset of the last scroll
+ *  event. A row measured since then has moved scrollTop, and going back to the
+ *  old offset would drop that correction from the next one, so read it live. */
+function observeLiveOffset(
+  instance: Virtualizer<HTMLDivElement, HTMLDivElement>,
+  report: (offset: number, isScrolling: boolean) => void,
+) {
+  return observeElementOffset(instance, (offset, isScrolling) =>
+    report(isScrolling ? offset : instance.scrollElement?.scrollTop ?? offset, isScrolling));
+}
+
+/** Content whose height settles after its row was measured. */
+const LATE_MEDIA = "img, [data-late-height]";
+/** The reading line sits one line of text below the list's top edge: media that
+ *  close to it has nothing readable above, only the text it would push away. */
+const READING_LINE_PX = 24;
+
+/** How much of a row's resize came from media above the reading line. `whole`
+ *  means all of it did. Reads the live layout, so call it while the row's
+ *  resize is being handled; `heights` keeps each element's last height. */
+function lateGrowthAbove(
+  row: HTMLElement, line: number, movingUp: boolean, heights: WeakMap<Element, number>,
+): { above: number; whole: boolean } {
+  let above = 0;
+  let whole = true;
+  for (const element of row.querySelectorAll(LATE_MEDIA)) {
+    const { top, height } = element.getBoundingClientRect();
+    const previous = heights.get(element);
+    heights.set(element, height);
+    if (previous === undefined || previous === height) continue;
+    // Media crossing the line keeps the edge the reader came from.
+    if (top + previous <= line || (movingUp && top < line)) above += height - previous;
+    else whole = false;
+  }
+  return { above, whole };
 }
 
 /** Variable-height virtualization only. Tail following belongs to the chat's
@@ -32,8 +69,15 @@ export function ChatVirtualList<T>({
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const seekAllowed = useRef(true);
+  // The reader's own direction. The virtualizer's also counts its measurement
+  // corrections, so one large correction reads as scrolling down, and it clears
+  // 150ms after the last scroll event, before a slow row may be measured.
+  const movingUp = useRef(false);
+  const lastTop = useRef(0);
+  const mediaHeights = useRef(new WeakMap<Element, number>());
   const lastTotal = useRef(-1);
   const bottomUpdate = useRef<(() => void) | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const endSpacerRef = useRef<HTMLDivElement>(null);
   const onHeightChangeRef = useRef(onHeightChange);
   useLayoutEffect(() => { onHeightChangeRef.current = onHeightChange; });
@@ -46,6 +90,7 @@ export function ChatVirtualList<T>({
     count: data.length,
     getScrollElement: () => scroller,
     getItemKey,
+    observeElementOffset: observeLiveOffset,
     estimateSize: () => 320,
     overscan: 2,
     paddingStart: 16,
@@ -72,12 +117,53 @@ export function ChatVirtualList<T>({
       // scrollToIndex can reconcile after a measurement. An upward gesture
       // invalidates that seek too, not just the next automatic follow frame.
       if (seekAllowed.current || options.adjustments !== undefined) {
+        // A correction arrives before the grown height reaches the DOM. Near the
+        // bottom the browser would clamp it, and the virtualizer's retry looks
+        // like a seek, which an upward gesture blocks. Make room first.
+        const content = contentRef.current;
+        if (options.adjustments !== undefined && content) {
+          content.style.height = `${instance.getTotalSize()}px`;
+        }
+        const before = instance.scrollElement?.scrollTop ?? 0;
         elementScroll(offset, options, instance);
+        lastTop.current += (instance.scrollElement?.scrollTop ?? 0) - before;
       }
     },
   });
-  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-    item.end <= (instance.scrollElement?.scrollTop ?? 0);
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
+    const list = instance.scrollElement;
+    const row = instance.elementsCache.get(item.key);
+    // Runs for every resize, so each element's height is known before it loads.
+    const late = list && row
+      ? lateGrowthAbove(row, list.getBoundingClientRect().top + READING_LINE_PX, movingUp.current, mediaHeights.current)
+      : null;
+    if (item.end <= (list?.scrollTop ?? 0)) return true;
+    // A wheel can outrun rendering and land in or beyond rows that still have
+    // their estimated height. A reader moving up came from the measured rows
+    // below, so hold those; otherwise the estimate error (often a whole reply)
+    // is added to the scroll. Seeks land on their own target.
+    const measured = instance.itemSizeCache;
+    if (measured.has(item.key)) {
+      // Growth of a measured row never moves scrollTop, except for an image or
+      // diagram that finished loading above the reading line.
+      if (!list || !late || late.above === 0) return false;
+      if (late.whole) return true;
+      // Media below the line changed too. Correct only the part above, once the
+      // new row positions are in the DOM and still before the next paint.
+      queueMicrotask(() => {
+        const before = list.scrollTop;
+        list.scrollTop = before + late.above;
+        lastTop.current += list.scrollTop - before;
+        instance.scrollOffset = list.scrollTop;
+      });
+      return false;
+    }
+    if (seekAllowed.current || !movingUp.current) return false;
+    for (let index = item.index + 1; index < instance.options.count; index++) {
+      if (measured.has(instance.options.getItemKey(index))) return true;
+    }
+    return false;
+  };
 
   useImperativeHandle(ref, () => ({
     scrollToIndex: ({ index, align = "start" }) => {
@@ -99,6 +185,11 @@ export function ChatVirtualList<T>({
     if (!initialState) virtualizer.scrollToIndex(data.length - 1, { align: "end" });
   }, [data.length, initialState, scroller, virtualizer]);
 
+  const { containerRef } = virtualizer;
+  const setContentRef = useCallback((element: HTMLDivElement | null) => {
+    contentRef.current = element;
+    containerRef(element);
+  }, [containerRef]);
   const rows = virtualizer.getVirtualItems();
   const startIndex = virtualizer.range?.startIndex ?? 0;
   useEffect(() => { onRangeChange(startIndex); }, [onRangeChange, startIndex]);
@@ -107,7 +198,14 @@ export function ChatVirtualList<T>({
     const update = () => onBottomChange(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 32);
     bottomUpdate.current = update;
     update();
-    scroller.addEventListener("scroll", update, { passive: true });
+    lastTop.current = scroller.scrollTop;
+    const onScroll = () => {
+      const top = scroller.scrollTop;
+      if (top !== lastTop.current) movingUp.current = top < lastTop.current;
+      lastTop.current = top;
+      update();
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     const spacer = endSpacerRef.current;
     let spacerHeight = -1;
     const observer = new ResizeObserver((entries) => {
@@ -128,7 +226,7 @@ export function ChatVirtualList<T>({
     return () => {
       bottomUpdate.current = null;
       observer.disconnect();
-      scroller.removeEventListener("scroll", update);
+      scroller.removeEventListener("scroll", onScroll);
     };
   }, [onBottomChange, scroller]);
 
@@ -139,7 +237,7 @@ export function ChatVirtualList<T>({
       // composer dock that floats over the list's bottom edge.
       style={{ overflowY: "auto", overscrollBehaviorY: "none", overflowAnchor: "none", position: "relative", outline: "none", scrollPaddingBottom: "var(--chat-dock-h, 0px)" }}>
       {/* Height and row tops are owned by directDomUpdates; React must not set them. */}
-      <div ref={virtualizer.containerRef} data-chat-list-content style={{ position: "relative", width: "100%" }}>
+      <div ref={setContentRef} data-chat-list-content style={{ position: "relative", width: "100%" }}>
         {rows.map(row => (
           <div key={row.key} ref={virtualizer.measureElement} data-index={row.index}
             style={{ position: "absolute", left: 0, width: "100%" }}>

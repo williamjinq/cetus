@@ -337,6 +337,7 @@ fn cli_conversation_row(ctx: &SchedulerCtx, spec: &RunSpec) -> Result<Conversati
         run_state: "idle".to_string(),
         pinned_at: None,
         owner_id: spec.owner_id.clone(),
+        side_of: None,
     })
 }
 

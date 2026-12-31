@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArtifactNavProvider } from "@/components/chat/artifact-view";
 import type { RuntimeSwitchTarget } from "@/components/chat/backend-picker";
 import { MessageListBoundary } from "@/components/chat/message-list-boundary";
@@ -15,6 +15,7 @@ import {
   type ComposerRuntimeSelection,
   type QuoteRequest,
   type QueuedMessage,
+  type SideChatRequest,
 } from "@/components/chat/composer";
 import {
   useCompaction,
@@ -22,6 +23,7 @@ import {
   useIsStreaming,
 } from "@/lib/chat-store";
 import { useTranslation } from "@/lib/i18n";
+import { useSideChats } from "@/lib/side-chats";
 import { flavorHeadline } from "@/lib/chat-flavor";
 import { DEFAULT_BACKEND } from "@/lib/runtime-settings";
 import type { BackendId } from "@/lib/types";
@@ -41,7 +43,8 @@ interface Props {
   backend?: BackendId;
   workspaceDir: string | null;
   defaultWorkspace: string;
-  onWorkspaceChange: (dir: string) => void;
+  /** Omit where the folder is fixed: the picker is left out. */
+  onWorkspaceChange?: (dir: string) => void;
   onSend: (
     text: string,
     attachments: ComposerAttachment[],
@@ -54,6 +57,13 @@ interface Props {
   onRetry?: () => void;
   /** Copy the current conversation through a specific message into a new chat. */
   onForkMessage?: (messageKey: string, messageIndex: number) => void;
+  /** Ask in a side chat instead: a `/btw` or `/side` message, or an empty text
+   *  to just open one. Omit where there is none to open. */
+  onSideChat?: SideChatRequest;
+  /** Ask about a selection in a side chat. */
+  onAskAside?: (text: string) => void;
+  /** This is a side chat: quote into its main chat's composer. */
+  onAddToMain?: (text: string) => void;
   /** Whether a retry is currently in flight (disables/animates the button). */
   retrying?: boolean;
   /** Follow-up queue (messages typed while the agent is mid-run). When omitted,
@@ -73,6 +83,8 @@ interface Props {
   draftKey?: string;
   /** Headline shown above the composer when no messages exist yet. */
   emptyHeadline?: string;
+  /** Composer hint to go with it. */
+  emptyPlaceholder?: string;
   /** Visually pause the composer (e.g. detail dialog before history loads). */
   disabled?: boolean;
   /** Backend choice for the not-yet-created conversation (hero composer);
@@ -115,6 +127,9 @@ export function ChatPane({
   onAbort,
   onRetry,
   onForkMessage,
+  onSideChat,
+  onAskAside,
+  onAddToMain,
   retrying,
   queued,
   onQueue,
@@ -123,6 +138,7 @@ export function ChatPane({
   focusToken,
   draftKey,
   emptyHeadline,
+  emptyPlaceholder,
   disabled,
   pendingBackend,
   onPendingBackendChange,
@@ -173,6 +189,15 @@ export function ChatPane({
     quoteIdRef.current += 1;
     setQuoteRequest({ id: quoteIdRef.current, text });
   }, []);
+  // An answer sent over from one of this chat's side chats.
+  const sentQuote = useSideChats((s) =>
+    convId ? s.quotes[convId] : undefined,
+  );
+  useEffect(() => {
+    if (!convId || !sentQuote) return;
+    addQuote(sentQuote.text);
+    useSideChats.getState().clearQuote(convId);
+  }, [addQuote, convId, sentQuote]);
   // Requests are one-shot. The composer remounts on every chat switch, so one
   // left here would be applied again: a dismissed quote would come back (in any
   // chat), and a queued message being edited would lose its edits.
@@ -292,6 +317,7 @@ export function ChatPane({
           </h2>
           <Composer
             variant="hero"
+            placeholder={emptyPlaceholder}
             focusToken={focusToken}
             draftKey={draftKey}
             disabled={disabled}
@@ -330,6 +356,8 @@ export function ChatPane({
             onForkMessage={onForkMessage}
             retrying={retrying}
             onQuote={addQuote}
+            onAskAside={onAskAside}
+            onAddToMain={onAddToMain}
             opticalCenter={opticalCenter}
           />
         </MessageListBoundary>
@@ -386,6 +414,7 @@ export function ChatPane({
               onWorkspaceChange={onWorkspaceChange}
               onSend={sendFromComposer}
               onQueue={onQueue ? queueFromComposer : undefined}
+              onSideChat={onSideChat}
               placeholder={runningPlaceholder}
               onSendFirstQueued={
                 queued?.[0] && onSteerQueued
